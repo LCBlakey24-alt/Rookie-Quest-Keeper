@@ -7,7 +7,7 @@ import {
   RING_OUTER,
   edgeTextRotation,
   fitFontSize,
-  hexVertices,
+  CASE_RADIUS, circlePoints, hexVertices,
   pointsAttribute,
   polarPoint,
   slotAngle,
@@ -198,7 +198,7 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
       ref={svgRef}
       className={`hex-wheel hex-wheel--${variant} is-dividers`}
       viewBox={wheelViewBox()}
-      data-hex-radius={OUTER_RADIUS + 2}
+      data-hex-radius={CASE_RADIUS}
       role="group"
       aria-label={turnable ? `${label}. Drag or scroll to turn; use arrow keys when focused on a section.` : label}
       data-testid="hex-wheel"
@@ -218,10 +218,10 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
       {turnable && <defs>{READING_ORDER.map(slot => <path key={slot} id={`${labelPathId}-${slot}`} d={labelArc(slot)} />)}</defs>}
       {glowingFrame ? (
         <g aria-hidden="true">
-          <GlowPolygon className="hex-wheel__frame hex-wheel__frame--glowing" points={pointsAttribute(hexVertices(OUTER_RADIUS + 2))} filterId={filterId} />
+          <GlowPolygon className="hex-wheel__frame hex-wheel__frame--glowing" points={pointsAttribute(circlePoints(CASE_RADIUS))} filterId={filterId} />
         </g>
       ) : (
-        <polygon className="hex-wheel__frame" points={pointsAttribute(hexVertices(OUTER_RADIUS + 2))} aria-hidden="true" />
+        <polygon className="hex-wheel__frame" points={pointsAttribute(circlePoints(CASE_RADIUS))} aria-hidden="true" />
       )}
       <g className="hex-wheel__view" key={viewKey} style={turnable ? { transform: `rotate(${rotation}deg)`, transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : undefined}>
         {READING_ORDER.map((slot, order) => {

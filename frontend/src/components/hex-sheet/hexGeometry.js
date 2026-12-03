@@ -45,6 +45,21 @@ export function hexVertices(radius) {
   return Array.from({ length: 6 }, (_, index) => hexVertex(index, radius));
 }
 
+/**
+ * The round case every wheel sits in (owner decision, 3 December 2026: a
+ * circle outline, not a hexagon). It clears the ring's outer edge (84) and
+ * fits the width the hexagon's flat sides used to take.
+ */
+export const CASE_RADIUS = 88;
+
+/** A circle of `radius` as polygon points, smooth enough to read as round. */
+export function circlePoints(radius, steps = 96) {
+  return Array.from({ length: steps }, (_, index) => {
+    const angle = (index / steps) * 2 * Math.PI - Math.PI / 2;
+    return [round(radius * Math.cos(angle)), round(radius * Math.sin(angle))];
+  });
+}
+
 export function pointsAttribute(points) {
   return points.map(([x, y]) => `${x},${y}`).join(' ');
 }

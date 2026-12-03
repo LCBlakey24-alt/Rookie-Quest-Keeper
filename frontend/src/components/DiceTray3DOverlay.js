@@ -262,7 +262,7 @@ export default function DiceTray3DOverlay(props) {
     const { left, top, width, height } = hexWindow;
     return (
       // No scrim: the rest of the sheet stays clear and usable while the
-      // hexagon sits over the wheel. Close with the X, Escape, or wait.
+      // round window sits over the wheel. Close with the X, Escape, or wait.
       <div className="rq-dice-tray rq-dice-tray--hex" data-testid="dice-tray-overlay" role="dialog" aria-modal="false" aria-label="Dice roll">
         <section
           className={`rq-dice-hex ${outcome}${tone}${isRevealed ? ' is-revealed' : ''}`}
@@ -272,12 +272,12 @@ export default function DiceTray3DOverlay(props) {
           <div className="rq-dice-hex__stage" ref={frameRef} style={{ clipPath: HEX_CLIP, WebkitClipPath: HEX_CLIP }}>
             <div ref={canvasRef} className="rq-dice-tray__canvas-holder" />
           </div>
-          <svg className="rq-dice-hex__case" viewBox="-86.6 -100 173.2 200" preserveAspectRatio="none" aria-hidden="true">
+          <svg className="rq-dice-hex__case" viewBox="-100 -100 200 200" aria-hidden="true">
             <defs>
-              <clipPath id="rq-dice-hex-clip"><polygon points="0,-100 86.6,-50 86.6,50 0,100 -86.6,50 -86.6,-50" /></clipPath>
+              <clipPath id="rq-dice-hex-clip"><circle r="100" /></clipPath>
             </defs>
-            <polygon className="rq-dice-hex__glow" points="0,-100 86.6,-50 86.6,50 0,100 -86.6,50 -86.6,-50" clipPath="url(#rq-dice-hex-clip)" />
-            <polygon className="rq-dice-hex__edge" points="0,-100 86.6,-50 86.6,50 0,100 -86.6,50 -86.6,-50" />
+            <circle className="rq-dice-hex__glow" r="100" clipPath="url(#rq-dice-hex-clip)" />
+            <circle className="rq-dice-hex__edge" r="100" />
           </svg>
           {/* A natural 20 earns a flare -- but only once the die has landed,
               so the result is never given away mid-throw. */}
