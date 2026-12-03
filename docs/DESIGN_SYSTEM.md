@@ -251,9 +251,10 @@ Cards should organise information. Do not create a box around every sentence.
 
 ## 6a. Wheels (owner-approved, 12 November 2026)
 
-Rookie's signature control is the **wheel**: a round ring of wedges inside a hexagon, with a hexagon button in the centre. The `guild-motif/GuildChoiceWheel` component draws one.
+Rookie's signature control is the **wheel**: a round ring of wedges inside a **circle outline**, with a hexagon button in the centre. The `guild-motif/GuildChoiceWheel` component draws one.
 
-- **Not triangular wedges.** The ring is round. The hexagon is only the case around it and the centre button.
+- **Round case (owner decision, 3 December 2026).** The wheel's outer outline is a circle, not a hexagon. This replaces the hexagon case approved on 12 November. The dice window that opens over a wheel is the same circle. The centre button, the back button, portraits, the backdrop and the logo keep their hexagons.
+- **Not triangular wedges.** The ring is round.
 - **The centre hexagon opens the 3D dice roller.** The one exception is a wheel used to make a choice (race, class, and other creator choices). There the centre is **Confirm**: it confirms the option at the top and moves on, running the same checks as Next.
 - **Selection** is the wedge resting under the pointer at the top. Drag the ring, tap a wedge, or use the arrow keys.
 - **Glow** sits inside each shape, supported by the same fine edge used on the Home wheel: the Neon Coast colours (pink → violet → blue) on ordinary wedges, and peach → pink → gold on the selected wedge, the case and the centre (§3).

@@ -4,7 +4,7 @@ import { Minus, Plus, Volume2, VolumeX } from 'lucide-react';
 import { getCurrentHp, getMaxHp, getTempHp } from '@/components/clean-sheet/cleanSheetUtils';
 import GlowPolygon, { GlowFilter, useSvgId } from './GlowPolygon';
 import { DEAL_DURATION_MS, DEAL_STAGGER_MS } from './HexWheel';
-import { INNER_RADIUS, OUTER_RADIUS, RING_INNER, RING_OUTER, hexVertices, pointsAttribute, ringSegment, wheelViewBox } from './hexGeometry';
+import { INNER_RADIUS, OUTER_RADIUS, RING_INNER, RING_OUTER, CASE_RADIUS, circlePoints, hexVertices, pointsAttribute, ringSegment, wheelViewBox } from './hexGeometry';
 import {
   DEGREES_PER_HP,
   DRAG_THRESHOLD_DEGREES,
@@ -331,7 +331,7 @@ export default function HexHpDial({ character, initialTarget = 'hp', onConfirm, 
           ref={svgRef}
           className={`hex-wheel hex-hp__svg${armed ? ' is-armed' : ''}${dragging ? ' is-rotating' : ''}${returning ? ' is-returning' : ''}`}
           viewBox={wheelViewBox()}
-          data-hex-radius={OUTER_RADIUS + 2}
+          data-hex-radius={CASE_RADIUS}
           role="group"
           aria-label="Hit point dial"
           onPointerDown={onPointerDown}
@@ -341,7 +341,7 @@ export default function HexHpDial({ character, initialTarget = 'hp', onConfirm, 
         >
           <GlowFilter id={filterId} />
           <g aria-hidden="true">
-            <GlowPolygon className="hex-wheel__frame hex-hp__frame" points={pointsAttribute(hexVertices(OUTER_RADIUS + 2))} filterId={filterId} />
+            <GlowPolygon className="hex-wheel__frame hex-hp__frame" points={pointsAttribute(circlePoints(CASE_RADIUS))} filterId={filterId} />
           </g>
           <g role="radiogroup" aria-label="Adjust which pool">
           {HALVES.map((half, order) => (

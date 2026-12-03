@@ -200,11 +200,14 @@ describe('without turning', () => {
 });
 
 describe('two halves and the round dial', () => {
-  test('the HP choices form a round ring inside the hexagon with a center confirm button', () => {
+  test('the HP choices form a round ring inside a round case with a hexagon confirm button', () => {
     const { svg } = renderDial();
     const frame = svg.querySelector('.hex-hp__frame .hex-glow__fill');
     const center = screen.getByTestId('hex-hp-confirm').querySelector('.hex-glow__fill');
-    expect(frame.getAttribute('points').trim().split(/\s+/)).toHaveLength(6);
+    // The case is a circle outline (owner decision, 3 December 2026).
+    const casePoints = frame.getAttribute('points').trim().split(/\s+/).map(point => point.split(',').map(Number));
+    expect(casePoints.length).toBeGreaterThan(60);
+    expect(casePoints.every(([x, y]) => Math.abs(Math.hypot(x, y) - 88) < 0.01)).toBe(true);
     expect(center.getAttribute('points').trim().split(/\s+/)).toHaveLength(6);
     for (const name of ['hp', 'temp']) {
       const section = screen.getByTestId(`hex-hp-target-${name}`).querySelector('.hex-glow__fill');

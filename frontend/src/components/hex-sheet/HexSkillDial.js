@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SKILLS } from '@/components/clean-sheet/cleanSheetUtils';
 import { skillModifier } from '@/data/skillModifiers';
 import GlowPolygon, { GlowFilter, useSvgId } from './GlowPolygon';
-import { OUTER_RADIUS, hexVertices, pointsAttribute, wheelViewBox } from './hexGeometry';
+import { CASE_RADIUS, OUTER_RADIUS, circlePoints, hexVertices, pointsAttribute, wheelViewBox } from './hexGeometry';
 import { DRAG_THRESHOLD_DEGREES, angleStep, pointerAngle } from './hpDial';
 import { playDialTick } from './dialSound';
 import { rotationForSector, sectorAtTop } from './spinWheel';
@@ -172,7 +172,7 @@ export default function HexSkillDial({ character, proficiencyBonus, onRoll }) {
           ref={svgRef}
           className={`hex-wheel hex-skills__dial${dragging ? ' is-spinning' : ''}`}
           viewBox={wheelViewBox()}
-          data-hex-radius={OUTER_RADIUS}
+          data-hex-radius={CASE_RADIUS}
           // A radio group, not a listbox: an app-wide theme rule paints a panel
           // background behind every listbox.
           role="radiogroup"
@@ -187,7 +187,7 @@ export default function HexSkillDial({ character, proficiencyBonus, onRoll }) {
           data-rotation={Math.round(rotation)}
         >
           <GlowFilter id={filterId} />
-          <GlowPolygon className="hex-wheel__wedge hex-skills__case" points={pointsAttribute(hexVertices(OUTER_RADIUS))} filterId={filterId} />
+          <GlowPolygon className="hex-wheel__wedge hex-skills__case" points={pointsAttribute(circlePoints(CASE_RADIUS))} filterId={filterId} />
           <circle className="hex-skills__ring" cx={0} cy={0} r={RING_OUTER} />
           <circle className="hex-skills__ring hex-skills__ring--inner" cx={0} cy={0} r={RING_INNER} />
           <g className="hex-skills__rotor" style={{ transform: `rotate(${rotation}deg)`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}>

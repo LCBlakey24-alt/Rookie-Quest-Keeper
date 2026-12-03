@@ -6,8 +6,8 @@ import { GLIDE_EASING, addSpinSample, glideDuration, releaseVelocity, spinTarget
 import { playDialTick } from '@/components/hex-sheet/dialSound';
 import './GuildChoiceWheel.css';
 
-const R = 100;
-const RING_OUTER = 84; // inside the hexagon's flat sides (86.6)
+const CASE_RADIUS = 88; // the round case, matching the sheet wheels
+const RING_OUTER = 84; // inside the round case
 const RING_INNER = 56;
 // Where the inner roll-mode words sit, mid-way across the inner ring (25-47).
 const INNER_LABEL_RADIUS = 36;
@@ -36,7 +36,7 @@ function buzz() {
 }
 
 /**
- * A choice wheel: the options sit on a ring inside the hexagon and the one
+ * A choice wheel: the options sit on a ring inside a round case and the one
  * resting under the pointer at the top is selected. Drag the ring round,
  * tap a segment, or use the arrow keys. Ring labels turn with the ring: full
  * names sized to fit their wedge, so a wheel with more options (homebrew or
@@ -276,7 +276,7 @@ export default function GuildChoiceWheel({
         ref={svgRef}
         className={`guild-wheel__svg${dragging ? ' is-dragging' : ''}`}
         viewBox="-91 -104 182 208"
-        data-hex-radius={R}
+        data-hex-radius={CASE_RADIUS}
         role="radiogroup"
         tabIndex={0}
         aria-label={`${label}: turn the wheel or use the arrow keys`}
@@ -296,12 +296,12 @@ export default function GuildChoiceWheel({
         <defs>
           {/* Soft light just inside an edge: a blurred stroke clipped to its own shape, so nothing spills outside. */}
           <filter id={`${uid}-blur`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.6" /></filter>
-          <clipPath id={`${uid}-case`}><polygon points={hexPoints(R)} /></clipPath>
+          <clipPath id={`${uid}-case`}><circle r={CASE_RADIUS} /></clipPath>
           <clipPath id={`${uid}-core`}><polygon points={hexPoints(coreRadius)} /></clipPath>
           <filter id={`${uid}-line`} filterUnits="userSpaceOnUse" x="-110" y="-110" width="220" height="220"><feGaussianBlur stdDeviation="1.6" /></filter>
         </defs>
-        <polygon className="guild-wheel__case" points={hexPoints(R)} />
-        <polygon className="guild-wheel__glow guild-wheel__glow--case" points={hexPoints(R)} clipPath={`url(#${uid}-case)`} filter={`url(#${uid}-blur)`} />
+        <circle className="guild-wheel__case" r={CASE_RADIUS} />
+        <circle className="guild-wheel__glow guild-wheel__glow--case" r={CASE_RADIUS} clipPath={`url(#${uid}-case)`} filter={`url(#${uid}-blur)`} />
         <g className="guild-wheel__ring" style={{ transform: `rotate(${rotation}deg)`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}>
           {options.map((option, index) => {
             const [lx, ly] = polar(index * step, LABEL_RADIUS);

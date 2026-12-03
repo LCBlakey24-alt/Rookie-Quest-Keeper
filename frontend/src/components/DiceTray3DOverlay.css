@@ -266,7 +266,7 @@ html body .rq-dice-tray.rq-dice-tray--hex[role='dialog'] {
   display: block;
   /* Clipped here too: some GPUs composite the WebGL canvas on its own
      layer, where the stage's clip alone does not reach. */
-  clip-path: polygon(50% 9%, 100% 34%, 100% 84%, 50% 109%, 0% 84%, 0% 34%);
+  clip-path: circle(50% at 50% 59%);
 }
 .rq-dice-hex__case { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .rq-dice-hex__glow { fill: none; stroke: var(--guild-stroke-hot, #ff5fa0); stroke-width: 16; opacity: 0.45; filter: blur(5px); vector-effect: non-scaling-stroke; }
@@ -287,7 +287,6 @@ html body .rq-dice-tray.rq-dice-tray--hex[role='dialog'] {
   transform: translate(-50%, -50%);
   border-radius: 50%;
   pointer-events: none;
-  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
   background:
     radial-gradient(circle, rgba(255, 210, 122, 0.55) 0%, rgba(var(--guild-h3-rgb, 255, 143, 191), 0.28) 30%, transparent 62%),
     repeating-conic-gradient(from 0deg, rgba(255, 176, 92, 0.22) 0deg 5deg, transparent 5deg 30deg);

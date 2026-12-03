@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import GlowPolygon, { GlowFilter, useSvgId } from './GlowPolygon';
 import D20Glyph from '@/components/guild-motif/D20Glyph';
-import { INNER_RADIUS, OUTER_RADIUS, hexVertices, pointsAttribute, wheelViewBox } from './hexGeometry';
+import { INNER_RADIUS, OUTER_RADIUS, CASE_RADIUS, circlePoints, hexVertices, pointsAttribute, wheelViewBox } from './hexGeometry';
 import { DRAG_THRESHOLD_DEGREES, angleStep, pointerAngle } from './hpDial';
 import { playDialTick } from './dialSound';
 import { SPIN_STEP, rotationForSector, sectorAtTop, sectorLabelPoint, sectorPolygon } from './spinWheel';
@@ -125,7 +125,7 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
       ref={svgRef}
       className={`hex-wheel hex-spin${dragging ? ' is-spinning' : ''}`}
       viewBox={wheelViewBox()}
-      data-hex-radius={OUTER_RADIUS + 2}
+      data-hex-radius={CASE_RADIUS}
       role="radiogroup"
       aria-label={label}
       tabIndex={0}
@@ -138,7 +138,7 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
       data-rotation={Math.round(rotation)}
     >
       <GlowFilter id={filterId} />
-      <g aria-hidden="true"><GlowPolygon className="hex-wheel__frame hex-wheel__frame--glowing" points={pointsAttribute(hexVertices(OUTER_RADIUS + 2))} filterId={filterId} /></g>
+      <g aria-hidden="true"><GlowPolygon className="hex-wheel__frame hex-wheel__frame--glowing" points={pointsAttribute(circlePoints(CASE_RADIUS))} filterId={filterId} /></g>
       <g className="hex-spin__rotor" style={{ transform: `rotate(${rotation}deg)`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}>
         {sectors.map((sector, sectorIndex) => {
           const [lx, ly] = sectorLabelPoint(sectorIndex, 62);
