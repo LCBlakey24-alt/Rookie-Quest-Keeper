@@ -38,6 +38,8 @@ import "@/styles/guildCommandDashboard.css";
 // which set their widths with !important.
 import "@/styles/appShellFocusRail.css";
 import "@/styles/touchTargets.css";
+// A phone held sideways: the dock moves to the side. Loaded after the shell sheets.
+import "@/styles/phoneLandscape.css";
 
 installSafeToasts();
 installQueuedCombatPartyOverlay();

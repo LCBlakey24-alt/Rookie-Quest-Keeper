@@ -313,6 +313,20 @@ CSS device lanes must agree with these values.
 - Dense tab bars scroll horizontally rather than wrap into unusable rows.
 - Important actions remain thumb-friendly.
 
+### Phone held sideways
+
+A touch phone in landscape (at most 960px wide and 520px tall) stays in the
+mobile lane. The screen is wide but very short, so nothing stacks along the
+top and bottom:
+
+- The five-tab dock moves to the left edge and the top bar slims to 46px.
+- The character sheet puts its stats on the left and the wheel on the right.
+- The creator's Previous / Next bar sits on the bottom edge.
+- The floating Feedback button is hidden; Feedback stays in the More menu.
+
+Rules live in `styles/phoneLandscape.css` and the last block of
+`styles/mobileNavigation.css`.
+
 ### Tablet
 
 - First-class at-the-table experience.
