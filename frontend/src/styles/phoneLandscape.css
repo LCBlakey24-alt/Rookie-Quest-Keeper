@@ -68,4 +68,21 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+
+  /* The stats stay put on the left while a long section (Skills, Combat,
+     Equipment) scrolls inside the right-hand column. */
+  html body .hex-sheet,
+  html body .hex-sheet.hex-sheet--with-list {
+    height: 100dvh;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  html body .hex-sheet > .hex-sheet__wheel-area {
+    align-self: stretch;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  html body .hex-sheet > .hex-sheet__wheel-area::-webkit-scrollbar { display: none; }
 }
