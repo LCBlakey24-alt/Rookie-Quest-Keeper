@@ -17,7 +17,7 @@ export default function HexRollHistory({ history = [], onClear }) {
           <li key={roll.id} className={`hex-roll-history__row is-${roll.outcome}`}>
             <span className="hex-roll-history__label">{roll.label}</span>
             {roll.breakdown && <span className="hex-roll-history__sum">{roll.breakdown}</span>}
-            <strong aria-label={`Total ${roll.total}${roll.outcome === 'crit' ? ', natural 20' : roll.outcome === 'fumble' ? ', natural 1' : ''}`}>{roll.total}</strong>
+            <span className="hex-roll-history__total">{roll.total}</span>
           </li>
         ))}
       </ol>
