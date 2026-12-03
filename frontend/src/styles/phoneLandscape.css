@@ -58,4 +58,14 @@
     flex: 0 0 44px; width: 44px; padding: 0; justify-content: center;
   }
   html body .hex-sheet .hex-sheet__crumbs:not(.is-root) ~ .hex-sheet__conditions-button:not(.is-active) > span:last-child { display: none; }
+
+  /* The settings menu opens upwards from the cog and is taller than this
+     screen, so it scrolls inside the space it has. In landscape the cog sits
+     in the left column, so the menu opens to the right of it. */
+  html body .hex-sheet .hex-sheet__menu {
+    left: 0; right: auto;
+    max-height: calc(100dvh - 84px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }

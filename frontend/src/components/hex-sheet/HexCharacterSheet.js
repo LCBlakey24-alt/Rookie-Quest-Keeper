@@ -773,6 +773,15 @@ export default function HexCharacterSheet() {
             <div className="hex-sheet__menu" role="menu" aria-label="Character settings">
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/edit`)}>Edit character</button>
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/classic`)}>Open classic sheet</button>
+              {/* Phones have no floating Feedback button on the sheet, so it lives here. */}
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="hex-settings-feedback"
+                onClick={() => { setShowSettings(false); window.dispatchEvent(new Event('rook-feedback-open')); }}
+              >
+                Send feedback
+              </button>
               <p className="hex-sheet__theme-heading" id="hex-theme-heading">Colour theme</p>
               <div className="hex-sheet__themes" role="group" aria-labelledby="hex-theme-heading">
                 {HEX_THEMES.map((entry) => (
