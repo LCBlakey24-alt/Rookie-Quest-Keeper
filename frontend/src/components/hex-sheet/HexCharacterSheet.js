@@ -26,6 +26,8 @@ import HexConditions from './HexConditions';
 import HexEquipment from './HexEquipment';
 import HexHpDial from './HexHpDial';
 import HexRecovery from './HexRecovery';
+import HexRollHistory from './HexRollHistory';
+import { addToHistory, historyEntry } from './rollHistory';
 import { deathSavePipUpdates, deathSaveResultStyle, deathSaveUpdates, hitDieBlocker, hitDieUpdates, recoveryState } from './recoveryModel';
 import HexPortrait from './HexPortrait';
 import HexSkillDial from './HexSkillDial';
@@ -113,6 +115,15 @@ export default function HexCharacterSheet() {
   const [loadError, setLoadError] = useState('');
   const [stack, setStack] = useState([{ view: 'main' }]);
   const [rollBurst, setRollBurst] = useState(null);
+  // Recent rolls, newest first. A roll joins the list once its dice have
+  // been seen (closed, or replaced by the next roll), never before.
+  const [rollHistory, setRollHistory] = useState([]);
+  const shownRollRef = useRef(null);
+  const recordShownRoll = () => {
+    const entry = historyEntry(shownRollRef.current);
+    shownRollRef.current = null;
+    if (entry) setRollHistory((previous) => addToHistory(previous, entry));
+  };
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showLevelReveal, setShowLevelReveal] = useState(false);
   const location = useLocation();
@@ -206,7 +217,10 @@ export default function HexCharacterSheet() {
 
   const present = (burst) => {
     rollCounter.current += 1;
-    setRollBurst({ ...burst, rollId: `${characterId}-hex-${Date.now()}-${rollCounter.current}` });
+    recordShownRoll();
+    const shown = { ...burst, rollId: `${characterId}-hex-${Date.now()}-${rollCounter.current}` };
+    shownRollRef.current = shown;
+    setRollBurst(shown);
   };
 
   /** A d20 roll with a modifier, exactly as the classic sheet makes one. */
@@ -681,6 +695,7 @@ export default function HexCharacterSheet() {
             Mixed dice and custom rolls
           </button>
         )}
+        {current.view === 'dice' && <HexRollHistory history={rollHistory} onClear={() => setRollHistory([])} />}
         {current.view === 'combat' && character && (
           <section className="hex-combat-list" aria-label={viewTitle(current, rows)} data-testid="hex-combat-list">
             <CleanCombatTab
@@ -857,7 +872,7 @@ export default function HexCharacterSheet() {
           key={rollBurst.rollId}
           rollId={rollBurst.rollId}
           isOpen
-          onClose={() => setRollBurst(null)}
+          onClose={() => { recordShownRoll(); setRollBurst(null); }}
           label={rollBurst.label}
           rolls={(rollBurst.rolls || []).map((roll) => ({
             sides: roll.sides || rollBurst.sides || 20,
