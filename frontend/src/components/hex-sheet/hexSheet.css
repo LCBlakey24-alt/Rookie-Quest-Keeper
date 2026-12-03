@@ -649,6 +649,32 @@ html body #root .d20-glyph__label { fill: var(--hex-text, #fff); font-family: va
   font-variant-numeric: tabular-nums;
 }
 
+/* Recent rolls (HexRollHistory), on the Dice page ------------------------- */
+.hex-roll-history {
+  width: min(100%, 420px); display: grid; gap: 8px; padding: 12px 14px;
+  border-radius: var(--hex-radius); border: 1px solid var(--hex-resting-edge); background: var(--hex-bg); box-shadow: var(--hex-glow);
+}
+.hex-roll-history__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hex-roll-history__head h2 { margin: 0; font: 700 0.78rem/1 var(--rq-font-sans, Inter, sans-serif); letter-spacing: 0.12em; text-transform: uppercase; color: var(--hex-muted); }
+.hex-sheet .hex-roll-history__clear {
+  min-height: 44px; min-width: 44px; padding: 0 10px; border: 0; background: transparent; color: var(--hex-muted);
+  font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; border-radius: 8px;
+}
+.hex-sheet .hex-roll-history__clear:hover, .hex-sheet .hex-roll-history__clear:focus-visible { color: var(--hex-text); background: rgba(var(--hex-glow-rgb), 0.12); }
+.hex-roll-history__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.hex-roll-history__row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto 3ch; align-items: baseline; gap: 10px;
+  padding: 7px 0; border-top: 1px solid var(--hex-line); color: var(--hex-text);
+}
+.hex-roll-history__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.hex-roll-history__sum { grid-column: 2; color: var(--hex-muted); font-size: 0.85rem; white-space: nowrap; }
+.hex-roll-history__row strong { grid-column: 3; text-align: right; font-size: 1.1rem; }
+.hex-roll-history__row.is-crit strong { color: var(--rq-success, #5FA67A); }
+.hex-roll-history__row.is-fumble strong { color: var(--rq-danger-text, #f08a8e); }
+/* The newest roll reads a little stronger than the rest. */
+.hex-roll-history__row:first-child { border-top: 0; }
+.hex-roll-history__row:not(:first-child) { opacity: 0.82; }
+
 /* Magic (HexMagicView): the spell-level wheel, then a boxed list ---------- */
 .hex-magic { display: grid; gap: 14px; width: min(100%, 560px); justify-items: center; }
 .hex-magic .guild-wheel { max-width: 420px; }
