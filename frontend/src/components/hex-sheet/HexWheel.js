@@ -14,6 +14,7 @@ import {
   slotSegment,
   wheelViewBox,
 } from './hexGeometry';
+import WheelNotches from './WheelNotches';
 import GlowPolygon, { GlowFilter, useSvgId } from './GlowPolygon';
 import D20Glyph from '@/components/guild-motif/D20Glyph';
 import { angleStep, pointerAngle } from '@/components/guild-motif/choiceWheel';
@@ -223,6 +224,7 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
       ) : (
         <polygon className="hex-wheel__frame" points={pointsAttribute(circlePoints(CASE_RADIUS))} aria-hidden="true" />
       )}
+      <WheelNotches />
       <g className="hex-wheel__view" key={viewKey} style={turnable ? { transform: `rotate(${rotation}deg)`, transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : undefined}>
         {READING_ORDER.map((slot, order) => {
           const deal = { animationDelay: `${order * DEAL_STAGGER_MS}ms`, animationDuration: `${DEAL_DURATION_MS}ms` };

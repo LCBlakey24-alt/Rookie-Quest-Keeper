@@ -104,3 +104,24 @@ describe('the round case', () => {
     expect(CASE_RADIUS * 2).toBeLessThan(width);
   });
 });
+
+describe('the ruler notches', () => {
+  const { notchPaths, NOTCH_STEP, OUTER_WHEEL_RADIUS } = require('./hexGeometry');
+  const count = (d) => (d.match(/M/g) || []).length;
+
+  test('one notch every step all the way round, longer at 15 and 30 degrees', () => {
+    const paths = notchPaths();
+    expect(count(paths.major)).toBe(12);
+    expect(count(paths.medium)).toBe(12);
+    expect(count(paths.minor) + 24).toBe(360 / NOTCH_STEP);
+  });
+
+  test('every notch sits between the case and the outer rim', () => {
+    const numbers = Object.values(notchPaths()).join('').match(/-?\d+(\.\d+)?/g).map(Number);
+    for (let i = 0; i < numbers.length; i += 2) {
+      const r = Math.hypot(numbers[i], numbers[i + 1]);
+      expect(r).toBeGreaterThan(CASE_RADIUS);
+      expect(r).toBeLessThan(OUTER_WHEEL_RADIUS);
+    }
+  });
+});
