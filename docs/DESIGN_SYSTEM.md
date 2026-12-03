@@ -254,6 +254,7 @@ Cards should organise information. Do not create a box around every sentence.
 Rookie's signature control is the **wheel**: a round ring of wedges inside a **circle outline**, with a hexagon button in the centre. The `guild-motif/GuildChoiceWheel` component draws one.
 
 - **Round case (owner decision, 3 December 2026).** The wheel's outer outline is a circle, not a hexagon. This replaces the hexagon case approved on 12 November. The dice window that opens over a wheel is the same circle. The centre button, the back button, portraits, the backdrop and the logo keep their hexagons.
+- **Outer wheel (owner request, 3 December 2026).** A second, fine circle sits just outside the case, and ruler notches fill the gap between the two all the way round: one every 3°, longer at 15° and 30°. It stays still while the ring turns and never takes taps (`hex-sheet/WheelNotches`). The dice window covers the case only, so the outer wheel stays visible round a roll.
 - **Not triangular wedges.** The ring is round.
 - **The centre hexagon opens the 3D dice roller.** The one exception is a wheel used to make a choice (race, class, and other creator choices). There the centre is **Confirm**: it confirms the option at the top and moves on, running the same checks as Next.
 - **Selection** is the wedge resting under the pointer at the top. Drag the ring, tap a wedge, or use the arrow keys.

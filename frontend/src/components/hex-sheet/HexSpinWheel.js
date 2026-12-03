@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
+import WheelNotches from './WheelNotches';
 import GlowPolygon, { GlowFilter, useSvgId } from './GlowPolygon';
 import D20Glyph from '@/components/guild-motif/D20Glyph';
 import { INNER_RADIUS, OUTER_RADIUS, CASE_RADIUS, circlePoints, hexVertices, pointsAttribute, wheelViewBox } from './hexGeometry';
@@ -139,6 +140,7 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
     >
       <GlowFilter id={filterId} />
       <g aria-hidden="true"><GlowPolygon className="hex-wheel__frame hex-wheel__frame--glowing" points={pointsAttribute(circlePoints(CASE_RADIUS))} filterId={filterId} /></g>
+      <WheelNotches />
       <g className="hex-spin__rotor" style={{ transform: `rotate(${rotation}deg)`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}>
         {sectors.map((sector, sectorIndex) => {
           const [lx, ly] = sectorLabelPoint(sectorIndex, 62);

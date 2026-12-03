@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { SKILLS } from '@/components/clean-sheet/cleanSheetUtils';
 import { skillModifier } from '@/data/skillModifiers';
+import WheelNotches from './WheelNotches';
 import GlowPolygon, { GlowFilter, useSvgId } from './GlowPolygon';
 import { CASE_RADIUS, OUTER_RADIUS, circlePoints, hexVertices, pointsAttribute, wheelViewBox } from './hexGeometry';
 import { DRAG_THRESHOLD_DEGREES, angleStep, pointerAngle } from './hpDial';
@@ -188,6 +189,7 @@ export default function HexSkillDial({ character, proficiencyBonus, onRoll }) {
         >
           <GlowFilter id={filterId} />
           <GlowPolygon className="hex-wheel__wedge hex-skills__case" points={pointsAttribute(circlePoints(CASE_RADIUS))} filterId={filterId} />
+          <WheelNotches />
           <circle className="hex-skills__ring" cx={0} cy={0} r={RING_OUTER} />
           <circle className="hex-skills__ring hex-skills__ring--inner" cx={0} cy={0} r={RING_INNER} />
           <g className="hex-skills__rotor" style={{ transform: `rotate(${rotation}deg)`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}>

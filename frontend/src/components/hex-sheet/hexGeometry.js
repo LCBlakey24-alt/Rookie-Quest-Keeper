@@ -60,6 +60,28 @@ export function circlePoints(radius, steps = 96) {
   });
 }
 
+/**
+ * The outer wheel: a second, wider circle round the case with measuring
+ * notches between the two, like the marks on a ruler (owner request,
+ * 3 December 2026). A short notch every 3 degrees, a longer one every 15 and
+ * the longest every 30, all growing outwards from the case. Returns one SVG
+ * path per length so each can carry its own weight.
+ */
+export const OUTER_WHEEL_RADIUS = 95;
+export const NOTCH_STEP = 3;
+export function notchPaths(inner = CASE_RADIUS, outer = OUTER_WHEEL_RADIUS) {
+  const paths = { minor: '', medium: '', major: '' };
+  const room = outer - inner;
+  const depth = { minor: room * 0.3, medium: room * 0.5, major: room * 0.72 };
+  for (let degrees = 0; degrees < 360; degrees += NOTCH_STEP) {
+    const kind = degrees % 30 === 0 ? 'major' : degrees % 15 === 0 ? 'medium' : 'minor';
+    const [x1, y1] = polarPoint(degrees, inner + 0.5);
+    const [x2, y2] = polarPoint(degrees, inner + 0.5 + depth[kind]);
+    paths[kind] += `M${x1} ${y1}L${x2} ${y2}`;
+  }
+  return paths;
+}
+
 export function pointsAttribute(points) {
   return points.map(([x, y]) => `${x},${y}`).join(' ');
 }
@@ -117,11 +139,10 @@ export function fitFontSize(text, maxWidth, base, minimum = 5.5) {
   return Math.max(minimum, Math.min(base, maxWidth / (characters * 0.58)));
 }
 
-/** viewBox that frames the outer hexagon with a little breathing room. */
-export function wheelViewBox(outer = OUTER_RADIUS, margin = 4) {
-  const halfWidth = outer * Math.cos(Math.PI / 6) + margin;
-  const halfHeight = outer + margin;
-  return `${round(-halfWidth)} ${round(-halfHeight)} ${round(halfWidth * 2)} ${round(halfHeight * 2)}`;
+/** A square viewBox that frames the outer wheel with a little breathing room. */
+export function wheelViewBox(outer = OUTER_WHEEL_RADIUS, margin = 2) {
+  const half = outer + margin;
+  return `${round(-half)} ${round(-half)} ${round(half * 2)} ${round(half * 2)}`;
 }
 
 /*

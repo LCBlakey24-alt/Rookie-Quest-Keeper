@@ -3,6 +3,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import '@/styles/guildTokens.css';
 import { angleStep, fitRingLabels, optionAtTop, pointerAngle, readsUpsideDown, rotationForOption } from './choiceWheel';
 import { GLIDE_EASING, addSpinSample, glideDuration, releaseVelocity, spinTarget, startSpinSamples } from './wheelSpin';
+import WheelNotches from '@/components/hex-sheet/WheelNotches';
 import { playDialTick } from '@/components/hex-sheet/dialSound';
 import './GuildChoiceWheel.css';
 
@@ -275,7 +276,7 @@ export default function GuildChoiceWheel({
       <svg
         ref={svgRef}
         className={`guild-wheel__svg${dragging ? ' is-dragging' : ''}`}
-        viewBox="-91 -104 182 208"
+        viewBox="-97 -97 194 194"
         data-hex-radius={CASE_RADIUS}
         role="radiogroup"
         tabIndex={0}
@@ -302,6 +303,7 @@ export default function GuildChoiceWheel({
         </defs>
         <circle className="guild-wheel__case" r={CASE_RADIUS} />
         <circle className="guild-wheel__glow guild-wheel__glow--case" r={CASE_RADIUS} clipPath={`url(#${uid}-case)`} filter={`url(#${uid}-blur)`} />
+        <WheelNotches />
         <g className="guild-wheel__ring" style={{ transform: `rotate(${rotation}deg)`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}>
           {options.map((option, index) => {
             const [lx, ly] = polar(index * step, LABEL_RADIUS);
