@@ -340,9 +340,12 @@
     #root .guild-command-home .campaign-home-workbench > .guild-command-party {
       grid-column: 1 / -1 !important;
     }
-    /* The party panel takes a full row here, so nothing sits beside the focus
-       cards. Let them use the full width too: Current Quest across the top,
-       then Location, Next Scene and Date side by side. */
+  }
+  /* The party panel takes a full row here, so nothing sits beside the focus
+     cards. Let them use the full width too: Current Quest across the top,
+     then Location, Next Scene and Date side by side. Stops at 1179px: from
+     1180px the dashboard pins the preparation column beside these cards. */
+  @media (min-width: 761px) and (max-width: 1179px) {
     #root .guild-command-home .campaign-home-workbench > .campaign-home-focus-grid {
       grid-column: 1 / -1 !important;
       grid-template-columns: repeat(3,minmax(0,1fr)) !important;
