@@ -44,6 +44,7 @@ import {
 } from '@/data/startingLevelChoiceEngine';
 import apiClient from '@/lib/apiClient';
 import usePlayerRulesOptions, { buildMergedCharacterRules } from '@/hooks/usePlayerRulesOptions';
+import StartingLevelWheel from '@/components/full-character-creator/StartingLevelWheel';
 import './FullCharacterCreatorV2.css';
 import './FullCharacterCreatorFlow.css';
 
@@ -619,6 +620,7 @@ export default function CharacterRulesBridgeV2(props) {
             </label>
           )}
         </div>
+        <StartingLevelWheel level={targetLevel} onChange={(value) => setTargetLevel(clampLevel(value))} />
 
         {/* Level 1 choices (fighting style, skills, first spells) are made in
             the steps below; this panel only adds what higher levels need. */}
