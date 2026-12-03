@@ -484,6 +484,17 @@ describe('colour themes', () => {
   });
 });
 
+test('Send feedback in the settings menu opens the site feedback form and closes the menu', async () => {
+  await openSheet({ ...PUNCH, id: 'char-menu-feedback' });
+  const opened = jest.fn();
+  window.addEventListener('rook-feedback-open', opened);
+  fireEvent.click(screen.getByTestId('hex-settings'));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Send feedback' }));
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('menu', { name: 'Character settings' })).toBeNull();
+  window.removeEventListener('rook-feedback-open', opened);
+});
+
 test('the settings menu closes on a tap elsewhere or Escape, but stays open while choosing a theme', async () => {
   await openSheet({ ...PUNCH, id: 'char-menu-close' });
   fireEvent.click(screen.getByTestId('hex-settings'));
