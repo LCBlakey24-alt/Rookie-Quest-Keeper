@@ -73,7 +73,7 @@
   display: block;
   margin-bottom: 3px;
   color: rgba(247, 242, 232, 0.5);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -82,7 +82,7 @@
 .rq-keeper-wordmark h2 {
   margin: 0;
   color: var(--rq-brand-keeper);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(42px, 6vw, 72px);
   line-height: 0.95;
   letter-spacing: -0.045em;
@@ -131,7 +131,7 @@
 
 .rq-keeper-feature-list span {
   color: rgba(113, 201, 255, 0.55);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 11px;
 }
 
@@ -163,7 +163,7 @@
 
 .rq-brand-roadmap-heading h2 {
   margin: 9px 0 0;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(34px, 5vw, 52px);
   line-height: 1.05;
   letter-spacing: -0.04em;
@@ -208,7 +208,7 @@
 
 .rq-brand-roadmap-number {
   color: rgba(247, 242, 232, 0.25);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 13px;
   letter-spacing: 0.08em;
 }
@@ -240,7 +240,7 @@
 
 .rq-brand-roadmap-titleline h3 {
   margin: 0;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(22px, 3vw, 31px);
   line-height: 1.05;
 }

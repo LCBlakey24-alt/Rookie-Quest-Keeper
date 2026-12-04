@@ -29,6 +29,40 @@ Anything under `90 - Superseded & Legacy` is historical reference only and must 
 If an agent cannot access Google Drive, it must use this document rather than inventing a replacement theme. Do not infer a new palette from old screenshots or existing legacy CSS.
 
 
+## Current visual direction — Slate and Ember (owner choice, 4 December 2026)
+
+The owner felt Midnight Magenta had become "too neon" and not modern or neat.
+After a design research pass and side-by-side mock-ups of the character sheet,
+the owner chose **Slate and Ember**. This is the newest explicit owner
+decision and supersedes the Midnight Magenta and Neon Coast colour, glow and
+heading-font rules below. Layout, wheel shapes, spacing, 44px controls,
+focus, reduced motion, semantic statuses and responsive rules are unchanged.
+
+- **Surfaces:** page `#111214` (flat graphite, `--guild-sky`); shape fill
+  `#1A1B1F` (`--guild-bg`); raised panels `#1F2024`; wells `#141517`. Shapes
+  are told apart by a lightness step and a faint 1px edge
+  (`rgba(255,255,255,0.10)`), not by glow.
+- **Text:** `#EDEDEF`, muted `#9C9CA3`.
+- **One accent, ember `#F2994A`** (brighter `#F5AD6B`; dark label `#1A1206`
+  on a solid ember button). Use it for the primary action, the chosen item
+  and the focus ring. Do not spread it across ordinary boxes.
+- **Glow on one thing only.** Ordinary boxes, tabs and buttons have no glow
+  (`--guild-box-glow` and `--guild-control-glow` are flat). Only chosen,
+  primary and centre shapes get a soft ember inner glow
+  (`--guild-box-glow-hot`). If a screen has several glowing shapes, it is
+  drifting back to neon.
+- **Type:** Inter for headings and text (`--guild-font-display` and
+  `--rq-font-display` are Inter). Cinzel is kept only for the RQK wordmark
+  (`--guild-font-brand`).
+- **Status colours** stay semantic and must always pair with an icon or a
+  word, because ember sits close to the warning amber.
+- The `--rqk-midnight-*` variable names are kept so the campaign pages follow
+  along; their values are now Slate and Ember.
+- The character sheet keeps **Midnight Magenta** as an optional sheet theme
+  for players who prefer it (settings cog → theme).
+
+---
+
 ## New visual direction — Midnight Magenta (owner reference, 16 November 2026)
 
 The owner supplied a new dramatic dark-fantasy colour reference: **blackened navy /

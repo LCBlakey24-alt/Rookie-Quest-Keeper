@@ -626,8 +626,8 @@ test('desktop blue control reveals only the citrus gradient underline on hover',
     };
   });
   const resting = await readStyle();
-  expect(resting.backgroundColor).toBe('rgb(18, 13, 39)');
-  expect(resting.backgroundImage).toContain('255, 25, 118');
+  expect(resting.backgroundColor).toBe('rgb(26, 27, 31)');
+  expect(resting.backgroundImage).toContain('224, 126, 46');
   expect(resting.backgroundSize).toMatch(/^0(?:px|%) 3px$/);
   expect(resting.transitionDuration).toContain('0.34s');
 
@@ -667,7 +667,7 @@ test('reduced-motion preference keeps instant citrus underline without animation
   await expect(button).toHaveCSS('background-size', '100% 3px');
 });
 
-// The page sky (now the Midnight Magenta stage, DESIGN_SYSTEM "Phase 2") is
+// The page sky (now the Slate and Ember sky, DESIGN_SYSTEM "Slate and Ember") is
 // a plain colour gradient painted once on <html>; page surfaces above it are
 // see-through so the turning backdrop hexagons show between panels. No
 // image texture is allowed anywhere.
@@ -684,15 +684,15 @@ test('page surfaces are midnight or the stage sky, never the retired craft-paper
     const style = getComputedStyle(document.documentElement);
     return { color: style.backgroundColor, image: style.backgroundImage };
   });
-  expect(sky.color).toBe('rgb(18, 13, 39)');
-  // The Midnight Magenta stage: crimson light from below over a gradient.
+  expect(sky.color).toBe('rgb(26, 27, 31)');
+  // The Slate and Ember sky: a flat graphite gradient.
   expect(/^(?:linear|radial)-gradient\(/.test(sky.image)).toBe(true);
   expect(sky.image).not.toContain('url(');
   await page.getByTestId('landing-signin-btn').click();
   const login = page.getByTestId('auth-page');
   await expect(login).toBeVisible();
   await expect(login).toHaveCSS('background-image', 'none');
-  await expect(login).toHaveCSS('background-color', 'rgb(18, 13, 39)');
+  await expect(login).toHaveCSS('background-color', 'rgb(26, 27, 31)');
 });
 
 test('1080p player display shows the turning hexagons behind a clear frame, no wallpaper image', async ({ page }) => {
@@ -1074,8 +1074,8 @@ for (const size of [
     // The pilot must actually paint its opt-in scheme despite global CSS
     // resets. Check real computed styles on all three device sizes.
     for (const [id, topBorder] of [
-      ['campaign-mode-creation', 'rgb(242, 23, 81)'],
-      ['campaign-mode-live', 'rgb(140, 54, 221)'],
+      ['campaign-mode-creation', 'rgb(224, 126, 46)'],
+      ['campaign-mode-live', 'rgb(138, 139, 148)'],
     ] as const) {
       const look = await page.getByTestId(id).evaluate(element => {
         const style = getComputedStyle(element);
@@ -1086,10 +1086,10 @@ for (const size of [
           readableLabel: style.color,
         };
       });
-      expect(look.background).toBe('rgb(20, 16, 39)');
+      expect(look.background).toBe('rgb(24, 25, 28)');
       expect(look.topBorder).toBe(topBorder);
       expect(look.shadow).toContain('inset');
-      expect(look.readableLabel).toBe('rgb(247, 244, 255)');
+      expect(look.readableLabel).toBe('rgb(237, 237, 239)');
     }
     await assertFitsViewport(page, size.width);
 
@@ -1132,8 +1132,8 @@ for (const size of [
       return { background: style.backgroundColor, shadow: style.boxShadow };
     });
     const heroColour = await hero.evaluate(element => getComputedStyle(element).backgroundColor);
-    expect(heroColour).toBe('rgb(20, 16, 39)');
-    expect(look.background).toBe('rgb(32, 19, 50)');
+    expect(heroColour).toBe('rgb(24, 25, 28)');
+    expect(look.background).toBe('rgb(31, 32, 36)');
     expect(look.shadow).toContain('inset');
 
     const open = card.getByRole('button', { name: /Open Campaign|Open Player Campaign/ });

@@ -10,9 +10,11 @@
      so the ~50 files that reference them do not all have to change; only the
      values moved. --rq-citrus-yellow is the start stop, and is no longer
      yellow. */
-  --rq-citrus-yellow: var(--guild-c1);
-  --rq-citrus-orange: var(--guild-h1);
-  --rq-citrus-blood: #E03A2F;
+  --rq-citrus-yellow: var(--guild-h1);
+  --rq-citrus-orange: var(--guild-h2);
+  /* Slate and Ember: the underline stays in the ember family; it no longer
+     ends in the danger red. */
+  --rq-citrus-blood: var(--guild-h3);
   /* Hold each end colour for roughly the outer 28% of the line;
      concentrate the colour transition in the middle 44%. On a 320px rule,
      the solid ends are ~90px each (about an inch at normal desktop scale).

@@ -1,4 +1,5 @@
-/* Shared look for every surface: Midnight Magenta (owner direction,
+/* Shared look for every surface. Now Slate and Ember (4 Dec 2026, see
+ * the :root note below). Earlier: Midnight Magenta (owner direction,
  * 17 Nov 2026, from the reference stage image): a near-black navy-plum page
  * lit crimson from below with violet in between, dark shapes, and a thin
  * edge with a soft inner glow -- magenta to violet on ordinary shapes,
@@ -21,110 +22,88 @@
  * follows.
  */
 :root {
-  /* Midnight Magenta — 16 Nov 2026 owner-supplied colour reference.
-     Now the site-wide palette: the --guild-* tokens below point at these.
-     Semantic status colours (success, warning, danger) are unchanged. */
-  --rqk-midnight-bg: #090c20;
-  --rqk-midnight-panel: #141027;
-  --rqk-midnight-raised: #201332;
-  --rqk-midnight-hover: #2b1840;
-  --rqk-midnight-crimson: #f21751;
-  --rqk-midnight-magenta: #ff1976;
-  --rqk-midnight-magenta-rgb: 255, 25, 118;
-  --rqk-midnight-violet: #8c36dd;
-  --rqk-midnight-violet-rgb: 140, 54, 221;
-  --rqk-midnight-text: #f7f4ff;
-  --rqk-midnight-muted: #c9bfdc;
-  --rqk-midnight-border: rgba(255, 25, 118, 0.28);
-  /* The page backdrop, lit like the owner's reference stage: near-black at
-     the top, violet cloud in the middle, crimson glowing up from below.
-     Brightness lives here, behind the content; panels and cards stay dark
-     so text keeps its contrast. */
-  --rqk-midnight-stage:
-    radial-gradient(130% 75% at 50% 118%, rgba(242, 23, 81, 0.40), transparent 62%),
-    radial-gradient(85% 55% at 14% 78%, rgba(140, 54, 221, 0.22), transparent 70%),
-    radial-gradient(70% 48% at 88% 0%, rgba(255, 25, 118, 0.14), transparent 72%),
-    linear-gradient(180deg, #090c20 0%, #110b28 55%, #1c0a26 100%);
-  --rqk-midnight-pill: rgba(140, 54, 221, 0.14);
-  /* Inset only: bright edges without overlaying table data or page layout. */
-  --rqk-midnight-inset: inset 0 0 12px rgba(255, 25, 118, 0.09);
-  --rqk-midnight-inset-selected: inset 0 0 17px rgba(255, 25, 118, 0.2),
-    inset 0 0 28px rgba(140, 54, 221, 0.1);
+  /* Slate and Ember (owner choice, 4 December 2026): calm graphite surfaces
+     told apart by small steps in lightness and a faint 1px edge, off-white
+     text, and ONE warm ember accent kept for the primary action and the
+     chosen item. Glow is no longer on every box: ordinary shapes are flat;
+     only chosen, primary and centre shapes get a soft ember inner glow.
+     See docs/DESIGN_SYSTEM.md "Slate and Ember".
 
-  --guild-bg: #120d27;          /* page and shape fill: near-black navy-plum */
-  --guild-bg-rgb: 18, 13, 39;
-  --guild-bg-deep: #090c20;     /* wells and inputs */
-  --guild-panel: #201332;       /* raised panels */
-  /* The page backdrop, lit like the reference stage: near-black at the top,
-     violet cloud in the middle, crimson glowing up from below. */
+     The --rqk-midnight-* names are kept so the campaign pages that read them
+     follow along; their values are now Slate and Ember. Semantic status
+     colours (success, warning, danger) are unchanged. */
+  --rqk-midnight-bg: #111214;
+  --rqk-midnight-panel: #18191c;
+  --rqk-midnight-raised: #1f2024;
+  --rqk-midnight-hover: #27282d;
+  --rqk-midnight-crimson: #e07e2e;
+  --rqk-midnight-magenta: #f2994a;
+  --rqk-midnight-magenta-rgb: 242, 153, 74;
+  --rqk-midnight-violet: #8a8b94;
+  --rqk-midnight-violet-rgb: 138, 139, 148;
+  --rqk-midnight-text: #ededef;
+  --rqk-midnight-muted: #9c9ca3;
+  --rqk-midnight-border: rgba(255, 255, 255, 0.08);
+  /* The page backdrop: flat graphite with the faintest lift at the bottom. */
+  --rqk-midnight-stage: linear-gradient(180deg, #111214 0%, #121316 70%, #15161a 100%);
+  --rqk-midnight-pill: rgba(255, 255, 255, 0.06);
+  /* Inset only, and only for the chosen item. Resting boxes are flat. */
+  --rqk-midnight-inset: inset 0 0 0 0 transparent;
+  --rqk-midnight-inset-selected: inset 0 0 14px rgba(242, 153, 74, 0.16);
+
+  --guild-bg: #1a1b1f;          /* shape fill: one step lighter than the page */
+  --guild-bg-rgb: 26, 27, 31;
+  --guild-bg-deep: #141517;     /* wells and inputs */
+  --guild-panel: #1f2024;       /* raised panels */
   --guild-sky: var(--rqk-midnight-stage);
 
-  /* The glow on ordinary shapes, left to right. */
-  --guild-c1: #ff1976; --guild-c1-rgb: 255, 25, 118;   /* hot magenta */
-  --guild-c2: #8c36dd; --guild-c2-rgb: 140, 54, 221;   /* violet */
-  --guild-c3: #5a4bff; --guild-c3-rgb: 90, 75, 255;    /* indigo cloud */
-  /* The glow on chosen, primary and centre shapes. */
-  --guild-h1: #f21751; --guild-h1-rgb: 242, 23, 81;    /* crimson */
-  --guild-h2: #ff1976; --guild-h2-rgb: 255, 25, 118;   /* magenta */
-  --guild-h3: #ff8fbf; --guild-h3-rgb: 255, 143, 191;  /* blush highlight */
+  /* Ordinary shapes: a neutral edge (used by SVG strokes and edges). */
+  --guild-c1: #4a4b52; --guild-c1-rgb: 74, 75, 82;
+  --guild-c2: #3d3e44; --guild-c2-rgb: 61, 62, 68;
+  --guild-c3: #4a4b52; --guild-c3-rgb: 74, 75, 82;
+  /* Chosen, primary and centre shapes: ember. */
+  --guild-h1: #e07e2e; --guild-h1-rgb: 224, 126, 46;
+  --guild-h2: #f2994a; --guild-h2-rgb: 242, 153, 74;
+  --guild-h3: #f7b77a; --guild-h3-rgb: 247, 183, 122;
 
   /* Single colours for places that take one: selected and primary. */
-  --guild-accent: #ff1976;
-  --guild-accent-rgb: 255, 25, 118;
-  --guild-hi: #ff5c93;          /* brighter accent for edges, numerals and kickers */
-  --guild-hi-rgb: 255, 92, 147;
-  --guild-text: #f7f4ff;
-  --guild-muted: #c9bfdc;
-  --guild-ink: #1a0f2e;         /* text on a solid accent button */
-  --guild-select: rgba(140, 54, 221, 0.22); /* fill of a selected card: violet; the bright colours stay in the glow */
-  --guild-cool: #8c36dd;        /* one-colour stand-in for the ordinary glow */
-  /* Resting boxes use a restrained 1px edge so dark surfaces remain
-     distinct. The edge supports the inset glow; it must never become the
-     thick, dominant outline previously seen on large wheels. */
-  --guild-line: rgba(140, 54, 221, 0.5);
-  --guild-line-hot: rgba(255, 25, 118, 0.85);
-  --guild-field-line: rgba(201, 191, 220, 0.38);
-  --guild-field-line-focus: rgba(255, 92, 147, 0.9);
-  --guild-focus-ring: #ff8fbf;
+  --guild-accent: #f2994a;
+  --guild-accent-rgb: 242, 153, 74;
+  --guild-hi: #f5ad6b;          /* brighter accent for edges, numerals and kickers */
+  --guild-hi-rgb: 245, 173, 107;
+  --guild-text: #ededef;
+  --guild-muted: #9c9ca3;
+  --guild-ink: #1a1206;         /* text on a solid accent button */
+  --guild-select: rgba(242, 153, 74, 0.10); /* fill of a selected card */
+  --guild-cool: #8a8b94;        /* one-colour stand-in for an ordinary edge */
+  --guild-line: rgba(255, 255, 255, 0.10);
+  --guild-line-hot: rgba(242, 153, 74, 0.8);
+  --guild-field-line: rgba(255, 255, 255, 0.22);
+  --guild-field-line-focus: rgba(245, 173, 107, 0.9);
+  --guild-focus-ring: #f5ad6b;
   --guild-glow: 0.5;
 
   /* SVG strokes: the gradients live once in the page (GuildGlowDefs); the
      colour after url() is the fallback where they are missing. */
-  --guild-stroke-cool: url(#rq-glow-cool) #8c36dd;
-  --guild-stroke-hot: url(#rq-glow-hot) #ff1976;
+  --guild-stroke-cool: url(#rq-glow-cool) #4a4b52;
+  --guild-stroke-hot: url(#rq-glow-hot) #f2994a;
 
-  /* Boxes: each wall glows inward in its own colour (left, top, right,
-     bottom), softly, so the middle of the box stays the page's blue. */
-  --guild-box-glow:
-    inset 9px 0 13px -6px rgba(var(--guild-c1-rgb), calc(0.6 * var(--guild-glow))),
-    inset 0 9px 13px -6px rgba(var(--guild-c2-rgb), calc(0.6 * var(--guild-glow))),
-    inset -9px 0 13px -6px rgba(var(--guild-c3-rgb), calc(0.6 * var(--guild-glow))),
-    inset 0 -9px 13px -6px rgba(var(--guild-c2-rgb), calc(0.6 * var(--guild-glow)));
-  --guild-box-glow-hot:
-    inset 11px 0 15px -7px rgba(var(--guild-h1-rgb), calc(0.8 * var(--guild-glow))),
-    inset 0 11px 15px -7px rgba(var(--guild-h2-rgb), calc(0.8 * var(--guild-glow))),
-    inset -11px 0 15px -7px rgba(var(--guild-h3-rgb), calc(0.8 * var(--guild-glow))),
-    inset 0 -11px 15px -7px rgba(var(--guild-h2-rgb), calc(0.8 * var(--guild-glow)));
-  /* The same glow, tighter, for buttons and other short controls: a box
-     glow on a 40px button would fill most of it. */
-  --guild-control-glow:
-    inset 5px 0 8px -5px rgba(var(--guild-c1-rgb), calc(0.6 * var(--guild-glow))),
-    inset 0 5px 8px -5px rgba(var(--guild-c2-rgb), calc(0.6 * var(--guild-glow))),
-    inset -5px 0 8px -5px rgba(var(--guild-c3-rgb), calc(0.6 * var(--guild-glow))),
-    inset 0 -5px 8px -5px rgba(var(--guild-c2-rgb), calc(0.6 * var(--guild-glow)));
-  --guild-control-glow-hot:
-    inset 6px 0 9px -5px rgba(var(--guild-h1-rgb), calc(0.8 * var(--guild-glow))),
-    inset 0 6px 9px -5px rgba(var(--guild-h2-rgb), calc(0.8 * var(--guild-glow))),
-    inset -6px 0 9px -5px rgba(var(--guild-h3-rgb), calc(0.8 * var(--guild-glow))),
-    inset 0 -6px 9px -5px rgba(var(--guild-h2-rgb), calc(0.8 * var(--guild-glow)));
-  /* A box's fine edge in the same colours: background for an element with
+  /* Ordinary boxes and controls are flat: no glow. */
+  --guild-box-glow: inset 0 0 0 0 transparent;
+  --guild-control-glow: inset 0 0 0 0 transparent;
+  /* Chosen, primary and centre: one soft ember glow inside the shape. */
+  --guild-box-glow-hot: inset 0 0 16px rgba(var(--guild-h2-rgb), calc(0.4 * var(--guild-glow)));
+  --guild-control-glow-hot: inset 0 0 10px rgba(var(--guild-h2-rgb), calc(0.4 * var(--guild-glow)));
+  /* A box's fine edge: background for an element with
      `border: 1px solid transparent`. */
-  --guild-edge-cool: linear-gradient(120deg, rgba(var(--guild-c1-rgb), 0.75), rgba(var(--guild-c2-rgb), 0.75) 50%, rgba(var(--guild-c3-rgb), 0.75));
+  --guild-edge-cool: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10));
   --guild-edge-hot: linear-gradient(120deg, var(--guild-h1), var(--guild-h2) 50%, var(--guild-h3));
   --guild-box: linear-gradient(var(--guild-bg), var(--guild-bg)) padding-box, var(--guild-edge-cool) border-box;
   --guild-box-hot: linear-gradient(var(--guild-bg), var(--guild-bg)) padding-box, var(--guild-edge-hot) border-box;
 
-  --guild-font-display: 'Cinzel', 'Fraunces', Georgia, serif;
+  /* Titles are Inter too; Cinzel is kept for the RQK wordmark only. */
+  --guild-font-display: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --guild-font-brand: 'Cinzel', Georgia, serif;
   --guild-font-body: 'Inter', 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* Map drawing: roads, grids, the combat ruler and movement range. */

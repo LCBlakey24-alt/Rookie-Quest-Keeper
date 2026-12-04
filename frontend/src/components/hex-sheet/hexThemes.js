@@ -38,24 +38,36 @@ function theme({ id, name, bg, glow, hi, sub, text, muted, titleFont, extra = {}
 
 const CINZEL = "'Cinzel', Georgia, serif";
 const FRAUNCES = "'Fraunces', Georgia, serif";
+const INTER = "'Inter', system-ui, sans-serif";
 const MANROPE = "var(--rq-body-font, Manrope, Inter, system-ui, sans-serif)";
 
 export const HEX_THEMES = [
   // The default, matching the rest of the app (styles/guildTokens.css):
-  // Midnight Magenta, a near-black page lit crimson from below, Cinzel
-  // headings. Ordinary shapes glow magenta -> violet -> indigo; chosen ones
-  // crimson -> magenta -> blush. (The id stays 'keeper' so saved choices
-  // keep following the app's own theme.)
+  // Slate and Ember -- graphite surfaces, off-white text, Inter titles, and
+  // one ember accent for the chosen and primary shapes. Ordinary shapes
+  // carry no glow. (The id stays 'keeper' so saved choices keep following
+  // the app's own theme.)
   theme({
-    id: 'keeper', name: 'Midnight Magenta', bg: '#120d27', glow: '#ff1976', hi: '#ff5c93', sub: '#ff8fbf', text: '#f7f4ff', muted: '#c9bfdc', titleFont: CINZEL,
+    id: 'keeper', name: 'Slate and Ember', bg: '#1a1b1f', glow: '#f2994a', hi: '#f5ad6b', sub: '#f7b77a', text: '#ededef', muted: '#9c9ca3', titleFont: INTER,
     extra: {
       '--hex-page': 'var(--guild-sky)',
-      '--hex-cool': '#8c36dd',
-      '--hex-cool-soft': 'rgba(140, 54, 221, 0.5)',
+      '--hex-cool': '#8a8b94',
+      '--hex-cool-soft': 'rgba(255, 255, 255, 0.14)',
       '--hex-stroke-cool': 'var(--guild-stroke-cool)',
       '--hex-stroke-hot': 'var(--guild-stroke-hot)',
       '--hex-glow': 'var(--guild-box-glow)',
       '--hex-glow-strong': 'var(--guild-box-glow-hot)',
+      '--hex-line': 'rgba(255, 255, 255, 0.08)',
+      '--hex-orange-soft': 'rgba(255, 255, 255, 0.16)',
+    },
+  }),
+  // The previous app look, kept as a choice for players who prefer it.
+  theme({
+    id: 'magenta', name: 'Midnight Magenta', bg: '#120d27', glow: '#ff1976', hi: '#ff5c93', sub: '#ff8fbf', text: '#f7f4ff', muted: '#c9bfdc', titleFont: CINZEL,
+    extra: {
+      '--hex-page': 'radial-gradient(130% 75% at 50% 118%, rgba(242, 23, 81, 0.40), transparent 62%), radial-gradient(85% 55% at 14% 78%, rgba(140, 54, 221, 0.22), transparent 70%), linear-gradient(180deg, #090c20 0%, #110b28 55%, #1c0a26 100%)',
+      '--hex-cool': '#8c36dd',
+      '--hex-cool-soft': 'rgba(140, 54, 221, 0.5)',
       '--hex-line': 'rgba(140, 54, 221, 0.3)',
       '--hex-orange-soft': 'rgba(140, 54, 221, 0.55)',
     },

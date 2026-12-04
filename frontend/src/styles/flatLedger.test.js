@@ -22,7 +22,7 @@ const CSS = read('flatLedger.css');
 const DECLARATIONS = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
 const DESIGN = read('designSystem.css');
 
-// The single page ink, now set once in guildTokens.css (Midnight Magenta).
+// The single page ink, now set once in guildTokens.css (Slate and Ember).
 const INK = 'VAR(--GUILD-BG)';
 
 describe('there is only one surface colour', () => {
