@@ -4,16 +4,16 @@ import path from 'path';
 const file = relative => fs.readFileSync(path.resolve(__dirname, relative), 'utf8');
 
 describe('Midnight Magenta campaign pilot is colour-only and route-scoped', () => {
-  test('shared palette is a separate opt-in set; global Neon Coast and semantic status colours stay unchanged', () => {
+  test('shared palette (now Slate and Ember values) and semantic status colours stay in place', () => {
     const tokens = file('guildTokens.css');
     const base = file('threeModeMinimalist.css');
-    expect(tokens).toContain('--rqk-midnight-bg: #090c20');
-    expect(tokens).toContain('--rqk-midnight-panel: #141027');
-    expect(tokens).toContain('--rqk-midnight-magenta: #ff1976');
-    expect(tokens).toContain('--rqk-midnight-crimson: #f21751');
-    expect(tokens).toContain('--rqk-midnight-violet: #8c36dd');
+    expect(tokens).toContain('--rqk-midnight-bg: #111214');
+    expect(tokens).toContain('--rqk-midnight-panel: #18191c');
+    expect(tokens).toContain('--rqk-midnight-magenta: #f2994a');
+    expect(tokens).toContain('--rqk-midnight-crimson: #e07e2e');
+    expect(tokens).toContain('--rqk-midnight-violet: #8a8b94');
     expect(tokens).toContain('--rqk-midnight-inset: inset ');
-    expect(tokens).toContain('--guild-bg: #120d27');
+    expect(tokens).toContain('--guild-bg: #1a1b1f');
     for (const [key, value] of [
       ['success', '#5FA67A'], ['warning', '#D39A43'], ['danger', '#B94A4F'],
     ]) expect(base).toContain(`--rq-${key}: ${value}`);

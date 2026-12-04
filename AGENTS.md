@@ -17,6 +17,15 @@ Core user goals:
 - The app should feel polished, compact, clear, and beginner-friendly.
 - The visual direction is **Neon Coast on a Dusk sky** (owner-approved 12 November 2026 and production-reviewed 15 November 2026; see `docs/DESIGN_SYSTEM.md` §3): a deep blue page fading to dusk purple, shapes told apart by a restrained 1px edge (sub-pixel on SVG wheels) and subtle inner glow (pink → violet → blue for ordinary shapes, peach → pink → gold for chosen and primary ones), white text, Cinzel headings and Inter text. The signature control is the wheel (§6a).
 
+### Current look — Slate and Ember (4 December 2026)
+
+The owner replaced Midnight Magenta with **Slate and Ember**: graphite
+surfaces, off-white text, one ember accent (`#F2994A`) for the primary action
+and the chosen item, no glow on ordinary boxes, and Inter headings (Cinzel only
+for the wordmark). This supersedes the colour, glow and heading-font wording
+in the notes below; layout and wheel rules are unchanged. See the top section
+of `docs/DESIGN_SYSTEM.md`.
+
 ### Newer colour pilot — 16 November 2026
 
 The owner has now selected a **Midnight Magenta** direction (#932):
