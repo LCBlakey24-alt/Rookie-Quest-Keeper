@@ -13,7 +13,7 @@ export default function MonsterLookup({ onAddToCombat }) {
     return MONSTER_DATABASE.filter(monster => [monster.name, monster.type, monster.subtype]
       .some(value => String(value || '').toLowerCase().includes(query))).slice(0, 20);
   }, [searchTerm]);
-  const border = '1px solid var(--rq-line, rgba(137,157,176,.14))';
+  const border = '1px solid var(--rq-line, rgba(156, 156, 163,.14))';
   const ink = 'var(--rq-text-primary, #ffffff)';
   const muted = 'var(--rq-text-muted, rgba(255, 255, 255,.6))';
   const panel = 'var(--rq-bg-main, #0a2342)';

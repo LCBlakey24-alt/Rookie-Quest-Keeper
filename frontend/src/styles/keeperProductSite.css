@@ -9,7 +9,7 @@
   --landing-card: var(--rq-card, #0a2342);
   --landing-card-hover: var(--rq-card-hover, #0a2342);
   --landing-input: var(--rq-bg-input, #0a2342);
-  --landing-line: var(--rq-line, rgba(137, 157, 176, 0.14));
+  --landing-line: var(--rq-line, rgba(156, 156, 163, 0.14));
   --landing-line-strong: var(--rq-line-strong, rgba(var(--guild-c1-rgb), 0.30));
   --landing-gold: var(--rq-primary, var(--guild-c1));
   --landing-gold-bright: var(--rq-primary-hover, var(--guild-hi));
@@ -2017,7 +2017,7 @@
   #root .keeper-product-site .landing-workflow-section,
   #root .keeper-product-site .landing-faq-layout,
   #root .keeper-product-site .landing-final-cta--reference {
-    border-color: rgba(137, 157, 176, 0.11) !important;
+    border-color: rgba(156, 156, 163, 0.11) !important;
   }
 
   #root .keeper-product-site .landing-showcase-section {

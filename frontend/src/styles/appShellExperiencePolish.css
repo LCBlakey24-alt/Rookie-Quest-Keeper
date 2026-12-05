@@ -26,7 +26,7 @@
   overflow: hidden !important;
   background: var(--rq-bg-rail, #0a2342) !important;
   background-image: none !important;
-  border-color: var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border-color: var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   box-shadow: none !important;
 }
 
@@ -42,7 +42,7 @@
 #root .rqk-app-rail-brand {
   overflow: hidden !important;
   background: transparent !important;
-  border-color: var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border-color: var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: var(--rq-radius, 7px) !important;
   color: var(--rq-text-primary, #ffffff) !important;
   box-shadow: none !important;
@@ -93,7 +93,7 @@
 #root .rqk-app-rail-rook:hover,
 #root .rqk-app-rail-feedback:hover {
   background: var(--rq-card-hover, #0a2342) !important;
-  border-color: var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border-color: var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   transform: none !important;
 }
 
@@ -120,13 +120,13 @@
 }
 
 #root .rqk-app-rail-bottom {
-  border-color: var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border-color: var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
 }
 
 #root .rqk-app-topbar {
   min-width: 0 !important;
   background: var(--rq-bg-deep, #0a2342) !important;
-  border-color: var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border-color: var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   box-shadow: none !important;
 }
 
@@ -220,7 +220,7 @@
   gap: 0 !important;
   padding: 4px max(4px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(4px, env(safe-area-inset-left, 0px)) !important;
   overflow: visible !important;
-  border: 1px solid var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border: 1px solid var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-width: 1px 0 0 !important;
 }
 
@@ -286,7 +286,7 @@
 #root .rqk-app-mobile-more-item,
 #root .rqk-app-mobile-more-close {
   background: var(--rq-card, #0a2342) !important;
-  border-color: var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border-color: var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: var(--rq-inner-radius, 5px) !important;
   color: var(--rq-text-primary, #ffffff) !important;
   box-shadow: none !important;

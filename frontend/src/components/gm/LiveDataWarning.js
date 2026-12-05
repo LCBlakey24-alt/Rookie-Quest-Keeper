@@ -13,14 +13,14 @@ export default function LiveDataWarning({ errors = [], onRetry, compact = false 
       justifyContent: 'space-between',
       gap: 12,
       padding: compact ? '8px 10px' : '10px 12px',
-      border: '1px solid rgba(255,45,170,0.45)',
-      background: 'rgba(255,45,170,0.08)',
+      border: '1px solid rgba(224, 126, 46,0.45)',
+      background: 'rgba(224, 126, 46,0.08)',
       color: 'var(--rq-text-primary, #fff)',
       fontSize: 12,
       lineHeight: 1.4,
     }}>
       <span style={{ display: 'flex', gap: 8, alignItems: 'flex-start', minWidth: 0 }}>
-        <AlertTriangle size={16} color="#FF2DAA" style={{ marginTop: 1, flex: '0 0 auto' }} />
+        <AlertTriangle size={16} color="#f2994a" style={{ marginTop: 1, flex: '0 0 auto' }} />
         <span>
           <strong>Some Live Play data could not load.</strong>{' '}
           Could not refresh {failed}. Existing data has been kept where available; empty-looking sections may be incomplete.

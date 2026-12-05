@@ -16,14 +16,14 @@ export default function GuildGlowDefs() {
     <svg width="0" height="0" style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }} aria-hidden="true" focusable="false" data-testid="guild-glow-defs">
       <defs>
         <linearGradient id="rq-glow-cool" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" style={{ stopColor: 'var(--guild-c1, #ff1976)' }} />
-          <stop offset="0.5" style={{ stopColor: 'var(--guild-c2, #8c36dd)' }} />
+          <stop offset="0" style={{ stopColor: 'var(--guild-c1, #f2994a)' }} />
+          <stop offset="0.5" style={{ stopColor: 'var(--guild-c2, #8a8b94)' }} />
           <stop offset="1" style={{ stopColor: 'var(--guild-c3, #5a4bff)' }} />
         </linearGradient>
         <linearGradient id="rq-glow-hot" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" style={{ stopColor: 'var(--guild-h1, #f21751)' }} />
-          <stop offset="0.5" style={{ stopColor: 'var(--guild-h2, #ff1976)' }} />
-          <stop offset="1" style={{ stopColor: 'var(--guild-h3, #ff8fbf)' }} />
+          <stop offset="0.5" style={{ stopColor: 'var(--guild-h2, #f2994a)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--guild-h3, #f7b77a)' }} />
         </linearGradient>
       </defs>
     </svg>

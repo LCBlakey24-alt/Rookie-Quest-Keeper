@@ -3,7 +3,7 @@
   --npc-hub-gold: var(--rq-accent-primary, var(--guild-c1));
   --npc-hub-cream: var(--rq-text-primary, #ffffff);
   --npc-hub-soft: var(--rq-text-secondary, rgba(255, 255, 255, .78));
-  --npc-hub-line: var(--rq-border-default, rgba(137, 157, 176, .24));
+  --npc-hub-line: var(--rq-border-default, rgba(156, 156, 163, .24));
   display: grid;
   align-content: start;
   gap: clamp(12px, 2vw, 20px);

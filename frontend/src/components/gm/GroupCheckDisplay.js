@@ -10,22 +10,22 @@ const titleFont = 'var(--rq-font-display, Cinzel, Georgia, serif)';
 const theme = {
   panel: 'var(--guild-panel, #141032)',
   card: 'var(--guild-bg, #0b0a1c)',
-  red: 'var(--guild-c1, #ff1976)',
+  red: 'var(--guild-c1, #f2994a)',
   text: 'var(--guild-text, #ffffff)',
   soft: 'var(--guild-text-muted, rgba(255,255,255,0.76))',
   muted: 'rgba(255,255,255,0.58)',
-  line: 'rgba(var(--guild-c1-rgb, 255, 25, 118), 0.24)',
-  lineStrong: 'rgba(var(--guild-c1-rgb, 255, 25, 118), 0.5)',
+  line: 'rgba(var(--guild-c1-rgb, 242, 153, 74), 0.24)',
+  lineStrong: 'rgba(var(--guild-c1-rgb, 242, 153, 74), 0.5)',
   success: 'var(--rq-success, #5FA67A)',
   danger: 'var(--rq-danger, #B94A4F)',
 };
 
 // Each card's colour says its state: waiting, success, failed, or rolled with no DC.
 const statusTone = {
-  pending: { edge: theme.line, top: theme.lineStrong, wash: 'transparent', glow: 'rgba(var(--guild-c1-rgb, 255, 25, 118), 0.10)' },
+  pending: { edge: theme.line, top: theme.lineStrong, wash: 'transparent', glow: 'rgba(var(--guild-c1-rgb, 242, 153, 74), 0.10)' },
   success: { edge: theme.success, top: theme.success, wash: 'rgba(95,166,122,0.16)', glow: 'rgba(95,166,122,0.30)' },
   failed: { edge: theme.danger, top: theme.danger, wash: 'rgba(185,74,79,0.16)', glow: 'rgba(185,74,79,0.30)' },
-  rolled: { edge: theme.lineStrong, top: theme.red, wash: 'rgba(var(--guild-c1-rgb, 255, 25, 118), 0.10)', glow: 'rgba(var(--guild-c1-rgb, 255, 25, 118), 0.26)' },
+  rolled: { edge: theme.lineStrong, top: theme.red, wash: 'rgba(var(--guild-c1-rgb, 242, 153, 74), 0.10)', glow: 'rgba(var(--guild-c1-rgb, 242, 153, 74), 0.26)' },
 };
 const toneFor = (status) => statusTone[status] || statusTone.pending;
 
@@ -164,7 +164,7 @@ function GroupCheckCard({ row, target, hasDc, dc }) {
 }
 
 const shellStyle = (target) => ({ minHeight: 0, height: '100%', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr) auto', gap: isTable(target) ? 8 : 14, padding: isTable(target) ? 10 : 'clamp(18px, 3vw, 40px)', animation: 'rqkGroupCheckReveal 700ms ease both', overflow: 'hidden', fontFamily: fontStack });
-const heroStyle = (target) => ({ display: 'grid', justifyItems: 'center', gap: isTable(target) ? 5 : 10, textAlign: 'center', padding: isTable(target) ? '8px 10px' : '14px 18px', background: theme.panel, border: `1px solid ${theme.line}`, borderTop: `${isTable(target) ? 3 : 4}px solid ${theme.red}`, borderRadius: 12, boxShadow: `inset 0 0 40px rgba(var(--guild-c1-rgb, 255, 25, 118), 0.14)` });
+const heroStyle = (target) => ({ display: 'grid', justifyItems: 'center', gap: isTable(target) ? 5 : 10, textAlign: 'center', padding: isTable(target) ? '8px 10px' : '14px 18px', background: theme.panel, border: `1px solid ${theme.line}`, borderTop: `${isTable(target) ? 3 : 4}px solid ${theme.red}`, borderRadius: 12, boxShadow: `inset 0 0 40px rgba(var(--guild-c1-rgb, 242, 153, 74), 0.14)` });
 const eyebrowStyle = (target) => ({ margin: 0, color: theme.red, fontSize: isTable(target) ? 10 : 13, fontWeight: 950, letterSpacing: '0.16em', textTransform: 'uppercase' });
 const titleStyle = (target) => ({ margin: 0, color: theme.text, fontFamily: titleFont, fontSize: isTable(target) ? 'clamp(30px, 5vw, 70px)' : 'clamp(54px, 8vw, 124px)', lineHeight: 0.9, letterSpacing: '0.03em' });
 const subtitleStyle = (target) => ({ margin: 0, color: theme.soft, fontSize: isTable(target) ? 'clamp(12px, 1.6vw, 18px)' : 'clamp(17px, 2vw, 28px)', lineHeight: 1.25, maxWidth: 1100 });
@@ -175,7 +175,7 @@ const cardStyle = (target, status) => { const tone = toneFor(status); return ({ 
 const cardInfoStyle = (target) => ({ minWidth: 0, display: 'grid', gap: 2, color: theme.text, fontSize: isTable(target) ? 12 : 18, fontWeight: 950 });
 const rollTotalStyle = (target, status) => ({ display: 'grid', placeItems: 'center', color: status === 'pending' ? theme.muted : status === 'success' ? theme.success : status === 'failed' ? theme.danger : theme.text, fontFamily: titleFont, fontSize: isTable(target) ? 'clamp(34px, 6vw, 68px)' : 'clamp(58px, 8vw, 132px)', lineHeight: 0.9, textShadow: status === 'pending' ? 'none' : `0 0 26px ${toneFor(status).glow}` });
 const cardFooterStyle = (target, status) => ({ minHeight: isTable(target) ? 24 : 34, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap', color: theme.text, background: theme.card, border: `1px solid ${toneFor(status).edge}`, borderRadius: 999, padding: isTable(target) ? '3px 8px' : '5px 12px', fontSize: isTable(target) ? 9 : 12, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.06em' });
-const statusBarStyle = (target, done) => ({ minHeight: isTable(target) ? 34 : 46, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: isTable(target) ? '6px 10px' : '9px 16px', background: theme.panel, border: `1px solid ${done ? theme.lineStrong : theme.line}`, borderRadius: 10, boxShadow: done ? `inset 0 0 28px rgba(var(--guild-c1-rgb, 255, 25, 118), 0.22)` : 'none', color: theme.text, fontSize: isTable(target) ? 10 : 13, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.06em' });
+const statusBarStyle = (target, done) => ({ minHeight: isTable(target) ? 34 : 46, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: isTable(target) ? '6px 10px' : '9px 16px', background: theme.panel, border: `1px solid ${done ? theme.lineStrong : theme.line}`, borderRadius: 10, boxShadow: done ? `inset 0 0 28px rgba(var(--guild-c1-rgb, 242, 153, 74), 0.22)` : 'none', color: theme.text, fontSize: isTable(target) ? 10 : 13, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.06em' });
 const emptyStyle = (target) => ({ color: theme.soft, fontSize: isTable(target) ? 16 : 24, textAlign: 'center', padding: 24, border: `1px dashed ${theme.line}`, background: 'rgba(0,0,0,0.32)' });
 
 if (typeof document !== 'undefined' && !document.getElementById('rqk-group-check-display-css')) {

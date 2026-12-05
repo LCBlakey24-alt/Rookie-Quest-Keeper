@@ -72,7 +72,7 @@
   align-items: center;
   gap: 10px;
   padding: 5px 11px 5px 6px;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 7px !important;
   background: var(--guild-bg) !important;
   background-image: none !important;
@@ -142,7 +142,7 @@
   position: relative;
   background: var(--guild-bg) !important;
   background-image: none !important;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 7px !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
@@ -203,7 +203,7 @@
   display: grid;
   gap: 0;
   margin-top: 24px;
-  border-top: 1px solid rgba(137, 157, 176, 0.14);
+  border-top: 1px solid rgba(156, 156, 163, 0.14);
 }
 
 .rqk-auth-feature-card {
@@ -213,7 +213,7 @@
   align-items: start;
   padding: 13px 0;
   border: 0 !important;
-  border-bottom: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border-bottom: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 0 !important;
   background: transparent !important;
   background-image: none !important;
@@ -254,7 +254,7 @@
   margin-top: 18px;
   padding: 12px 13px;
   background: var(--guild-bg) !important;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 5px !important;
 }
 
@@ -327,7 +327,7 @@
   padding: 4px;
   margin-bottom: 12px;
   background: var(--guild-bg) !important;
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
 }
 
@@ -339,7 +339,7 @@
   color: #ffffff !important;
   background: var(--guild-bg) !important;
   background-image: none !important;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   box-shadow: none !important;
 }
 
@@ -376,7 +376,7 @@
   padding: 10px 11px;
   color: rgba(255, 255, 255, 0.78) !important;
   background: var(--guild-bg) !important;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 5px !important;
 }
 
@@ -450,7 +450,7 @@
   gap: 9px;
   padding: 0 11px;
   background: var(--guild-bg) !important;
-  border: 1px solid rgba(137, 157, 176, 0.18);
+  border: 1px solid rgba(156, 156, 163, 0.18);
   border-radius: 5px;
 }
 
@@ -610,7 +610,7 @@
   gap: 9px;
   padding: 11px;
   background: var(--guild-bg) !important;
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
 }
 
@@ -665,7 +665,7 @@
   min-height: 27px;
   padding: 4px 7px;
   background: var(--guild-bg);
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
 }
 
@@ -719,7 +719,7 @@
   padding: 8px;
   color: #ffffff;
   background: var(--guild-bg);
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
   font-size: 0.72rem;
   font-weight: 800;
@@ -739,7 +739,7 @@
   gap: 6px;
   margin-top: 11px;
   padding-top: 12px;
-  border-top: 1px solid rgba(137, 157, 176, 0.14);
+  border-top: 1px solid rgba(156, 156, 163, 0.14);
 }
 
 .rqk-auth-trust-row span {
@@ -749,7 +749,7 @@
   padding: 4px 8px;
   color: rgba(255, 255, 255, 0.60);
   background: var(--guild-bg);
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
   font-size: 0.7rem;
   font-weight: 750;
@@ -769,7 +769,7 @@
   margin-bottom: 12px;
   padding: 11px;
   background: var(--guild-bg) !important;
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
 }
 
@@ -802,7 +802,7 @@
   grid-template-columns: 82px minmax(0, 1fr);
   gap: 9px;
   padding-top: 6px;
-  border-top: 1px solid rgba(137, 157, 176, 0.14);
+  border-top: 1px solid rgba(156, 156, 163, 0.14);
 }
 
 .rqk-staging-access dt,

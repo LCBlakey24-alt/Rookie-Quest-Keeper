@@ -44,7 +44,7 @@
   justify-content: center;
   min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid rgba(255,45,170,.24);
+  border: 1px solid rgba(224, 126, 46,.24);
   border-radius: 5px;
   background: #102B40;
   color: #FFFFFF;
@@ -58,7 +58,7 @@
 .rqk-preview-controls a:focus-visible,
 .rqk-preview-controls button:hover,
 .rqk-preview-controls button:focus-visible {
-  border-color: #FF2DAA;
+  border-color: #f2994a;
   background: #14344C;
   outline: none;
 }
