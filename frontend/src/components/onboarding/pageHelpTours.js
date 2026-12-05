@@ -20,7 +20,7 @@ const TOURS = [
     title: 'Home',
     steps: [
       { title: 'Jump back in', body: 'Your latest character and campaign, one tap away.', target: '[data-testid="home-jump-back-in"]' },
-      { title: 'The wheel', body: 'Turn it, or tap a segment, to go to characters, campaigns, homebrew and more.', target: '.rqk-home-hub' },
+      { title: 'The wheel', body: 'Tap a section to open it. On a tablet or computer, turn the wheel or point at a section to see its details alongside.', target: '.rqk-home-hub' },
       { title: 'Change the view', body: 'Switch between the wheel and a simple list.', target: '[data-testid="home-hub-view-toggle"]' },
       { title: 'Get around', body: 'Characters, Campaigns, Homebrew and Community are always one tap away.', target: NAV },
       helpStep,
