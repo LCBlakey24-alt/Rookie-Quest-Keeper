@@ -233,6 +233,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const subraces = Object.keys(raceData.subraces || {});
   const bonus = abilityBonus({ edition: draft.edition, raceData, subrace: draft.subrace, backgroundData, floatingAsi: draft.floatingAsi });
   const finalScores = Object.fromEntries(ABILITIES.map((ability) => [ability, clamp(draft.scores[ability]) + (bonus[ability] || 0)]));
+  const finalScoresKey = ABILITIES.map((ability) => finalScores[ability]).join('|');
   const proficiencyBonus = getProficiencyBonus(startingLevel);
   const hp = Math.max(1, (classData.hitDie || 8) + mod(finalScores.constitution));
   const equipmentGroups = getStartingEquipmentGroups(draft.characterClass);
@@ -354,12 +355,14 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     // already guards the matching read.
     try {
       if (!editMode) {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, equipmentMode, step, startingLevel: 1 }));
+        // finalScores (with racial and background bonuses) lets the starting-level
+        // panel size prepared spells from the scores the character really has.
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, finalScores, equipmentMode, step, startingLevel: 1 }));
       }
     } catch {
       /* Draft autosave is best-effort; keep the builder usable without it. */
     }
-  }, [draft, equipmentMode, step, editMode]);
+  }, [draft, equipmentMode, step, editMode, finalScoresKey]);
 
   useEffect(() => {
     if (!editMode || !characterId) return;

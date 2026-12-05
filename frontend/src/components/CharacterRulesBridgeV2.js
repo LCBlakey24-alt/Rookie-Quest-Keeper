@@ -96,7 +96,7 @@ function readBuilderDraft() {
 }
 
 function draftAbilityScore(draft = {}, ability) {
-  const raw = draft?.[ability] ?? draft?.abilityScores?.[ability] ?? draft?.abilities?.[ability] ?? draft?.scores?.[ability];
+  const raw = draft?.finalScores?.[ability] ?? draft?.[ability] ?? draft?.abilityScores?.[ability] ?? draft?.abilities?.[ability] ?? draft?.scores?.[ability];
   const value = typeof raw === 'object' && raw !== null ? raw.score : raw;
   const numeric = Number(value);
   return Number.isFinite(numeric) && numeric > 0 ? numeric : 10;
@@ -360,7 +360,7 @@ export function startingSubclassName(payload = {}, { selectedSubclass, level = 1
   return resolvePayloadSubclassName(source, subclasses, '');
 }
 
-function withStartingLevel(payload, { targetLevel, selectedSubclass, options, levelChoiceSelections, featOptions, detailSelections }) {
+export function withStartingLevel(payload, { targetLevel, selectedSubclass, options, levelChoiceSelections, featOptions, detailSelections }) {
   if (!payload || typeof payload !== 'object') return payload;
   const className = resolvePayloadClassName(payload, CLASSES);
   const classData = CLASSES[className] || {};
@@ -410,9 +410,19 @@ function withStartingLevel(payload, { targetLevel, selectedSubclass, options, le
 
   const spellcasting = SPELLCASTING_CLASSES[className];
   if (spellcasting) {
-    const slots = getSpellSlotsForCaster(spellcasting, level, enhanced.rules_edition || enhanced.edition || '2014');
+    // Fighters and Rogues cast only with Eldritch Knight / Arcane Trickster.
+    const casts = !spellcasting.subclassOnly
+      || String(subclassName || '').toLowerCase() === spellcasting.subclassOnly.toLowerCase();
+    const slots = casts ? getSpellSlotsForCaster(spellcasting, level, enhanced.rules_edition || enhanced.edition || '2014') : {};
     enhanced.spell_slots = slots;
     enhanced.spell_slots_remaining = slots;
+    if (casts) {
+      // Proficiency and the casting score both change with level and ASIs.
+      const castingMod = mod(enhanced[spellcasting.ability]);
+      enhanced.spellcasting_ability = spellcasting.ability;
+      enhanced.spell_save_dc = 8 + enhanced.proficiency_bonus + castingMod;
+      enhanced.spell_attack_bonus = enhanced.proficiency_bonus + castingMod;
+    }
   } else if (homebrewSpellcastingIsActive(classData, level)) {
     enhanced = {
       ...enhanced,
