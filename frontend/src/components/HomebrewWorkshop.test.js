@@ -92,3 +92,43 @@ describe('HomebrewWorkshop library reliability', () => {
     expect(screen.queryByText(/No saved subclass yet\./i)).not.toBeInTheDocument();
   });
 });
+
+describe('HomebrewWorkshop editing', () => {
+  const saved2024 = { ...savedSubclass, edition: '2024', parent_class: 'Warlock', features: [{ level: 3, name: 'Shell', description: 'A hard shell.' }] };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    apiClient.get.mockImplementation((url) => Promise.resolve(
+      url === '/homebrew' ? { data: { homebrew: { subclass: [saved2024] } } } : { data: [] }
+    ));
+  });
+
+  test('the missing badge and field labels follow the draft as you type', async () => {
+    renderWorkshop();
+
+    expect(await screen.findByText('3 missing')).toBeInTheDocument();
+    fireEvent.change(screen.getByText('Name · missing').closest('label').querySelector('input'), { target: { value: 'Oath of Tides' } });
+
+    expect(screen.getByText('2 missing')).toBeInTheDocument();
+    expect(screen.queryByText('Name · missing')).not.toBeInTheDocument();
+  });
+
+  test('editing restores the entry edition, and filling gaps still updates that entry', async () => {
+    apiClient.post.mockImplementation((url) => Promise.resolve(
+      url === '/homebrew/complete-draft'
+        ? { data: { content_type: 'subclass', draft: { ...saved2024, description: 'Filled by Rook.' }, missing_fields: [] } }
+        : { data: {} }
+    ));
+    renderWorkshop();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(screen.getByTestId('hb-edition')).toHaveValue('2024');
+
+    fireEvent.click(screen.getByTestId('hb-complete-draft-btn'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Rook filled the draft gaps.'));
+    expect(screen.getByTestId('hb-save-btn')).toHaveTextContent('Update');
+
+    fireEvent.click(screen.getByTestId('hb-save-btn'));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/homebrew/save', expect.objectContaining({ homebrew_id: 'hb-1', edition: '2024' })));
+  });
+});

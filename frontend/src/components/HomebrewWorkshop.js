@@ -353,7 +353,6 @@ export default function HomebrewWorkshop() {
   const [pasteText, setPasteText] = useState('');
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [draft, setDraft] = useState(emptyDraft('subclass'));
-  const [missing, setMissing] = useState(findMissing('subclass', emptyDraft('subclass')));
   const [library, setLibrary] = useState({});
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [libraryLoaded, setLibraryLoaded] = useState(false);
@@ -366,8 +365,8 @@ export default function HomebrewWorkshop() {
 
   const currentMeta = typeMeta(type);
   const items = library[type] || [];
-  const localMissing = useMemo(() => findMissing(type, draft), [type, draft]);
-  const shownMissing = missing.length ? missing : localMissing;
+  // Always the live check, so the badge and field labels clear as you type.
+  const shownMissing = useMemo(() => findMissing(type, draft), [type, draft]);
 
   const fetchLibrary = async ({ notifyFailure = true } = {}) => {
     setLibraryLoading(true);
@@ -398,7 +397,6 @@ export default function HomebrewWorkshop() {
   const reset = (nextType = type) => {
     const empty = emptyDraft(nextType);
     setDraft(empty);
-    setMissing(findMissing(nextType, empty));
     setEditingId(null);
     setPasteText('');
     setContentSource('original');
@@ -413,11 +411,15 @@ export default function HomebrewWorkshop() {
     const incomingType = data?.content_type || type;
     const incomingDraft = normaliseDraft(incomingType, data?.draft || emptyDraft(incomingType));
     const nextDraft = { ...incomingDraft, image_url: incomingDraft.image_url || draft.image_url || '' };
-    const nextMissing = data?.missing_fields || findMissing(incomingType, nextDraft);
-    if (incomingType !== type) setType(incomingType);
+    const nextMissing = findMissing(incomingType, nextDraft);
+    // Parsing or filling gaps while editing a saved entry keeps editing it, so
+    // Update changes that entry instead of saving a copy. A different type
+    // can't update it, so that starts a new entry.
+    if (incomingType !== type) {
+      setType(incomingType);
+      setEditingId(null);
+    }
     setDraft(nextDraft);
-    setMissing(nextMissing);
-    setEditingId(null);
     if (nextMissing.length) toast.warning(`${successText} ${nextMissing.length} field${nextMissing.length === 1 ? '' : 's'} still need attention.`);
     else toast.success(successText);
   };
@@ -508,8 +510,9 @@ export default function HomebrewWorkshop() {
   const handleEdit = (item) => {
     const next = normaliseDraft(type, item);
     setDraft(next);
-    setMissing(findMissing(type, next));
     setEditingId(item.id);
+    // Update sends the header's edition, so show the entry's own.
+    setEdition(String(item.edition) === '2024' ? '2024' : '2014');
     setVisibility(item.visibility || 'private');
     setCampaignId(item.campaign_id || item.campaignId || '');
     setContentSource(item.content_source || 'original');
