@@ -83,6 +83,7 @@ const TOURS = [
     steps: [
       { title: 'Creation Mode', body: 'Build the campaign library at your own pace: quests, people, places, maps and encounters.', target: '[data-testid="campaign-mode-creation"]' },
       { title: 'Live Play Mode', body: 'The lighter screen for the table: look things up, run encounters and note what changes.', target: '[data-testid="campaign-mode-live"]' },
+      { title: 'Same campaign, two views', body: 'Switch between modes at any time. Live Play works with any quest or encounter, so you never need a fixed session plan.', target: '.rqk-campaign-mode-grid' },
       { title: 'Prep here, play in Live Play', body: 'This page is your campaign library: quests, people, places, maps and encounters. Live Play is the lighter screen you use at the table.', target: '.gm-dashboard-header' },
       { title: 'Sections', body: 'Each section holds one kind of record. Everything you save here can be used in Live Play.', target: '.campaign-dashboard-nav' },
       { title: 'Workspace', body: 'The open section appears here.', target: '.campaign-dashboard-workspace' },
