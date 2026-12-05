@@ -628,10 +628,18 @@ body:has(.hex-sheet) .rq-floating-dice:not(.has-group-check-request) .rq-floatin
 
 /* The d20 symbol in a wheel's centre (D20Glyph). */
 .d20-glyph { pointer-events: none; }
-.d20-glyph__outline, .d20-glyph__face { fill: none; stroke: var(--hex-text, #fff); stroke-width: 1.4; stroke-linejoin: round; }
-.d20-glyph__edge { stroke: var(--hex-text, #fff); stroke-width: 0.9; stroke-linecap: round; opacity: 0.75; }
-.d20-glyph__face { fill: rgba(var(--guild-h2-rgb, 255, 95, 160), 0.16); stroke-width: 1.5; }
-html body #root .d20-glyph__label { fill: var(--hex-text, #fff); font-family: var(--guild-font-display, 'Cinzel', serif) !important; font-weight: 700; }
+/* A solid die: each face a mix of the sheet's text and background colours,
+   with thin background-coloured seams; the front face in the accent. */
+.d20-glyph__facet { fill: color-mix(in srgb, var(--hex-text, #fff) var(--d20-light, 20%), var(--hex-bg, #1a1b1f)); stroke: var(--hex-bg, #1a1b1f); stroke-width: 1; stroke-linejoin: round; }
+.d20-glyph__face { fill: var(--hex-orange, #f2994a); stroke: var(--hex-bg, #1a1b1f); stroke-width: 1; stroke-linejoin: round; }
+/* A wheel centre holding the die: the die is the button, so the hexagon
+   frame behind it stays invisible apart from the keyboard focus ring. */
+.hex-wheel__centre.is-d20 .hex-glow__fill { fill: transparent; }
+.hex-wheel__centre.is-d20 .hex-glow__halo { opacity: 0 !important; }
+.hex-wheel__centre.is-d20 .hex-glow__edge { stroke-opacity: 0 !important; }
+.hex-wheel__centre.is-d20:hover .d20-glyph__face { fill: var(--hex-hi, #f5ad6b); }
+.hex-wheel__centre.is-d20:focus-visible .hex-glow__edge { stroke: var(--hex-text); stroke-width: 2; stroke-opacity: 1 !important; }
+html body #root .d20-glyph__label { fill: var(--hex-bg, #1a1206); font-family: var(--guild-font-display, 'Cinzel', serif) !important; font-weight: 700; }
 
 /* How many dice the wheel rolls: − 3 × D6 + under the dice wheel. */
 .hex-dice-count { display: flex; align-items: center; justify-content: center; gap: 14px; }

@@ -170,7 +170,7 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
       <polygon className="hex-spin__pointer" points={`0,${-OUTER_RADIUS + 9} -6,${-OUTER_RADIUS - 3} 6,${-OUTER_RADIUS - 3}`} aria-hidden="true" />
       {centre && (
         <g
-          className="hex-wheel__centre"
+          className={`hex-wheel__centre${centre.icon === 'd20' ? ' is-d20' : ''}`}
           data-spin-centre
           role="button"
           tabIndex={0}
@@ -181,7 +181,7 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
         >
           <GlowPolygon className="hex-wheel__centre-shape" points={pointsAttribute(hexVertices(CENTRE_RADIUS))} filterId={filterId} />
           {centre.icon === 'd20'
-            ? <D20Glyph radius={21} />
+            ? <D20Glyph radius={CENTRE_RADIUS - 1} />
             : <text className="hex-wheel__centre-label" x={0} y={0} fontSize={15} textAnchor="middle" dominantBaseline="central" aria-hidden="true">{centre.label}</text>}
         </g>
       )}
