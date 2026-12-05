@@ -1,0 +1,160 @@
+// Short, opt-in page guides opened from the top-bar Help button.
+// Pages stay lean; the "how does this work?" text lives here instead.
+// Each step points at a selector. Steps whose target is not on screen are
+// skipped when the tour opens; a step with no target shows as a centred card.
+
+const NAV = '.rqk-app-rail-nav';
+const CONTENT = '.rqk-app-shell-content';
+const HELP = '[data-testid="page-help-button"]';
+
+const helpStep = {
+  title: 'Help is always here',
+  body: 'Tap this any time to replay the guide for the page you are on.',
+  target: HELP,
+};
+
+const TOURS = [
+  {
+    id: 'home',
+    match: (p) => p === '/home',
+    title: 'Home',
+    steps: [
+      { title: 'Jump back in', body: 'Your latest character and campaign, one tap away.', target: '[data-testid="home-jump-back-in"]' },
+      { title: 'The wheel', body: 'Turn it, or tap a segment, to go to characters, campaigns, homebrew and more.', target: '.rqk-home-hub' },
+      { title: 'Change the view', body: 'Switch between the wheel and a simple list.', target: '[data-testid="home-hub-view-toggle"]' },
+      { title: 'Get around', body: 'Characters, Campaigns, Homebrew and Community are always one tap away.', target: NAV },
+      helpStep,
+    ],
+  },
+  {
+    id: 'character-new',
+    match: (p) => p.startsWith('/characters/new'),
+    title: 'Create Character',
+    steps: [
+      { title: 'One step at a time', body: 'Pick species, class, background, scores and gear in order. You can go back to any step without losing your choices.', target: CONTENT },
+      { title: 'Playing in a campaign?', body: 'Choose the campaign at the top to unlock your GM’s homebrew options.', target: '[data-testid="creator-campaign-picker"]' },
+      { title: 'Review, then save', body: 'The last step shows the finished character. Save it to open the sheet.' },
+      helpStep,
+    ],
+  },
+  {
+    id: 'character-import',
+    match: (p) => p.startsWith('/characters/import'),
+    title: 'Import Character',
+    steps: [
+      { title: 'Bring a character in', body: 'Upload an existing sheet. You can check and fix everything before it is saved.', target: CONTENT },
+      helpStep,
+    ],
+  },
+  {
+    id: 'character-edit',
+    match: (p) => /^\/characters\/[^/]+\/edit$/.test(p),
+    title: 'Edit Character',
+    steps: [
+      { title: 'Change any choice', body: 'Edit uses the same steps as Create Character. Save when you are done; nothing changes until then.', target: CONTENT },
+      helpStep,
+    ],
+  },
+  {
+    id: 'characters',
+    match: (p) => p === '/characters',
+    title: 'My Characters',
+    steps: [
+      { title: 'Make or bring in a character', body: 'Create Character builds a new one step by step. Import brings in a sheet you already have.', target: '.characters-library-actions, .library-page-actions' },
+      { title: 'Your characters', body: 'Open Sheet to play. Edit changes choices like class or spells.', target: '.characters-card-grid, .library-page-empty' },
+      helpStep,
+    ],
+  },
+  {
+    id: 'campaigns',
+    match: (p) => p === '/campaigns',
+    title: 'My Campaigns',
+    steps: [
+      { title: 'Start or join', body: 'Create a campaign to run one as GM, or enter a join code from your GM to play.', target: '.campaigns-library-actions, .library-page-actions' },
+      { title: 'Campaigns you run', body: 'Open a campaign to prep it or start Live Play.', target: '.campaign-library-card, .campaign-library-empty' },
+      { title: 'Campaigns you play in', body: 'Games you have joined as a player are listed here.', target: '.campaigns-joined-section' },
+      helpStep,
+    ],
+  },
+  {
+    id: 'gm-campaign',
+    match: (p) => /^\/campaign\/[^/]+$/.test(p),
+    title: 'Campaign',
+    steps: [
+      { title: 'Creation Mode', body: 'Build the campaign library at your own pace: quests, people, places, maps and encounters.', target: '[data-testid="campaign-mode-creation"]' },
+      { title: 'Live Play Mode', body: 'The lighter screen for the table: look things up, run encounters and note what changes.', target: '[data-testid="campaign-mode-live"]' },
+      { title: 'Prep here, play in Live Play', body: 'This page is your campaign library: quests, people, places, maps and encounters. Live Play is the lighter screen you use at the table.', target: '.gm-dashboard-header' },
+      { title: 'Sections', body: 'Each section holds one kind of record. Everything you save here can be used in Live Play.', target: '.campaign-dashboard-nav' },
+      { title: 'Workspace', body: 'The open section appears here.', target: '.campaign-dashboard-workspace' },
+      { title: 'Run the session', body: 'Open Live Play when the table starts.', target: '.gm-header-actions' },
+      helpStep,
+    ],
+  },
+  {
+    id: 'player-campaign',
+    match: (p) => p.startsWith('/player/campaign/') || p.startsWith('/mobile/'),
+    title: 'Campaign',
+    steps: [
+      { title: 'Your campaign', body: 'See your character, handouts and quests your GM has shared.', target: '.player-campaign-header' },
+      { title: 'Tabs', body: 'Switch between what your GM has shared with the party.', target: '.player-campaign-tabs' },
+      helpStep,
+    ],
+  },
+  {
+    id: 'homebrew',
+    match: (p) => p === '/homebrew',
+    title: 'Homebrew',
+    steps: [
+      { title: 'Pick what to make', body: 'Choose a type: subclass, species, item, monster, NPC, rule and more.', target: '[data-testid^="hb-type-"]' },
+      { title: 'Fill it in your way', body: 'Type into the form, or download a template, fill it in and upload it. Templates are read without AI.', target: '[data-testid="hb-download-template-btn"]' },
+      { title: 'Rook can fill gaps', body: 'If fields are missing, Rook can suggest them. Check them before you save.', target: '[data-testid="hb-complete-draft-btn"]' },
+      { title: 'Save to your library', body: 'Saved homebrew is private to you. Send a copy to a campaign to use it at the table.', target: '[data-testid="hb-save-btn"]' },
+      helpStep,
+    ],
+  },
+  {
+    id: 'community',
+    match: (p) => p === '/community',
+    title: 'Community',
+    steps: [
+      { title: 'Shared creations', body: 'Browse homebrew other players have chosen to share.', target: CONTENT },
+      helpStep,
+    ],
+  },
+  {
+    id: 'account',
+    match: (p) => p === '/account',
+    title: 'Account',
+    steps: [
+      { title: 'Your profile', body: 'Change your name, email and password here.', target: '[data-testid="save-profile-btn"], .account-settings-panel' },
+      { title: 'Dice', body: 'Choose how dice look and roll.', target: '[data-testid="dice-roller-settings"]' },
+      { title: 'Privacy and deleting', body: 'Download your data or delete your account at the bottom of the page.', target: '[data-testid="delete-account-btn"]' },
+      helpStep,
+    ],
+  },
+  {
+    id: 'admin',
+    match: (p) => p === '/admin',
+    title: 'Admin',
+    steps: [
+      { title: 'Admin', body: 'Site stats, reviews and templates. Only admins can see this page.', target: '[data-testid="admin-mission-control-page"]' },
+      helpStep,
+    ],
+  },
+];
+
+const FALLBACK = {
+  id: 'page',
+  title: 'This page',
+  steps: [
+    { title: 'Get around', body: 'Use the menu to move between Home, Characters, Campaigns, Homebrew and Community.', target: NAV },
+    helpStep,
+  ],
+};
+
+export function getPageHelpTour(pathname = '') {
+  const path = String(pathname || '').replace(/\/+$/, '') || '/';
+  return TOURS.find((tour) => tour.match(path)) || FALLBACK;
+}
+
+export const PAGE_HELP_TOURS = TOURS;

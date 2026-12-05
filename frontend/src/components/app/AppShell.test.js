@@ -312,4 +312,18 @@ describe('Keeper simplified navigation', () => {
       expect(within(nav).getByRole('link', { name: 'Campaigns' })).toHaveAttribute('aria-current', 'page');
     });
   });
+
+  test.each([[390, 'phone'], [1440, 'desktop']])('Help opens the page guide only when asked (%i, %s)', async (width) => {
+    window.innerWidth = width;
+    mockPathname = '/campaigns';
+    await act(async () => { render(<AppShell><main>Campaign list</main></AppShell>); });
+    expect(screen.queryByTestId('page-help-tour')).not.toBeInTheDocument();
+    const help = screen.getByRole('button', { name: 'Help: how My Campaigns works' });
+    fireEvent.click(help);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('My Campaigns');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('page-help-tour')).not.toBeInTheDocument();
+    expect(help).toHaveFocus();
+  });
 });
+
