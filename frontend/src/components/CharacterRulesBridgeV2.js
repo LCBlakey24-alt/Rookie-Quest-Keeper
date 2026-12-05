@@ -45,6 +45,7 @@ import {
 import apiClient from '@/lib/apiClient';
 import usePlayerRulesOptions, { buildMergedCharacterRules } from '@/hooks/usePlayerRulesOptions';
 import StartingLevelWheel from '@/components/full-character-creator/StartingLevelWheel';
+import CreatorCampaignPicker from '@/components/full-character-creator/CreatorCampaignPicker';
 import './FullCharacterCreatorV2.css';
 import './FullCharacterCreatorFlow.css';
 
@@ -592,7 +593,9 @@ export default function CharacterRulesBridgeV2(props) {
 
   const visibleUploadedCount = ['races', 'classes', 'subclasses', 'backgrounds', 'feats', 'spells'].reduce((sum, key) => sum + Number(counts?.[key] || 0), 0);
 
-  if (loading) {
+  // Only the first load replaces the page. Choosing a campaign reloads the
+  // options in place, so the builder keeps the player's progress.
+  if (loading && Object.keys(options || {}).length === 0) {
     return <main className="full-creator-page"><div className="full-creator-loading">Loading your character options…</div></main>;
   }
 
@@ -640,6 +643,7 @@ export default function CharacterRulesBridgeV2(props) {
         </>)}
       </section>
 
+      <CreatorCampaignPicker campaignId={campaignId} />
       {hasCustomContent && (
         <section className="full-creator-progress-card" aria-label="Uploaded character options loaded">
           <div className="full-creator-progress-heading">
