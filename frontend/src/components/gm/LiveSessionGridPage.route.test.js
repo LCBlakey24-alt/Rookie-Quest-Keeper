@@ -26,3 +26,14 @@ test('Live Play opens Rook from its header instead of a floating button', () => 
   expect(rookCss).toContain('#root .live-session-with-second-screen ~ .rook-assistant-fab');
   expect(rookCss).toContain('#root .rqk-app-shell ~ .rook-assistant-fab');
 });
+
+test('phones fold the less frequent Live Play controls behind More', () => {
+  const live = fs.readFileSync(path.resolve(__dirname, './LiveSessionGridPage.js'), 'utf8');
+  const css = fs.readFileSync(path.resolve(__dirname, './LiveSessionGridPage.css'), 'utf8');
+  expect(live).toContain('data-testid="live-more-button"');
+  expect(live).toContain('aria-expanded={moreOpen}');
+  expect(live).toContain('aria-controls="rqk-live-more-actions"');
+  // Wider screens keep every control visible; the toggle exists for phones only.
+  expect(css).toMatch(/\.rqk-live-page__secondary \{\s*display: contents;/);
+  expect(css).toMatch(/\.rqk-live-page__more-toggle \{\s*display: none !important;/);
+});
