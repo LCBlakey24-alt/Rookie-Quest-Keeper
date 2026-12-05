@@ -179,7 +179,7 @@ export const LIVE_PLAY_TOUR = {
     { title: 'Send to the players', body: 'Quick reveals, NPCs and maps go to the players’ screen from here.', target: '[data-testid="live-second-screen-dock"]' },
     { title: 'Story focus', body: 'Open it to see the current quest, story beat and checkpoints.', target: '.rqk-live-page__story-utility' },
     { title: 'Ask for a party roll', body: 'Pick a check like Perception or Stealth. It appears on the players’ screen so everyone knows what to roll.', target: '[data-testid="group-check-request-panel"]' },
-    { title: 'Session controls', body: 'Roll a D20, go back to Creation Mode, or end the session and review what changed.', target: '.rqk-live-page__actions' },
+    { title: 'Session controls', body: 'Roll a D20, ask Rook, go back to Creation Mode, or end the session and review what changed.', target: '.rqk-live-page__actions' },
   ],
 };
 

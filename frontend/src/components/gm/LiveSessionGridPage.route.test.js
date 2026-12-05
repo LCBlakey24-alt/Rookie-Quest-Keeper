@@ -15,3 +15,14 @@ test('the live GM route uses the responsive display shell with one display dock'
   expect(router).toContain('<LiveSessionWithSecondScreenPage />');
   expect(focus).not.toContain('<LiveSecondScreenDock');
 });
+
+test('Live Play opens Rook from its header instead of a floating button', () => {
+  const live = fs.readFileSync(path.resolve(__dirname, './LiveSessionGridPage.js'), 'utf8');
+  const rookCss = fs.readFileSync(path.resolve(__dirname, '../../styles/rookAssistant.css'), 'utf8');
+  expect(live).toContain("window.dispatchEvent(new Event('rook-assistant-open'))");
+  expect(live).toContain('data-testid="live-rook-button"');
+  // The floating launcher must stay fixed, and steps aside where a header or rail button exists.
+  expect(rookCss).toMatch(/#root \.rook-assistant-fab,\s*#root \.rook-assistant-pill \{\s*position: fixed;/);
+  expect(rookCss).toContain('#root .live-session-with-second-screen ~ .rook-assistant-fab');
+  expect(rookCss).toContain('#root .rqk-app-shell ~ .rook-assistant-fab');
+});

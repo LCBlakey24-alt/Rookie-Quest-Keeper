@@ -536,3 +536,26 @@
   outline-offset: 2px !important;
   box-shadow: none !important;
 }
+
+/* The global `#root button { position: relative }` rule outranked the plain
+   class above, dropping the Rook button to the bottom of the page and half off
+   the left edge. Keep it floating. */
+#root .rook-assistant-fab,
+#root .rook-assistant-pill {
+  position: fixed;
+}
+
+/* Inside the app frame the side menu already has Ask Rook (and phones use
+   More), so the floating button would only repeat it over the content. The
+   minimised pill stays: it is how a paused conversation comes back. */
+@media (min-width: 720px) {
+  #root .rqk-app-shell ~ .rook-assistant-fab {
+    display: none;
+  }
+}
+
+/* Live Play has its own Ask Rook button in the header; a floating one would
+   sit over the second-screen dock and the tool rail. */
+#root .live-session-with-second-screen ~ .rook-assistant-fab {
+  display: none;
+}

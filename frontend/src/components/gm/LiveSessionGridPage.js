@@ -2,7 +2,7 @@ import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, BookOpen, Dices, HelpCircle, LogOut, Monitor, Sword } from 'lucide-react';
+import { ArrowLeft, BookOpen, Dices, HelpCircle, LogOut, Monitor, Sparkles, Sword } from 'lucide-react';
 import PageHelpTour from '@/components/onboarding/PageHelpTour';
 import { LIVE_PLAY_TOUR } from '@/components/onboarding/pageHelpTours';
 import { Button } from '@/components/ui/button';
@@ -303,6 +303,7 @@ export default function LiveSessionGridPage() {
              <label style={explodingToggleStyle} title="When enabled, non-d20 dice that roll their maximum roll again and add the extra result."><input type="checkbox" checked={explodingDiceEnabled} onChange={(event) => setExplodingDiceEnabled(event.target.checked)} />Exploding dice</label>
             <Button onClick={() => rollQuickDice('1d20', 'D20')} className="btn-outline" style={smallButtonStyle}><Dices size={16} /> D20</Button>
             <Button onClick={() => setShowEndSessionReview(true)} className="btn-outline" style={smallButtonStyle}><Monitor size={16} /> End Session</Button>
+            <Button onClick={() => window.dispatchEvent(new Event('rook-assistant-open'))} className="btn-outline" style={smallButtonStyle} data-testid="live-rook-button"><Sparkles size={16} /> Ask Rook</Button>
             <Button onClick={() => setShowHelp(true)} className="btn-outline" style={smallButtonStyle} aria-label="Help: how Live Play works" data-testid="live-help-button"><HelpCircle size={16} /> Help</Button>
              
           </div>
