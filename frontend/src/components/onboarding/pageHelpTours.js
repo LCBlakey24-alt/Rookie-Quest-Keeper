@@ -113,7 +113,7 @@ const TOURS = [
     title: 'Homebrew',
     steps: [
       { title: 'Pick what to make', body: 'Choose a type: subclass, species, item, monster, NPC, rule and more. Hover a type for what it covers.', target: '[data-testid^="hb-type-"]' },
-      { title: 'Use a template', body: 'Download the template, write under each heading, then upload it. It fills the draft straight away, with no AI.', target: '[data-testid="hb-download-template-btn"]' },
+      { title: 'Use a template', body: 'Download the template, write under each heading, then upload it. It fills the draft straight away, with no AI.', target: '[data-testid="hb-download-template-btn"], .hb-start-summary' },
       { title: 'Or paste rough notes', body: 'Paste notes and press Parse with Rook to sort them into fields. You can also type straight into the draft.', target: '[data-testid="hb-paste-text"]' },
       { title: 'Tip: write formulas', body: 'Lines like “Scarab Charges = Warlock level” become trackers on the character sheet.', target: '[data-testid="hb-paste-text"]' },
       { title: 'Rook can fill gaps', body: 'If fields are missing, Rook can suggest them. Check them before you save.', target: '[data-testid="hb-complete-draft-btn"]' },

@@ -109,3 +109,11 @@ html body #root .rqk-app-shell.rqk-app-shell .hb-page > section {
   box-shadow: none !important;
   padding: 0 !important;
 }
+
+/* "Start from a file or notes" folds on phones; the chevron shows its state. */
+html body #root .hb-start > summary::-webkit-details-marker { display: none; }
+html body #root .hb-start .hb-start-chevron { color: var(--guild-muted); transition: transform 160ms ease; flex: none; }
+html body #root .hb-start[open] .hb-start-chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  html body #root .hb-start .hb-start-chevron { transition: none; }
+}

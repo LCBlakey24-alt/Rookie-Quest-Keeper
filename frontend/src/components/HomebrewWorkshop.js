@@ -17,6 +17,7 @@ import {
   ScrollText,
   Shield,
   Skull,
+  ChevronDown,
   Sparkles,
   Sword,
   Trash2,
@@ -352,6 +353,8 @@ export default function HomebrewWorkshop() {
   const [campaignId, setCampaignId] = useState('');
   const [contentSource, setContentSource] = useState('original');
   const [pasteText, setPasteText] = useState('');
+  // Phones open on the draft; the file-and-notes tools fold into one tappable heading.
+  const [startOpen, setStartOpen] = useState(() => !(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 719px)').matches));
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [draft, setDraft] = useState(emptyDraft('subclass'));
   const [library, setLibrary] = useState({});
@@ -570,12 +573,16 @@ export default function HomebrewWorkshop() {
 
       <section style={type === 'magic_item' ? itemBuilderGridStyle : builderGridStyle}>
         <aside className="hb-panel" style={panelStyle}>
-          <h2 style={sectionTitleStyle}><Wand2 size={17} /> Start from a file or notes</h2>
+          <details className="hb-start" open={startOpen} onToggle={event => setStartOpen(event.currentTarget.open)} data-testid="hb-start-panel">
+          <summary className="hb-start-summary" style={startSummaryStyle}><h2 style={sectionTitleStyle}><Wand2 size={17} /> Start from a file or notes</h2><ChevronDown size={18} className="hb-start-chevron" aria-hidden="true" /></summary>
+          <div style={startBodyStyle}>
           <button type="button" onClick={handleDownloadTemplate} disabled={downloading} style={downloadButtonStyle} data-testid="hb-download-template-btn">{downloading ? <Loader2 size={16} className="rq-spin" /> : <Download size={16} />} Download {currentMeta.label} template</button>
           <UploadRightsConfirmation checked={rightsConfirmed} onChange={setRightsConfirmed} disabled={parsing} />
           <label htmlFor="hb-file-input" style={rightsConfirmed ? uploadStyle : { ...uploadStyle, opacity: 0.55, cursor: 'not-allowed' }} aria-disabled={!rightsConfirmed} data-testid="hb-upload-label">{parsing ? <Loader2 size={17} className="rq-spin" /> : <Upload size={17} />} {parsing ? 'Reading…' : 'Upload .docx, .txt, .md, or .markdown'}<input id="hb-file-input" ref={fileInputRef} type="file" accept=".docx,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleFile} disabled={parsing || !rightsConfirmed} data-testid="hb-file-input" style={{ display: 'none' }} /></label>
           <textarea value={pasteText} onChange={event => setPasteText(event.target.value)} placeholder={`Paste ${formatType(type).toLowerCase()} notes, theme, mechanics, or half-written ideas here...`} style={{ ...inputStyle, minHeight: 165, resize: 'vertical' }} data-testid="hb-paste-text" />
           <div style={actionRowStyle}><button type="button" onClick={handleParseText} disabled={parsing || !pasteText.trim() || !rightsConfirmed} style={primaryButtonStyle} data-testid="hb-parse-text-btn">{parsing ? <Loader2 size={15} className="rq-spin" /> : <Bot size={15} />} Parse with Rook</button><button type="button" onClick={handleCompleteDraft} disabled={completing} style={secondaryButtonStyle} data-testid="hb-complete-draft-btn">{completing ? <Loader2 size={15} className="rq-spin" /> : <Sparkles size={15} />} Ask Rook to Fill Gaps</button></div>
+          </div>
+          </details>
         </aside>
 
         <section className="hb-panel" style={type === 'magic_item' ? { ...panelStyle, order: -1 } : panelStyle}>
@@ -628,6 +635,8 @@ const itemBuilderGridStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 
 const builderGridStyle = { display: 'grid', gridTemplateColumns: 'minmax(min(360px, 100%), 0.82fr) minmax(min(420px, 100%), 1.18fr)', gap: 12 };
 const panelStyle = { background: rq.panel, border: `1px solid ${rq.line}`, padding: 14, minWidth: 0 };
 const sectionTitleStyle = { margin: 0, color: rq.text, fontSize: 16, fontWeight: 950, display: 'flex', gap: 8, alignItems: 'center' };
+const startSummaryStyle = { minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer', listStyle: 'none' };
+const startBodyStyle = { display: 'grid', gap: 10, marginTop: 10 };
 const helpStyle = { margin: '6px 0 0', color: rq.muted, fontSize: 12, lineHeight: 1.45 };
 const uploadStyle = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 58, marginTop: 10, marginBottom: 10, background: rq.card, border: `1px dashed ${rq.line}`, color: rq.text, fontWeight: 900, cursor: 'pointer' };
 const inputStyle = { width: '100%', background: rq.bg, color: rq.text, border: `1px solid ${rq.line}`, padding: '9px 10px', outline: 'none', borderRadius: 0, fontFamily: fontStack, colorScheme: 'dark' };

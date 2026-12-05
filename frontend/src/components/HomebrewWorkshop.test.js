@@ -189,3 +189,24 @@ describe('HomebrewWorkshop send to campaign', () => {
     expect(toast.success).toHaveBeenCalledWith('Copied "Ash Troll" to Tia-Karta\'s custom creatures.');
   });
 });
+
+describe('HomebrewWorkshop start panel', () => {
+  const originalMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    apiClient.get.mockResolvedValue({ data: [] });
+  });
+  afterEach(() => { window.matchMedia = originalMatchMedia; });
+
+  test('is open on wider screens', async () => {
+    window.matchMedia = jest.fn(() => ({ matches: false }));
+    renderWorkshop();
+    expect(await screen.findByTestId('hb-start-panel')).toHaveAttribute('open');
+  });
+
+  test('starts folded on phones so the draft comes first', async () => {
+    window.matchMedia = jest.fn(() => ({ matches: true }));
+    renderWorkshop();
+    expect(await screen.findByTestId('hb-start-panel')).not.toHaveAttribute('open');
+  });
+});
