@@ -32,6 +32,7 @@ const TOURS = [
     title: 'Create Character',
     steps: [
       { title: 'One step at a time', body: 'Pick species, class, background, scores and gear in order. You can go back to any step without losing your choices.', target: CONTENT },
+      { title: 'Swipe between steps', body: 'On a phone, swipe left for the next step and right to go back. Next and Previous do the same.', target: '.full-creator-panel' },
       { title: 'Playing in a campaign?', body: 'Choose the campaign at the top to unlock your GM’s homebrew options.', target: '[data-testid="creator-campaign-picker"]' },
       { title: 'Review, then save', body: 'The last step shows the finished character. Save it to open the sheet.' },
       helpStep,

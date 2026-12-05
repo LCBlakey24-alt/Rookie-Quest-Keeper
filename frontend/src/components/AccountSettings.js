@@ -179,7 +179,6 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
           </Button>
           <div>
             <h1 style={pageTitleStyle}>Account Settings</h1>
-            <p style={pageSubtitleStyle}>Manage your profile, password, and account safety.</p>
           </div>
         </div>
 
@@ -363,7 +362,6 @@ const containerStyle = { maxWidth: '800px', margin: '0 auto' };
 const headerStyle = { display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '28px' };
 const backButtonStyle = { padding: '8px 16px', borderRadius: '12px' };
 const pageTitleStyle = { fontSize: '28px', fontWeight: 700, color: 'var(--guild-text)', fontFamily: 'var(--guild-font-display)', margin: 0 };
-const pageSubtitleStyle = { color: 'var(--guild-muted)', fontSize: '14px', margin: '6px 0 0' };
 const panelStyle = { background: 'var(--guild-box)', border: '1px solid transparent', borderRadius: '16px', padding: '24px', marginBottom: '24px', boxShadow: 'var(--guild-box-glow)' };
 const sectionHeaderStyle = { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' };
 const sectionTitleStyle = { fontSize: '20px', fontWeight: 700, fontFamily: 'var(--guild-font-display)', margin: 0 };
