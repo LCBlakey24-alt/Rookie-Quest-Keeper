@@ -46,6 +46,7 @@ import apiClient from '@/lib/apiClient';
 import usePlayerRulesOptions, { buildMergedCharacterRules } from '@/hooks/usePlayerRulesOptions';
 import StartingLevelWheel from '@/components/full-character-creator/StartingLevelWheel';
 import CreatorCampaignPicker from '@/components/full-character-creator/CreatorCampaignPicker';
+import { hitPointBonus } from '@/data/hitPointBonuses';
 import './FullCharacterCreatorV2.css';
 import './FullCharacterCreatorFlow.css';
 
@@ -405,8 +406,9 @@ export function withStartingLevel(payload, { targetLevel, selectedSubclass, opti
   } else {
     delete enhanced.homebrew_spellcasting;
   }
-  enhanced.max_hit_points = averageHitPoints(level, hitDie, enhanced.constitution);
-  enhanced.current_hit_points = averageHitPoints(level, hitDie, enhanced.constitution);
+  const maxHitPoints = averageHitPoints(level, hitDie, enhanced.constitution) + hitPointBonus(enhanced, level);
+  enhanced.max_hit_points = maxHitPoints;
+  enhanced.current_hit_points = maxHitPoints;
 
   const spellcasting = SPELLCASTING_CLASSES[className];
   if (spellcasting) {
