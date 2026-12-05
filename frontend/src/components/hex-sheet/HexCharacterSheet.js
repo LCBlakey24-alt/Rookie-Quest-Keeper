@@ -85,10 +85,11 @@ export const DICE_CHOICES = [4, 6, 8, 10, 12, 20, 100];
 /** The most dice of one size rolled together from the wheel. */
 export const MAX_DICE = 10;
 /**
- * Screens wide and tall enough for the whole sheet at once. Below this the
- * wheel keeps the sheet to one screen; above it everything is laid out.
+ * Tablets and desktops: wide and tall enough for the whole sheet at once
+ * (two columns on a tablet, three on a desktop; see hexSheetBoard.css).
+ * Phones, including phones on their side, keep the wheel.
  */
-export const BOARD_QUERY = '(min-width: 1180px) and (min-height: 600px)';
+export const BOARD_QUERY = '(min-width: 720px) and (min-height: 600px)';
 
 const SECTION_TITLES = Object.fromEntries(MAIN_SECTIONS.map((section) => [section.id, section.label]));
 const VIEW_TITLES = { main: 'Character', core: 'Core Abilities', dice: 'Dice', hp: 'Hit Points', death: 'Death Saves', ...SECTION_TITLES };
