@@ -32,7 +32,7 @@ function formatHomebrewType(type = '') {
   return String(type || 'Homebrew').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-export default function UnifiedDashboard({ username = 'User', onLogout }) {
+export default function UnifiedDashboard({ username = 'User' }) {
   const {
     loading, slowLoad, refreshing, characters, campaigns, homebrewItems,
     recentCharacters, recentCampaigns, recentHomebrew, dashboardWarning, loadDashboard,
@@ -157,7 +157,7 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
 
   return (
     <main className="unified-dashboard-page unified-dashboard-page--simple rqk-home-v5" data-testid="rookie-home-v5">
-      <UnifiedDashboardHeader username={username} refreshing={refreshing} onRefresh={loadDashboard} onLogout={onLogout} />
+      <UnifiedDashboardHeader username={username} />
       {dashboardWarning && (
         <div className="dashboard-empty-compact" role="status" aria-live="polite">
           <AlertTriangle size={18} aria-hidden="true" />

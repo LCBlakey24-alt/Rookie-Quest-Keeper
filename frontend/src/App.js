@@ -204,7 +204,7 @@ export function AppRoutes() {
         <Route path="/auth" element={isAuthenticated ? <PostSignInRedirect /> : <AuthPage onLogin={handleAuthLogin} />} />
         {/* Recovery links are public even when this browser still has an older session. */}
         <Route path="/reset-password" element={<AuthPage onLogin={handleAuthLogin} onPasswordReset={handleLogout} />} />
-        <Route path="/home" element={isAuthenticated ? <AppShell><UnifiedDashboard username={username} onLogout={preview ? undefined : handleLogout} /></AppShell> : <SignInRedirect />} />
+        <Route path="/home" element={isAuthenticated ? <AppShell><UnifiedDashboard username={username} /></AppShell> : <SignInRedirect />} />
         <Route path="/community" element={isAuthenticated ? <AppShell><CommunityCreationsPreview /></AppShell> : <SignInRedirect />} />
         <Route path="/characters" element={isAuthenticated ? <AppShell><MyCharactersPage /></AppShell> : <SignInRedirect />} />
         <Route path="/player" element={<Navigate to="/campaigns" replace />} />

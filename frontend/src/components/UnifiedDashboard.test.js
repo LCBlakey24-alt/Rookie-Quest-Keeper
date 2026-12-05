@@ -24,7 +24,7 @@ function fixture(overrides = {}) {
   };
 }
 function renderHome(props = {}) {
-  return render(<MemoryRouter><UnifiedDashboard username="Demo" onLogout={jest.fn()} {...props}/></MemoryRouter>);
+  return render(<MemoryRouter><UnifiedDashboard username="Demo" {...props}/></MemoryRouter>);
 }
 
 describe('home beta notice', () => {
@@ -125,14 +125,10 @@ describe('Home Dashboard v5', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry dashboard' }));
     expect(loadDashboard).toHaveBeenCalledWith({ notifyFailure: false });
   });
-  test('preserves refresh and logout controls', () => {
-    const loadDashboard = jest.fn(); const onLogout = jest.fn();
-    useDashboardData.mockReturnValue(fixture({ loadDashboard }));
-    renderHome({ onLogout });
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
-    expect(loadDashboard).toHaveBeenCalledTimes(1);
-    expect(onLogout).toHaveBeenCalledTimes(1);
+  test('keeps the header free of buttons (Log out lives on Account)', () => {
+    renderHome();
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Logout' })).not.toBeInTheDocument();
   });
   test('keeps initial loading readable', () => {
     useDashboardData.mockReturnValue(fixture({ loading: true, slowLoad: true }));

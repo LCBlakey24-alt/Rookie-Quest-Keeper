@@ -103,3 +103,15 @@ test('shows the normal password form after a Google account establishes password
   expect(await screen.findByTestId('current-password')).toBeInTheDocument();
   expect(screen.queryByTestId('google-password-setup-btn')).not.toBeInTheDocument();
 });
+
+test('offers Log out at the top of the page', async () => {
+  apiClient.get.mockResolvedValue({ data: { username: 'GoogleRook', email: 'rook@gmail.com', auth_provider: 'password', password_login_enabled: true } });
+  const onLogout = jest.fn();
+  render(
+    <MemoryRouter>
+      <AccountSettings username="GoogleRook" onLogout={onLogout} />
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByTestId('account-logout-btn'));
+  expect(onLogout).toHaveBeenCalledTimes(1);
+});
