@@ -199,7 +199,7 @@ export default function MobilePlayerCampaignView() {
   const pageBackgroundStyle = environment.background_image
     ? {
         ...pageStyle,
-        backgroundImage: `linear-gradient(rgba(10,23,40,0.86), rgba(10,23,40,0.96)), url(${environment.background_image})`,
+        backgroundImage: `linear-gradient(rgba(31,32,36,0.86), rgba(31,32,36,0.96)), url(${environment.background_image})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
         backgroundAttachment: 'fixed',

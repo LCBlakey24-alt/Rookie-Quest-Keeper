@@ -81,7 +81,7 @@
   align-items: center;
   gap: 18px;
   padding: 7px 8px;
-  background: rgba(10, 35, 66, 0.97) !important;
+  background: rgba(31, 32, 36, 0.97) !important;
   background-image: none !important;
   border: 1px solid var(--landing-line) !important;
   border-bottom-color: var(--landing-line-strong) !important;
@@ -2026,7 +2026,7 @@
 
   #root .keeper-product-site .landing-feature-card-grid article {
     padding: 13px !important;
-    background: rgba(10, 35, 66, 0.72) !important;
+    background: rgba(31, 32, 36, 0.72) !important;
   }
 
   #root .keeper-product-site .landing-feature-card-grid button {
