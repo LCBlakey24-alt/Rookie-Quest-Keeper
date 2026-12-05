@@ -1,5 +1,5 @@
 /**
- * The character sheet on a big screen: everything on one page, every number
+ * The character sheet on a tablet or desktop: everything on one page, every number
  * rolling through the same handlers as the wheel. Synthetic character, mocked API.
  */
 import React from 'react';
@@ -70,6 +70,10 @@ test('a big screen shows the whole sheet instead of the wheel', async () => {
   expect(screen.getAllByTestId(/^hex-board-ability-/)).toHaveLength(6);
   expect(screen.getAllByTestId(/^hex-board-save-/)).toHaveLength(6);
   expect(screen.getAllByTestId(/^hex-board-skill-/)).toHaveLength(18);
+});
+
+test('the board starts at tablet width, and phones (even on their side) keep the wheel', () => {
+  expect(BOARD_QUERY).toBe('(min-width: 720px) and (min-height: 600px)');
 });
 
 test('a phone keeps the wheel', async () => {

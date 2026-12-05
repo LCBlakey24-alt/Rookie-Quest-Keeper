@@ -1,7 +1,8 @@
 /*
  * The character sheet on a big screen (HexSheetBoard.js): everything laid
  * out at once instead of behind the wheel. Phones never see this; the
- * sheet switches to it only at BOARD_QUERY in HexCharacterSheet.js.
+ * sheet switches to it only at BOARD_QUERY in HexCharacterSheet.js:
+ * three columns on a desktop, two on a tablet.
  *
  * Colours come from the sheet's theme (--hex-*), so every colour theme in
  * the sheet's settings works here too. Edges are a quiet 1px line; only
@@ -155,6 +156,21 @@ button.hex-board__stat:hover { background: var(--hex-board-hover); }
 .hex-board__dice .hex-board__more-dice { color: var(--hex-muted); }
 .hex-board__last { margin-left: auto; font-size: 0.85rem; color: var(--hex-muted); }
 .hex-board__last strong { font-size: 1.05rem; color: var(--hex-text); }
+
+/* Tablets (720–1179px): two columns. Abilities and skills side by side,
+   the panel full width beneath them, and the top row wraps to two lines. */
+@media (max-width: 1179px) {
+  .hex-sheet.hex-sheet--board { padding-inline: 20px; }
+  /* Hit points and four stats on the first line; Hit Dice and conditions on the second. */
+  .hex-board__vitals { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .hex-board__hp { grid-column: span 2; }
+  .hex-board__conditions { grid-column: span 5; }
+  .hex-board__stat, .hex-board__hp, .hex-board__conditions { min-height: 76px; }
+  .hex-board__columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .hex-board__panel { grid-column: 1 / -1; }
+  /* Long lists scroll inside the panel so the dice row stays close by. */
+  .hex-board__tabpanel { min-height: 240px; max-height: max(360px, 62dvh); }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .hex-board button { transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; }
