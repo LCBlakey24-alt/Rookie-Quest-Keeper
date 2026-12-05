@@ -51,3 +51,12 @@ test('can hide an already shared quest again', async () => {
   ));
   expect(await screen.findByText('GM only')).toBeInTheDocument();
 });
+
+test('stays out of the way until the campaign has a quest', async () => {
+  apiClient.get.mockResolvedValueOnce({ data: [] });
+
+  const { container } = render(<QuestPlayerSharingPanel campaignId="campaign-1" />);
+
+  await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/campaigns/campaign-1/quests'));
+  expect(container).toBeEmptyDOMElement();
+});
