@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import PageHelpTour from './PageHelpTour';
-import { getPageHelpTour, PAGE_HELP_TOURS } from './pageHelpTours';
+import { CHARACTER_SHEET_TOUR, getPageHelpTour, PAGE_HELP_TOURS } from './pageHelpTours';
 
 function sizeEverything() {
   // jsdom has no layout; give every element a box so targets count as visible.
@@ -71,7 +71,7 @@ describe('page help tours', () => {
   });
 
   test('every step is short enough to read at a glance', () => {
-    PAGE_HELP_TOURS.forEach((tour) => {
+    [...PAGE_HELP_TOURS, CHARACTER_SHEET_TOUR].forEach((tour) => {
       expect(tour.steps.length).toBeGreaterThan(0);
       tour.steps.forEach((step) => expect(step.body.length).toBeLessThanOrEqual(160));
     });
