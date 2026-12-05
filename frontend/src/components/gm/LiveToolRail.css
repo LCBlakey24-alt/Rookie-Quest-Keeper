@@ -9,7 +9,7 @@
   flex-direction: column;
   gap: 10px;
   background: var(--rq-bg-panel, #0a2342);
-  border: 1px solid var(--rq-border-default, rgba(137, 157, 176, 0.14));
+  border: 1px solid var(--rq-border-default, rgba(156, 156, 163, 0.14));
   border-radius: 10px;
   padding: 10px 8px;
   font-family: var(--rq-body-font, Manrope, system-ui, sans-serif);
@@ -58,7 +58,7 @@
 
 .rqk-tool-rail__item:hover {
   background-size: 100% 3px;
-  border-color: var(--rq-border-default, rgba(137, 157, 176, 0.14));
+  border-color: var(--rq-border-default, rgba(156, 156, 163, 0.14));
   color: var(--rq-text-primary, #F5F1E8);
 }
 
@@ -66,7 +66,7 @@
 .rqk-tool-rail__item.is-active {
   background-color: var(--rq-secondary-soft, rgba(var(--guild-c2-rgb), 0.10));
   background-size: 100% 3px;
-  border-color: var(--rq-border-default, rgba(137, 157, 176, 0.22));
+  border-color: var(--rq-border-default, rgba(156, 156, 163, 0.22));
   color: var(--rq-text-primary, #F5F1E8);
 }
 
@@ -131,7 +131,7 @@
   width: 100%;
   padding: 7px 9px;
   background: var(--rq-bg-input, #0a2342);
-  border: 1px solid var(--rq-border-default, rgba(137, 157, 176, 0.14));
+  border: 1px solid var(--rq-border-default, rgba(156, 156, 163, 0.14));
   border-radius: 6px;
   color: var(--rq-text-primary, #F5F1E8);
   font-family: inherit;
@@ -194,7 +194,7 @@
   justify-content: space-between;
   gap: 10px;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--rq-border-default, rgba(137, 157, 176, 0.14));
+  border-bottom: 1px solid var(--rq-border-default, rgba(156, 156, 163, 0.14));
 }
 
 .rqk-tool-rail__drawer-head strong { display: block; color: var(--rq-text-primary, #F5F1E8); font-size: 14px; }
@@ -206,7 +206,7 @@
   display: grid;
   place-items: center;
   background: transparent;
-  border: 1px solid var(--rq-border-default, rgba(137, 157, 176, 0.14));
+  border: 1px solid var(--rq-border-default, rgba(156, 156, 163, 0.14));
   border-radius: 7px;
   color: var(--rq-text-primary, #F5F1E8);
   cursor: pointer;
@@ -223,7 +223,7 @@
   background-repeat: no-repeat;
   background-position: left bottom;
   background-size: 100% 3px;
-  border: 1px solid var(--rq-border-default, rgba(137, 157, 176, 0.18));
+  border: 1px solid var(--rq-border-default, rgba(156, 156, 163, 0.18));
   border-radius: 7px;
   color: var(--rq-text-primary, #F5F1E8);
   font-family: var(--rq-body-font, Manrope, system-ui, sans-serif);

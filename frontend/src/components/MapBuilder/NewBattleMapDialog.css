@@ -7,7 +7,7 @@
   display: grid; gap: 14px; padding: 20px;
   border: 1px solid var(--guild-edge, rgba(255, 255, 255, 0.16)); border-radius: 14px;
   background: var(--guild-panel, #141032); color: var(--guild-text, #fff);
-  box-shadow: inset 0 0 40px rgba(var(--guild-c1-rgb, 255, 25, 118), 0.14);
+  box-shadow: inset 0 0 40px rgba(var(--guild-c1-rgb, 242, 153, 74), 0.14);
 }
 .rq-new-map__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .rq-new-map__head h2 { margin: 0; font-family: var(--rq-font-display, Cinzel, serif); font-size: 22px; }
@@ -23,7 +23,7 @@
 .rq-new-map__option span { font-size: 13px; }
 .rq-new-map__option small { font-size: 12px; color: var(--guild-text-muted, #c9c3e6); }
 .rq-new-map__option.is-selected, .rq-new-map__ground.is-selected {
-  border-color: var(--guild-c1, #ff1976); box-shadow: inset 0 0 18px rgba(var(--guild-c1-rgb, 255, 25, 118), 0.25);
+  border-color: var(--guild-c1, #f2994a); box-shadow: inset 0 0 18px rgba(var(--guild-c1-rgb, 242, 153, 74), 0.25);
 }
 .rq-new-map input[type='radio'] { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .rq-new-map__option:has(input:focus-visible), .rq-new-map__ground:has(input:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
@@ -34,8 +34,8 @@
 .rq-new-map__foot .campaign-button { min-height: 44px; }
 @media (max-width: 560px) { .rq-new-map__options { grid-template-columns: 1fr; } }
 .rq-new-map__choice { text-align: left; background: transparent; color: inherit; font: inherit; align-content: start; gap: 6px; padding: 14px; }
-.rq-new-map__choice:hover, .rq-new-map__choice:focus-visible { border-color: var(--guild-c1, #ff1976); box-shadow: inset 0 0 18px rgba(var(--guild-c1-rgb, 255, 25, 118), 0.25); outline: none; }
-.rq-new-map__choice svg { color: var(--guild-c1, #ff1976); }
+.rq-new-map__choice:hover, .rq-new-map__choice:focus-visible { border-color: var(--guild-c1, #f2994a); box-shadow: inset 0 0 18px rgba(var(--guild-c1-rgb, 242, 153, 74), 0.25); outline: none; }
+.rq-new-map__choice svg { color: var(--guild-c1, #f2994a); }
 .rq-new-map--wide { width: min(980px, 100%); }
 .rq-new-map__options--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rq-new-map__group > .campaign-button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; justify-self: start; }

@@ -57,7 +57,7 @@
   --rq-text-disabled: rgba(247, 241, 231, 0.38);
   --rq-text-inverse: var(--guild-bg);
 
-  --rq-border-default: rgba(137, 157, 176, 0.14);
+  --rq-border-default: rgba(156, 156, 163, 0.14);
   --rq-border-strong: rgba(var(--guild-c2-rgb), 0.36);
   --rq-border-accent: #7E2D2D;
 
@@ -87,7 +87,7 @@
   --bg-card: var(--rq-bg-panel-alt);
   --bg-elevated: var(--rq-bg-elevated);
   --bg-hover: var(--rq-bg-elevated);
-  --bg-overlay: rgba(7, 21, 34, 0.94);
+  --bg-overlay: rgba(20, 21, 23, 0.94);
   --bg-light: var(--rq-bg-elevated);
 
   --text-primary: #ffffff;
@@ -147,7 +147,7 @@
   --player-glow: transparent;
 
   --border-dark: rgba(166, 193, 216, 0.10);
-  --border-subtle: rgba(137, 157, 176, 0.14);
+  --border-subtle: rgba(156, 156, 163, 0.14);
   --border-default: rgba(166, 193, 216, 0.20);
   --border-hover: rgba(var(--guild-c2-rgb), 0.36);
   --border-strong: rgba(var(--guild-c2-rgb), 0.36);

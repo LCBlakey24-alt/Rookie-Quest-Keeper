@@ -826,10 +826,10 @@ html body #root .hex-spell__cast text { fill: var(--hex-text); font: 800 40px/1 
 .hex-wheel.is-dividers .hex-wheel__wedge .hex-glow__fill { fill: transparent; }
 .hex-wheel.is-dividers .hex-wheel__wedge--empty { opacity: 0.25; }
 .hex-wheel.is-dividers .hex-wheel__slot.is-active .hex-wheel__label,
-.hex-wheel.is-dividers .hex-wheel__slot:focus-visible .hex-wheel__label { fill: var(--hex-hi, #ff5c93); }
+.hex-wheel.is-dividers .hex-wheel__slot:focus-visible .hex-wheel__label { fill: var(--hex-hi, #f5ad6b); }
 .hex-wheel.is-dividers .hex-wheel__slot:focus-visible .hex-wheel__wedge .hex-glow__edge { stroke: var(--hex-text); stroke-width: 1.2; stroke-opacity: 1; }
-.hex-wheel.is-dividers .hex-wheel__divider { stroke: var(--guild-h3, #ff8fbf); stroke-width: 0.5; stroke-opacity: 0.85; stroke-linecap: round; pointer-events: none; }
-.hex-wheel.is-dividers .hex-wheel__divider-glow { stroke: var(--guild-c1, #ff1976); stroke-width: 3; opacity: 0.55; stroke-linecap: round; pointer-events: none; }
+.hex-wheel.is-dividers .hex-wheel__divider { stroke: var(--guild-h3, #f7b77a); stroke-width: 0.5; stroke-opacity: 0.85; stroke-linecap: round; pointer-events: none; }
+.hex-wheel.is-dividers .hex-wheel__divider-glow { stroke: var(--guild-c1, #f2994a); stroke-width: 3; opacity: 0.55; stroke-linecap: round; pointer-events: none; }
 
 /* Homebrew item picker and the defences card. */
 .hex-equip__card header { flex-wrap: wrap; }

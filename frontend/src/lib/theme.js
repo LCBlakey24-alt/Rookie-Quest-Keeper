@@ -29,7 +29,7 @@ export const theme = {
     // Legacy property name retained for older components.
     pink: 'var(--rq-accent-primary, var(--guild-c1))',
   },
-  border: 'var(--rq-border-default, rgba(137,157,176,0.14))',
+  border: 'var(--rq-border-default, rgba(156, 156, 163,0.14))',
   borderActive: 'var(--rq-accent-primary, var(--guild-c1))',
   success: 'var(--rq-success, #5FA67A)',
   danger: 'var(--rq-danger, #B94A4F)',

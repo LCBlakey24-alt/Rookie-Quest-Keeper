@@ -192,12 +192,12 @@
   border: 1px solid rgba(247, 242, 232, 0.09);
   border-left: 2px solid var(--roadmap-accent);
   border-radius: 8px;
-  background: rgba(11, 28, 42, 0.48);
+  background: rgba(31, 32, 36, 0.48);
 }
 
 .rq-brand-roadmap-item.is-active {
   --roadmap-accent: var(--rq-brand-keeper);
-  background: linear-gradient(90deg, rgba(113, 201, 255, 0.08), rgba(11, 28, 42, 0.62) 44%);
+  background: linear-gradient(90deg, rgba(113, 201, 255, 0.08), rgba(31, 32, 36, 0.62) 44%);
   border-color: rgba(113, 201, 255, 0.2);
   border-left-color: var(--rq-brand-keeper);
 }

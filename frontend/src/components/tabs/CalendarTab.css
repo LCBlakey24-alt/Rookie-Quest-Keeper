@@ -170,7 +170,7 @@
   min-width: 0;
   min-height: 76px;
   padding: 8px 7px;
-  border: 1px solid rgba(137,157,176,.24);
+  border: 1px solid rgba(156, 156, 163,.24);
   border-radius: 5px;
   background: var(--rq-bg-deep, #0a2342);
   color: var(--rq-text-primary, #ffffff);
@@ -294,7 +294,7 @@
 #root .rqk-calendar-day-placeholder {
   min-width: 0;
   display: block;
-  border: 1px dashed rgba(137,157,176,.12);
+  border: 1px dashed rgba(156, 156, 163,.12);
   border-radius: 5px;
   background: rgba(10, 35, 66,.35);
   pointer-events: none;
