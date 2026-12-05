@@ -109,11 +109,12 @@ describe('the ruler notches', () => {
   const { notchPaths, NOTCH_STEP, OUTER_WHEEL_RADIUS } = require('./hexGeometry');
   const count = (d) => (d.match(/M/g) || []).length;
 
-  test('one notch every step all the way round, longer at 10 and 30 degrees', () => {
+  test('a notch every degree all the way round, longer at 5 and 30 degrees', () => {
     const paths = notchPaths();
+    expect(NOTCH_STEP).toBe(1);
     expect(count(paths.major)).toBe(12);
-    expect(count(paths.medium)).toBe(24);
-    expect(count(paths.minor) + 36).toBe(360 / NOTCH_STEP);
+    expect(count(paths.medium)).toBe(60);
+    expect(count(paths.minor) + 72).toBe(360 / NOTCH_STEP);
   });
 
   test('every notch sits between the case and the outer rim', () => {

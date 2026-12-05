@@ -62,19 +62,20 @@ export function circlePoints(radius, steps = 96) {
 
 /**
  * The outer wheel: a second, wider circle round the case with measuring
- * notches between the two, like the marks on a ruler (owner request,
- * 3 December 2026). A short notch every 2 degrees, a longer one every 10 and
- * the longest every 30, all growing outwards from the case. Returns one SVG
+ * notches between the two, like the marks on a ruler (owner requests,
+ * 3 and 5 December 2026). A short notch every degree, a longer one every 5
+ * and the longest every 30, all growing outwards from the case. The ring
+ * turns slowly as a background detail (WheelNotches.css). Returns one SVG
  * path per length so each can carry its own weight.
  */
 export const OUTER_WHEEL_RADIUS = 95;
-export const NOTCH_STEP = 2;
+export const NOTCH_STEP = 1;
 export function notchPaths(inner = CASE_RADIUS, outer = OUTER_WHEEL_RADIUS) {
   const paths = { minor: '', medium: '', major: '' };
   const room = outer - inner;
-  const depth = { minor: room * 0.3, medium: room * 0.5, major: room * 0.72 };
+  const depth = { minor: room * 0.26, medium: room * 0.48, major: room * 0.72 };
   for (let degrees = 0; degrees < 360; degrees += NOTCH_STEP) {
-    const kind = degrees % 30 === 0 ? 'major' : degrees % 10 === 0 ? 'medium' : 'minor';
+    const kind = degrees % 30 === 0 ? 'major' : degrees % 5 === 0 ? 'medium' : 'minor';
     const [x1, y1] = polarPoint(degrees, inner + 0.5);
     const [x2, y2] = polarPoint(degrees, inner + 0.5 + depth[kind]);
     paths[kind] += `M${x1} ${y1}L${x2} ${y2}`;
