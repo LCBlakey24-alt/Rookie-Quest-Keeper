@@ -105,6 +105,9 @@ export function PlayerCampaignWorkspace({ campaignId }) {
   }, [refresh]);
 
   const { campaign, party, characters } = data;
+  // When the party is only your own characters, "Your party" repeats the card above.
+  const ownIds = new Set((characters || []).map((character) => character.id).filter(Boolean));
+  const partyIsOnlyYou = Array.isArray(party) && party.length > 0 && party.every((member) => member.id && ownIds.has(member.id));
   const environment = campaign?.environment || {};
   const unreadHandouts = Number(handoutSummary?.unread || 0);
   const campaignTabs = tabs.map(tab => tab.id === 'handouts' && unreadHandouts > 0
@@ -175,7 +178,7 @@ export function PlayerCampaignWorkspace({ campaignId }) {
                       >Open Sheet</Link>
                     </li>)}</ul>}
               </section>
-              <section className="player-campaign-card">
+              {!partyIsOnlyYou && <section className="player-campaign-card">
                 <h2>Your party</h2>
                 {party === null ? <p>{loading ? 'Loading party…' : 'The party list is currently unavailable.'}</p>
                   : party.length === 0 ? <p>No party members have been linked yet.</p>
@@ -183,7 +186,7 @@ export function PlayerCampaignWorkspace({ campaignId }) {
                       <div><h3>{member.name || member.character_name || 'Party member'}</h3>
                         <p>Level {member.level || 1} {member.character_class || member.class_name || ''}</p></div>
                     </li>)}</ul>}
-              </section>
+              </section>}
               {characters?.length > 0 && <Suspense fallback={<HexLoader size="sm" label="Loading initiative…" />}>
                 <CombatInitiativeSubmitter campaignId={campaignId} />
               </Suspense>}

@@ -82,7 +82,6 @@ export default function HomeHubWheel({ places }) {
           <Link to={preview.to} className="rqk-home-hub-panel-action" data-testid="home-hub-panel-action">
             {preview.action || `Open ${preview.label}`} <ArrowRight size={16} aria-hidden="true" />
           </Link>
-          <p className="rqk-home-hub-panel-hint">Turn the wheel or point at a section to see it here.</p>
         </section>
       )}
     </div>

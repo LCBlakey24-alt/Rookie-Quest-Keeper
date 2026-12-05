@@ -274,11 +274,7 @@ export default function MyCharactersPage() {
       ) : sortedCharacters.length === 0 ? (
         <section className="library-page-empty">
           <h2>No characters yet</h2>
-          <p>Create your first character or import an existing one.</p>
-          <div className="library-page-actions">
-            <Link to="/characters/new" className="library-page-button library-page-button-primary">Create Character</Link>
-            <Link to="/characters/import" className="library-page-button-secondary">Import</Link>
-          </div>
+          <p>Use Create or Import above to add your first one.</p>
         </section>
       ) : (
         <section className="library-card-grid characters-card-grid" aria-label="Saved characters">

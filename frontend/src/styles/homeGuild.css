@@ -225,7 +225,6 @@ html body #root .rqk-home-v5 .rqk-home-hub-panel-action {
 }
 html body #root .rqk-home-v5 .rqk-home-hub-panel-list a:focus-visible,
 html body #root .rqk-home-v5 .rqk-home-hub-panel-action:focus-visible { outline: 2px solid var(--guild-focus-ring, var(--guild-accent)); outline-offset: 2px; }
-html body #root .rqk-home-v5 .rqk-home-hub-panel-hint { margin: 0; font-size: 0.8rem; color: var(--guild-muted); }
 
 /* Jump back in: the latest character and campaign, one tap from the top. */
 html body #root .rqk-home-v5 .rqk-home-jump { display: grid; gap: 10px; min-width: 0; }

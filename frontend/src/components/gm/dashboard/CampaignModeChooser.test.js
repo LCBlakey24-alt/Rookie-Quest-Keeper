@@ -16,7 +16,6 @@ describe('CampaignModeChooser', () => {
     expect(screen.getByText('The crownless city has secrets.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open Creation Mode for Balderin' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open Live Play Mode for Balderin' })).toBeInTheDocument();
-    expect(screen.getByText(/same saved campaign/i)).toBeInTheDocument();
   });
 
   test('opens only the mode the GM selected', () => {
