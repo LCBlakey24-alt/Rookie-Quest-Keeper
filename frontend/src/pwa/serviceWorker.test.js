@@ -67,7 +67,7 @@ test('an unavailable optional shell asset does not prevent offline app installat
   const worker = makeWorker({ missingAsset: '/favicon.png' });
   worker.fetch.mockResolvedValue({ ok: false });
   await worker.install();
-  const shellCache = await worker.open('rqk-shell-v5');
+  const shellCache = await worker.open('rqk-shell-v6');
   expect(await shellCache.match('/')).toEqual({ url: '/' });
   expect(await shellCache.match('/favicon.png')).toBeUndefined();
   expect(await shellCache.match('/site.webmanifest')).toEqual({ url: '/site.webmanifest' });
@@ -110,8 +110,8 @@ test('a downloaded document cannot replace the offline application shell', async
   const worker = makeWorker();
   const shell = { name: 'shell' };
   const pdf = { ok: true, headers: { get: () => 'application/pdf' }, clone() { return this; } };
-  await (await worker.open('rqk-shell-v5')).put('/', shell);
+  await (await worker.open('rqk-shell-v6')).put('/', shell);
   worker.fetch.mockResolvedValue(pdf);
   await worker.request('tab-a', 'https://keeper.example/handout.pdf', { mode: 'navigate' });
-  expect(await (await worker.open('rqk-shell-v5')).match('/')).toBe(shell);
+  expect(await (await worker.open('rqk-shell-v6')).match('/')).toBe(shell);
 });
