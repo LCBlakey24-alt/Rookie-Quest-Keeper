@@ -86,7 +86,10 @@ describe('Home Dashboard v5', () => {
     window.localStorage.setItem('rqk.home.hubView', 'list');
     renderHome();
     expect(screen.getByRole('heading', { name: 'Your Adventure Hub' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Announcements' })).toBeInTheDocument();
+    // No news yet, so the empty news boxes stay hidden.
+    expect(screen.queryByRole('heading', { name: 'Announcements' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Latest Keeper updates' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Quick Actions' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'My Dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Characters: 1/ })).toHaveAttribute('href', '/characters');
     expect(screen.getByRole('link', { name: /Campaigns: 1/ })).toHaveAttribute('href', '/campaigns');

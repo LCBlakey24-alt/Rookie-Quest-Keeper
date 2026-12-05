@@ -1,13 +1,13 @@
 
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, BookOpen, Clock3, Globe2, List, PlusCircle, ScrollText, UserPlus, UsersRound, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, Clock3, Globe2, List, ScrollText, UserPlus, UsersRound, Wand2 } from 'lucide-react';
 import HomeHubWheel from '@/components/dashboard/home/HomeHubWheel';
 import useDashboardData from '@/components/dashboard/useDashboardData';
 import UnifiedDashboardHeader from '@/components/dashboard/home/UnifiedDashboardHeader';
 import BetaNotice from '@/components/BetaNotice';
 import { safeArray } from '@/components/dashboard/home/unifiedDashboardUtils';
-import { KeeperAnnouncementCarousel, LatestKeeperUpdates, UrgentKeeperNotices, useKeeperUpdates } from '@/components/dashboard/home/HomeUpdates';
+import { KeeperAnnouncementCarousel, LatestKeeperUpdates, UrgentKeeperNotices, isUrgentKeeperUpdate, useKeeperUpdates } from '@/components/dashboard/home/HomeUpdates';
 import '@/styles/unifiedDashboardPolish.css';
 import '@/styles/homeDashboardV5.css';
 import '@/styles/guildTokens.css';
@@ -38,6 +38,10 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
     recentCharacters, recentCampaigns, recentHomebrew, dashboardWarning, loadDashboard,
   } = useDashboardData();
   const updates = useKeeperUpdates();
+  // Empty news boxes are clutter: show them only once there is something to read.
+  const newsItems = updates.items.filter((item) => !isUrgentKeeperUpdate(item));
+  const showAnnouncements = newsItems.length > 0 || Boolean(updates.error);
+  const showLatestUpdates = newsItems.some((item) => !item.is_pinned);
   const [hubView, setHubView] = useState(loadHubView);
   const toggleHubView = () => setHubView((current) => {
     const next = current === 'list' ? 'wheel' : 'list';
@@ -107,7 +111,7 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
       campaign && recordId(campaign) && {
         id: 'campaign', icon: BookOpen, eyebrow: 'Your campaign', action: 'Open Campaign',
         title: campaign.name || campaign.campaign_name || 'Untitled Campaign',
-        text: campaign.world_name || 'Campaign workspace',
+        text: campaign.world_name || '',
         to: `/campaign/${recordId(campaign)}`,
       },
     ].filter(Boolean);
@@ -126,7 +130,7 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
     const campaignActivity = safeArray(recentCampaigns).map((item) => ({
       kind: 'Campaign',
       title: item.name || item.campaign_name || 'Untitled Campaign',
-      text: item.world_name || 'Campaign workspace',
+      text: item.world_name || '',
       date: item.updated_at || item.created_at,
       to: recordId(item) ? `/campaign/${recordId(item)}` : '/campaigns',
       icon: BookOpen,
@@ -173,7 +177,7 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
                 <span className="rqk-home-jump-copy">
                   <small>{eyebrow}</small>
                   <strong>{title}</strong>
-                  <span>{text}</span>
+                  {text && <span>{text}</span>}
                 </span>
                 <span className="rqk-home-jump-action">{action} <ArrowRight size={16} aria-hidden="true" /></span>
               </Link>
@@ -219,9 +223,9 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
         </section>
       )}
       <BetaNotice audience="member" />
-      <KeeperAnnouncementCarousel items={updates.items} loading={updates.loading} error={updates.error} onRefresh={updates.refresh} />
-      <div className="rqk-home-content-columns">
-        <LatestKeeperUpdates items={updates.items} loading={updates.loading} error={updates.error} />
+      {showAnnouncements && <KeeperAnnouncementCarousel items={updates.items} loading={updates.loading} error={updates.error} onRefresh={updates.refresh} />}
+      <div className={`rqk-home-content-columns${showLatestUpdates ? '' : ' rqk-home-content-columns--single'}`}>
+        {showLatestUpdates && <LatestKeeperUpdates items={updates.items} loading={updates.loading} error={updates.error} />}
         <section className="rqk-home-feed-panel" aria-labelledby="dashboard-recent-title">
           <h2 id="dashboard-recent-title">Recent Activity</h2>
           {recentActivity.length === 0 ? (
@@ -233,14 +237,6 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
           )}
         </section>
       </div>
-      <section className="rqk-home-actions" aria-labelledby="rqk-home-actions-heading">
-        <h2 id="rqk-home-actions-heading">Quick Actions</h2>
-        <div className="rqk-home-actions-grid">
-          <Link to="/characters/new"><UserPlus size={19} aria-hidden="true" /> Create Character</Link>
-          <Link to="/campaigns"><PlusCircle size={19} aria-hidden="true" /> Create Campaign</Link>
-          <Link to="/homebrew"><Wand2 size={19} aria-hidden="true" /> Create Homebrew</Link>
-        </div>
-      </section>
     </main>
   );
 }
@@ -249,7 +245,7 @@ function DashboardActivityItem({ kind, title, text, date, to, icon: Icon }) {
   return (
     <Link to={to} className="dashboard-activity-item">
       <span className="dashboard-activity-icon" aria-hidden="true"><Icon size={16} /></span>
-      <span className="dashboard-activity-copy"><strong>{title}</strong><span>{kind} · {text}</span></span>
+      <span className="dashboard-activity-copy"><strong>{title}</strong><span>{text ? `${kind} · ${text}` : kind}</span></span>
       <time>{formatDate(date)}</time>
     </Link>
   );

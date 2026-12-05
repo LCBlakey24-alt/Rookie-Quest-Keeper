@@ -38,6 +38,8 @@ test('offers a real character sheet link, preserves zero HP and omits GM actions
   expect(fetchPlayerHandoutSummary).toHaveBeenCalledWith(expect.anything(), 'c1');
   expect(screen.getByRole('link', { name: 'Player home' })).toHaveAttribute('href', '/player');
   expect(screen.queryByText('GM Notes')).not.toBeInTheDocument();
+  // The party is only this player's own character, so the repeat card is hidden.
+  expect(screen.queryByRole('heading', { name: 'Your party' })).not.toBeInTheDocument();
 });
 
 test('opens shared quests from the player campaign tabs', async () => {

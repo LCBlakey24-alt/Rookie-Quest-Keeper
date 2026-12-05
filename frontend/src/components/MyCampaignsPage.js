@@ -40,7 +40,7 @@ function campaignMeta(campaign) {
 }
 
 function campaignTypeLabel(campaign) {
-  return campaignTypes[campaign?.campaign_type] || campaignTypes[campaign?.world_genre] || 'Campaign';
+  return campaignTypes[campaign?.campaign_type] || campaignTypes[campaign?.world_genre] || '';
 }
 
 function campaignDescription(campaign, fallback = '') {
@@ -451,7 +451,7 @@ export default function MyCampaignsPage() {
                 <div className="campaign-card-main">
                   <div className="campaign-card-title-row">
                     <h2>{campaignTitle(campaign)}</h2>
-                    <span className="campaign-card-type">{campaignTypeLabel(campaign)}</span>
+                    {campaignTypeLabel(campaign) && <span className="campaign-card-type">{campaignTypeLabel(campaign)}</span>}
                   </div>
                   <p className="campaign-card-primary-line">{campaignMeta(campaign)}</p>
                   {campaignDescription(campaign) && <p className="campaign-card-description">{campaignDescription(campaign)}</p>}

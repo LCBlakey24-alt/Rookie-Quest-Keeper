@@ -22,7 +22,6 @@ export default function CampaignModeChooser({ campaign, onBack, onCreation, onLi
           My Campaigns
         </button>
         <div className="rqk-campaign-mode-heading">
-          <p className="rqk-campaign-mode-eyebrow">Campaign workspace</p>
           <h1>{name}</h1>
           {description && <p className="rqk-campaign-mode-description">{description}</p>}
         </div>
@@ -79,7 +78,6 @@ export default function CampaignModeChooser({ campaign, onBack, onCreation, onLi
             </span>
           </button>
         </div>
-        <p className="rqk-campaign-mode-footnote">Both modes use the same saved campaign.</p>
       </section>
     </main>
   );

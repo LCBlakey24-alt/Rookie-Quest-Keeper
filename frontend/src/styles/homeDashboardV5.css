@@ -56,6 +56,7 @@
 #root .rqk-home-v5 .rqk-home-start-actions a strong { font-size:13px; }
 #root .rqk-home-v5 .rqk-home-start-actions a small { color:#bbd1e0; font-size:11px; }
 #root .rqk-home-v5 .rqk-home-content-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:stretch; min-width:0; }
+#root .rqk-home-v5 .rqk-home-content-columns--single { grid-template-columns:minmax(0,1fr); }
 #root .rqk-home-v5 .rqk-home-feed-panel { min-width:0; display:flex; flex-direction:column; gap:12px; }
 #root .rqk-home-v5 .rqk-home-feed-panel > h2 { font-size:1.08rem !important; }
 #root .rqk-home-v5 .rqk-home-feed-box { display:grid; gap:12px; min-width:0; padding:17px; border:1px solid #36546b; border-radius:10px; background:#142f46; color:#bed0dd; }
