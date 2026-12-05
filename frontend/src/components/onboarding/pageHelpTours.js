@@ -43,6 +43,7 @@ const TOURS = [
     title: 'Import Character',
     steps: [
       { title: 'Bring a character in', body: 'Upload an existing sheet. You can check and fix everything before it is saved.', target: CONTENT },
+      { title: 'Homebrew is kept', body: 'Homebrew names and unusual options are kept as written wherever possible. Nothing from the scan is saved until you press save.' },
       helpStep,
     ],
   },

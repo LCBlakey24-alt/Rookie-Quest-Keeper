@@ -160,7 +160,6 @@ function AdvancedMechanics({ draft, onChange }) {
     .some((key) => Array.isArray(draft[key]) && draft[key].length > 0);
   return <section style={advancedStyle}>
     <div style={advancedHeaderStyle}><Zap size={15} /> Sheet automation</div>
-    <p style={helpStyle}>Describe in plain words what should appear on a character sheet. Rook can turn notes into structured fields.</p>
     <FieldRow label="Automation Notes" value={draft.automation_notes || ''} onChange={v => upd('automation_notes', v)} multiline placeholder="Example: Add Scarab Charges to the resource tracker, max equals Warlock level, GM can adjust Greed Tokens." />
     <details open={hasJson} data-testid="hb-advanced-json">
     <summary style={{ cursor: 'pointer', minHeight: 44, display: 'flex', alignItems: 'center', fontWeight: 800 }}>Advanced: structured fields (JSON)</summary>
