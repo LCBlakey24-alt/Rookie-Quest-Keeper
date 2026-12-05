@@ -878,7 +878,6 @@ function Species({ onConfirm, draft, update, subraces, raceData, racialTraits, b
         })}
       </div>
     </ChoicePicker>
-    {RACES[draft.race]?.description && <p className="full-creator-choice-summary" data-testid="race-summary">{RACES[draft.race].description}</p>}
     {subraces.length > 0 && (
       <div className="full-creator-form-grid">
         <label><span>{speciesLabel} option</span><select value={draft.subrace} onChange={(event) => update({ subrace: event.target.value, raceChosenLanguages: [], backgroundChosenLanguages: [] })}><option value="">Choose…</option>{subraces.map((name) => <option key={name}>{name}</option>)}</select></label>
