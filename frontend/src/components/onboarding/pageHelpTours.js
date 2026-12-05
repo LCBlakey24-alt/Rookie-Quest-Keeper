@@ -70,7 +70,8 @@ const TOURS = [
     match: (p) => p === '/campaigns',
     title: 'My Campaigns',
     steps: [
-      { title: 'Start or join', body: 'Create a campaign to run one as GM, or enter a join code from your GM to play.', target: '.campaigns-library-actions, .library-page-actions' },
+      { title: 'Start or join', body: 'Create a campaign to run one as GM, or enter a join code from your GM to play. Import Word builds a campaign from the campaign template.', target: '.campaigns-library-actions, .library-page-actions' },
+      { title: 'Notes and handouts', body: 'My Notes keeps your own notes. Received Handouts shows what your GMs have sent you.', target: '.campaign-player-tools-actions' },
       { title: 'Campaigns you run', body: 'Open a campaign to prep it or start Live Play.', target: '.campaign-library-card, .campaign-library-empty' },
       { title: 'Campaigns you play in', body: 'Games you have joined as a player are listed here.', target: '.campaigns-joined-section' },
       helpStep,
