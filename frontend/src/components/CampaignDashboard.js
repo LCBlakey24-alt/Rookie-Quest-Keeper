@@ -687,9 +687,8 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
     <div className="campaign-home-simple guild-command-home">
       <section className="campaign-home-command" aria-labelledby="campaign-home-title">
         <div className="campaign-home-command-copy">
-          <p>GUILD COMMAND · GM WORKSPACE</p>
           <h2 id="campaign-home-title">Campaign Command Centre</h2>
-          <span>{homeLoading ? 'Loading your campaign notes and quests…' : 'The next scene, key characters and everything you need during play.'}</span>
+          {homeLoading && <span>Loading your campaign notes and quests…</span>}
         </div>
         <div className="campaign-home-command-actions">
           <button type="button" className="campaign-button"
@@ -724,7 +723,6 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
       <nav className="campaign-home-session-rail" aria-label="Quick tools for a live session">
         <div className="campaign-home-session-rail__heading">
           <span>At the table</span>
-          <small>Quick access · choose a tool</small>
         </div>
         <div className="campaign-home-session-rail__actions">
           {atTable.map(item => {
@@ -873,7 +871,6 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
       <section className="campaign-home-section" aria-labelledby="campaign-quick-start-title">
         <div className="campaign-home-section-heading">
           <h2 id="campaign-quick-start-title">More ways to prepare</h2>
-          <span>Campaign administration, world-building and supporting materials.</span>
         </div>
         <div className="campaign-home-quick-grid">
           {quick.map((item) => {
