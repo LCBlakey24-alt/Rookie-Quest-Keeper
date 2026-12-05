@@ -130,7 +130,7 @@ export default function PrivacyDataSettings() {
       </div>
 
       <p className="rqk-privacy-settings__note">
-        These controls are stored on this device. Account deletion remains available below in the Danger Zone.
+        These controls are stored on this device.
       </p>
     </section>,
     mountNode

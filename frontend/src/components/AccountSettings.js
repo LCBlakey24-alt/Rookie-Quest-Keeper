@@ -189,11 +189,11 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
             <div style={{ display: 'grid', gap: '20px' }}>
               <FieldLabel icon={User} text="Username" />
               <Input type="text" value={newUsername} disabled readOnly placeholder="Username" data-testid="profile-username" />
-              <p style={helpTextStyle}>Username changes are paused for now so campaign, character, handout, and private playtest records stay safely linked to the account.</p>
+              <p style={helpTextStyle}>Usernames can’t be changed yet.</p>
 
               <FieldLabel icon={Mail} text="Recovery Email (optional)" />
               <Input type="email" value={newEmail} disabled={saving} onChange={(e) => setNewEmail(e.target.value)} placeholder="parent-or-guardian@email.com" data-testid="profile-email" />
-              <p style={helpTextStyle}>Your email lets you recover your account. If your older account has no email, add one here to enable password resets.</p>
+              <p style={helpTextStyle}>Used to reset your password if you forget it.</p>
 
               <Button type="submit" disabled={saving || !profileChanged} className="btn-primary account-settings-primary" style={busyButtonStyle(profileSaving, !profileChanged)} data-testid="save-profile-btn">
                 {profileSaving ? <RefreshCw size={16} style={spinStyle} /> : <Save size={16} />}
@@ -205,7 +205,7 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
 
         <section className="account-settings-panel" style={panelStyle} data-testid="dice-roller-settings">
           <SectionHeader icon={Dices} title="Dice roller" />
-          <p style={{ ...helpTextStyle, margin: '0 0 16px' }}>The roller works the same either way. This only changes what plays in the dice window after you roll. Saved on this device.</p>
+          <p style={{ ...helpTextStyle, margin: '0 0 16px' }}>Changes the look only. Saved on this device.</p>
           <DiceRollerStylePicker onTestRoll={rollTestDie} />
           {testRoll && (
             <DiceRollFlicker

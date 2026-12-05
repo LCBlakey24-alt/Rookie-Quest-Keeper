@@ -818,7 +818,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
 
 function Setup({ draft, update }) {
   return <>
-    <Title icon={Sparkles} title="Character setup" text="Give your character a name and choose which rules edition to use. Every choice can be changed later." />
+    <Title icon={Sparkles} title="Character setup" text="Every choice can be changed later." />
     <div className="full-creator-form-grid">
       <label><span>Character name</span><input value={draft.name} onChange={(event) => update({ name: event.target.value })} placeholder="Pip, Javen, Thorne, Mira…" autoFocus /></label>
       <label><span>Rules edition</span><select value={draft.edition} onChange={(event) => update({ edition: event.target.value, floatingAsi: {}, extraFeat: 'None', rolledStartingGold: 0 })}>{Object.entries(EDITIONS).map(([id, item]) => <option key={id} value={id}>{item.name}</option>)}</select></label>
