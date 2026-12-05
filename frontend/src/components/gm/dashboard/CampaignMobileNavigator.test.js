@@ -9,7 +9,8 @@ describe('Guild Ledger mobile campaign navigation', () => {
     render(<CampaignMobileNavigator activeTab="npcs" onOpenTab={navigate} />);
     const select = screen.getByRole('combobox', { name: 'Jump to campaign workspace' });
     expect(select).toHaveValue('npcs');
-    expect(screen.getByText('NPCs', { selector: 'strong' })).toBeInTheDocument();
+    // The select names the current tool; no repeated label beside it.
+    expect(screen.queryByText('NPCs', { selector: 'strong' })).not.toBeInTheDocument();
 
     const options = [...select.querySelectorAll('option')];
     expect(options).toHaveLength(allTabs.length);
@@ -25,7 +26,7 @@ describe('Guild Ledger mobile campaign navigation', () => {
     const view = render(<CampaignMobileNavigator activeTab="npcs" onOpenTab={navigate} />);
     view.rerender(<CampaignMobileNavigator activeTab="combat" onOpenTab={navigate} />);
     expect(screen.getByRole('combobox', { name: 'Jump to campaign workspace' })).toHaveValue('combat');
-    expect(screen.getByText('Encounters', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Encounters', selected: true })).toBeInTheDocument();
   });
 
   test('tool options are arranged by the real campaign sections', () => {
