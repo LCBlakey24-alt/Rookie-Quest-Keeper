@@ -8,7 +8,7 @@ import { setAuthToken } from '@/lib/auth';
 import '@/styles/guildTokens.css';
 import {
   User, Mail, Lock, ArrowLeft, Save, Trash2, Shield,
-  AlertTriangle, CheckCircle, Eye, EyeOff, RefreshCw, Dices,
+  AlertTriangle, CheckCircle, Eye, EyeOff, RefreshCw, Dices, LogOut,
 } from 'lucide-react';
 import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import PrivacyRightsPanel from '@/components/privacy/PrivacyRightsPanel';
@@ -180,6 +180,11 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
           <div>
             <h1 style={pageTitleStyle}>Account Settings</h1>
           </div>
+          {onLogout && (
+            <Button onClick={onLogout} className="btn-outline account-settings-logout" style={logoutButtonStyle} disabled={saving} data-testid="account-logout-btn">
+              <LogOut size={16} aria-hidden="true" /> Log out
+            </Button>
+          )}
         </div>
 
         <section className="account-settings-panel" style={panelStyle} aria-busy={profileSaving ? 'true' : 'false'}>
@@ -361,6 +366,7 @@ const pageStyle = { minHeight: '100vh', background: 'transparent', padding: '20p
 const containerStyle = { maxWidth: '800px', margin: '0 auto' };
 const headerStyle = { display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '28px' };
 const backButtonStyle = { padding: '8px 16px', borderRadius: '12px' };
+const logoutButtonStyle = { marginLeft: 'auto', minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '8px' };
 const pageTitleStyle = { fontSize: '28px', fontWeight: 700, color: 'var(--guild-text)', fontFamily: 'var(--guild-font-display)', margin: 0 };
 const panelStyle = { background: 'var(--guild-box)', border: '1px solid transparent', borderRadius: '16px', padding: '24px', marginBottom: '24px', boxShadow: 'var(--guild-box-glow)' };
 const sectionHeaderStyle = { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' };
