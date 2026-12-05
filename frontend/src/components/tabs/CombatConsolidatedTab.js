@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, RefreshCw, Skull, Swords } from 'lucide-react';
+import { AlertTriangle, ChevronDown, RefreshCw, Skull, Swords } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
 import ChaosFateTracker from '@/components/gm/ChaosFateTracker';
 import CombatTab from '@/components/gm/CombatTab';
 import MonstersTab from '@/components/gm/MonstersTab';
+import './CombatConsolidatedTab.css';
 
 const theme = {
   bg: { primary: 'var(--rq-bg-main)', surface: 'var(--rq-bg-panel)', elevated: 'var(--rq-bg-elevated)', panel: 'var(--rq-bg-panel)', card: 'var(--rq-card)', hover: 'var(--rq-card-hover)' },
@@ -206,7 +207,14 @@ export default function CombatConsolidatedTab({ campaignId }) {
 
   return (
     <section data-testid="combat-consolidated-tab" style={shellStyle}>
-      <ChaosFateTracker campaignId={campaignId} />
+      {/* Optional house rule: folded so it never pushes encounter prep down. */}
+      <details className="rqk-chaos-fold" data-testid="chaos-fate-fold" style={chaosFoldStyle}>
+        <summary style={chaosSummaryStyle}>
+          <span>Chaos &amp; Fate tokens <small style={{ fontWeight: 600, opacity: 0.75 }}>· optional house rule</small></span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        <div style={{ marginTop: 10 }}><ChaosFateTracker campaignId={campaignId} /></div>
+      </details>
       <div style={topBarStyle}>
         <nav style={modeNavStyle} aria-label="Encounter tools">
           <button type="button" onClick={() => setActiveMode('combat')} style={modeButtonStyle(activeMode === 'combat')}><Swords size={15} /> Encounters</button>
@@ -253,3 +261,6 @@ const modeNavStyle = { display: 'flex', gap: 1, overflowX: 'auto', background: '
 const modeButtonStyle = active => ({ minHeight: 42, border: 0, background: active ? '#d00000' : '#3a3a3a', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 11px', fontWeight: 950, cursor: 'pointer', whiteSpace: 'nowrap' });
 const refreshButtonStyle = { minHeight: 40, border: '1px solid rgba(255,255,255,0.16)', background: '#3a3a3a', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 9px', fontWeight: 850, cursor: 'pointer' };
 const warningStyle = { display: 'flex', gap: 7, alignItems: 'center', background: '#2f2f2f', border: '1px solid rgba(255,255,255,0.16)', borderLeft: '4px solid #d00000', padding: 8, color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: 800 };
+
+const chaosFoldStyle = { border: '1px solid var(--rq-border-default)', borderRadius: 10, padding: '0 12px', background: 'var(--rq-bg-panel)' };
+const chaosSummaryStyle = { minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer', listStyle: 'none', fontWeight: 800, color: 'var(--rq-text-primary)' };
