@@ -132,3 +132,38 @@ describe('HomebrewWorkshop editing', () => {
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/homebrew/save', expect.objectContaining({ homebrew_id: 'hb-1', edition: '2024' })));
   });
 });
+
+describe('HomebrewWorkshop template upload', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    apiClient.get.mockImplementation((url) => Promise.resolve(url === '/homebrew' ? { data: { homebrew: {} } } : { data: [] }));
+  });
+
+  test('a pasted template is read without Rook', async () => {
+    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template'
+      ? Promise.resolve({ data: { content_type: 'subclass', draft: { name: 'Oath of Tides', parent_class: 'Paladin', features: [{ level: 3, name: 'Undertow', description: 'Pull.' }] }, parsed_by: 'template' } })
+      : Promise.reject(new Error(`unexpected ${url}`))));
+    renderWorkshop();
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /rights|permission|own/i }));
+    fireEvent.change(screen.getByTestId('hb-paste-text'), { target: { value: '## Name\nOath of Tides' } });
+    fireEvent.click(screen.getByTestId('hb-parse-text-btn'));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Read your template.'));
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(apiClient.post.mock.calls[0][0]).toBe('/homebrew/parse-template');
+  });
+
+  test('notes that are not a template still go to Rook', async () => {
+    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template'
+      ? Promise.reject(Object.assign(new Error('422'), { response: { status: 422, data: { detail: 'not_a_template' } } }))
+      : Promise.resolve({ data: { content_type: 'subclass', draft: { name: 'Oath of Tides' } } })));
+    renderWorkshop();
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /rights|permission|own/i }));
+    fireEvent.change(screen.getByTestId('hb-paste-text'), { target: { value: 'a paladin who loves the sea' } });
+    fireEvent.click(screen.getByTestId('hb-parse-text-btn'));
+
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/homebrew/parse-text', expect.objectContaining({ text: 'a paladin who loves the sea' })));
+  });
+});
