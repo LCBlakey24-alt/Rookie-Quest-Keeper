@@ -55,14 +55,41 @@ export default function CampaignWorkbookImportDialog({
   const [result, setResult] = useState(null);
   const version = useRef(0);
   const fileInput = useRef(null);
+  const outcomeRef = useRef(null);
+  const finishRef = useRef(null);
+
+  // On a phone the preview, result or error appears below the fold; bring
+  // it into view so tapping a button visibly does something.
+  useEffect(() => {
+    if (!(error || preview || result)) return;
+    outcomeRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [error, preview, result]);
 
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.key === 'Escape' && !busy) onClose?.();
+      if (event.key === 'Escape' && !busy) (result ? finishRef.current?.() : onClose?.());
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [busy, onClose]);
+  }, [busy, onClose, result]);
+
+  // After an import the GM reads what was added, then Done refreshes the
+  // campaign (and opens a newly created one).
+  const finish = async () => {
+    if (!result) {
+      onClose?.();
+      return;
+    }
+    setBusy('finishing');
+    try {
+      await onImported?.(result);
+    } catch {
+      // The server has already committed the import. A follow-up refresh
+      // failure must not tell the GM the import failed or invite a retry.
+      setError('Import completed, but the campaign could not refresh. Reload Keeper to see the saved records.');
+      setBusy('');
+    }
+  };
 
   const invalidatePreview = () => {
     version.current += 1;
@@ -145,17 +172,7 @@ export default function CampaignWorkbookImportDialog({
         { timeout: 120000 },
       );
       if (version.current !== checkVersion) return;
-      setResult(response.data);
-      try {
-        await onImported?.(response.data);
-      } catch {
-        // The server has already committed the import. A follow-up library
-        // refresh failure must not tell the GM that the import itself failed
-        // or invite a duplicate retry.
-        if (version.current === checkVersion) {
-          setError('Import completed, but the campaign list could not refresh. Reload Keeper to see the saved records.');
-        }
-      }
+      setResult(response.data || {});
     } catch (failure) {
       if (version.current === checkVersion) setError(readError(failure, 'Could not import workbook.'));
     } finally {
@@ -163,7 +180,10 @@ export default function CampaignWorkbookImportDialog({
     }
   };
 
+  finishRef.current = finish;
   const working = Boolean(busy);
+  const alreadyThere = preview?.already_in_campaign || {};
+  const skippedTotal = Object.values(alreadyThere).reduce((sum, count) => sum + Number(count || 0), 0);
   return (
     <div className="rqk-workbook-backdrop">
       <section role="dialog" aria-modal="true" aria-labelledby="rqk-workbook-title" className="rqk-workbook-dialog">
@@ -173,7 +193,7 @@ export default function CampaignWorkbookImportDialog({
             <h2 id="rqk-workbook-title">Import a Word campaign</h2>
             <p>Build a campaign in Word, with ChatGPT, or both. Preview everything before adding it.</p>
           </div>
-          <button type="button" className="rqk-workbook-close" aria-label="Close Word campaign import" disabled={working} onClick={onClose}>
+          <button type="button" className="rqk-workbook-close" aria-label="Close Word campaign import" disabled={working} onClick={finish}>
             <X size={20} />
           </button>
         </header>
@@ -230,24 +250,62 @@ export default function CampaignWorkbookImportDialog({
                 <strong>{preview.total_records} {preview.total_records === 1 ? 'record' : 'records'} found</strong>
                 <span>Destination: {preview.target === 'new' ? 'New campaign' : 'Existing campaign'}</span>
                 {Object.entries(preview.counts || {}).map(([section, count]) => (
-                  <span key={section}>{sectionName(section)}: {count}</span>
+                  <span key={section}>
+                    {sectionName(section)}: {count}
+                    {alreadyThere[section] ? ` (${alreadyThere[section]} already in this campaign)` : ''}
+                  </span>
                 ))}
+                {skippedTotal > 0 && (
+                  <p className="rqk-workbook-hint" data-testid="workbook-already-there">
+                    {skippedTotal === preview.total_records
+                      ? 'Everything in this file is already in the campaign, so nothing new will be added.'
+                      : `${skippedTotal} ${skippedTotal === 1 ? 'record is' : 'records are'} already in the campaign and will be skipped.`}
+                  </p>
+                )}
                 {(preview.warnings || []).map((warning, i) => (
                   <p key={i} className="rqk-workbook-warning">{warning}</p>
                 ))}
                 <p className="rqk-workbook-hint">This preview validates your workbook, but the importer will check existing names again during saving.</p>
-                <button type="button" className="rqk-workbook-primary" disabled={working || !rightsConfirmed} onClick={confirmImport}>
-                  <UploadCloud size={16} /> {busy === 'importing' ? 'Importing…' : 'Confirm import'}
-                </button>
+                {!result && (
+                  <button type="button" className="rqk-workbook-primary" disabled={working || !rightsConfirmed} onClick={confirmImport}>
+                    <UploadCloud size={16} /> {busy === 'importing' ? 'Importing…' : 'Confirm import'}
+                  </button>
+                )}
               </div>
             )}
-            {result && <p role="status" className="rqk-workbook-success">Import completed. The campaign has been updated.</p>}
+            <div ref={outcomeRef}>
+              {result && <ImportResult result={result} onDone={finish} busy={busy === 'finishing'} />}
+              {error && <p className="rqk-workbook-error" role="alert">{error}</p>}
+            </div>
           </section>
         </div>
 
-        {error && <p className="rqk-workbook-error" role="alert">{error}</p>}
         <footer className="rqk-workbook-foot">Import only what you intend to save. NPCs and quests stay GM-private unless explicitly revealed later.</footer>
       </section>
+    </div>
+  );
+}
+
+function countLine(counts = {}) {
+  return Object.entries(counts)
+    .filter(([, count]) => Number(count) > 0)
+    .map(([section, count]) => `${sectionName(section)} ${count}`)
+    .join(' · ');
+}
+
+/** What the import added and skipped, so a re-upload that changed nothing doesn't look like a success. */
+function ImportResult({ result, onDone, busy }) {
+  const added = countLine(result.created);
+  const skipped = countLine(result.skipped);
+  return (
+    <div role="status" className="rqk-workbook-success" data-testid="workbook-result">
+      <strong>{added ? 'Import complete' : 'Nothing new to add'}</strong>
+      <span>{added ? `Added: ${added}` : 'Everything in this file was already in the campaign.'}</span>
+      {skipped && <span>Skipped, already in the campaign: {skipped}</span>}
+      {result.skipped_existing_calendar && <span>The campaign's existing calendar was kept.</span>}
+      <button type="button" className="rqk-workbook-primary" onClick={onDone} disabled={busy}>
+        {busy ? 'Opening…' : 'Done'}
+      </button>
     </div>
   );
 }
