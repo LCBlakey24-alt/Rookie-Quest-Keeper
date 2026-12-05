@@ -328,7 +328,7 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
       </g>
       {centre && (
         <g
-          className="hex-wheel__centre"
+          className={`hex-wheel__centre${centre.icon === 'd20' ? ' is-d20' : ''}`}
           role="button"
           tabIndex={0}
           aria-label={centre.ariaLabel || centre.label}
@@ -338,7 +338,7 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
         >
           <GlowPolygon className="hex-wheel__centre-shape" points={pointsAttribute(hexVertices(CENTRE_RADIUS))} filterId={filterId} />
           {centre.icon === 'd20' ? (
-            <D20Glyph radius={21} />
+            <D20Glyph radius={CENTRE_RADIUS - 1} />
           ) : (
             <text className="hex-wheel__centre-label" x={0} y={centre.sublabel ? -4 : 0} fontSize={fitFontSize(centre.label, 52, 15)} textAnchor="middle" dominantBaseline="central" aria-hidden="true">
               {centre.label}
