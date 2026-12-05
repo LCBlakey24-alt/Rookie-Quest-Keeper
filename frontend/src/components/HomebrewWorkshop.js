@@ -149,7 +149,7 @@ function CheckRow({ label, checked, onChange }) {
 
 function ArtworkField({ contentType, draft, onChange }) {
   const meta = typeMeta(contentType);
-  return <ImageUploadPanel title={`${meta.label} Artwork`} subtitle="Optional. Upload art, a token, symbol, item card, subclass crest, species image, spell card, or visual reference to save with this homebrew." uploadLabel="Upload artwork" selectedImage={draft.image_url || ''} onSelectImage={(src) => onChange({ ...draft, image_url: src })} onClearImage={() => onChange({ ...draft, image_url: '' })} />;
+  return <ImageUploadPanel title={`${meta.label} Artwork`} subtitle="Optional." uploadLabel="Upload artwork" selectedImage={draft.image_url || ''} onSelectImage={(src) => onChange({ ...draft, image_url: src })} onClearImage={() => onChange({ ...draft, image_url: '' })} />;
 }
 
 function AdvancedMechanics({ draft, onChange }) {
@@ -563,22 +563,20 @@ export default function HomebrewWorkshop() {
     <section style={wrapStyle}>
       <header className="hb-panel hb-header" style={headerStyle}>
         <button type="button" onClick={() => navigate('/home')} className="hb-back" style={secondaryButtonStyle} data-testid="hb-back-btn"><ArrowLeft size={15} /> Back</button>
-        <div style={{ minWidth: 0, flex: 1 }}><p style={eyebrowStyle}>Rook-assisted creation</p><h1 className="hb-title" style={titleStyle}><Sparkles size={28} /> Homebrew Workshop</h1><p style={subtitleStyle}>Download a fillable template, write your class, feat, subclass, species, spell, item, monster, NPC, or custom rule, then upload it back. It fills in the fields for you, ready for builders and sheets.</p></div>
+        <div style={{ minWidth: 0, flex: 1 }}><h1 className="hb-title" style={titleStyle}><Sparkles size={28} /> Homebrew Workshop</h1></div>
         <select value={edition} onChange={event => setEdition(event.target.value)} style={selectButtonStyle} data-testid="hb-edition" aria-label="Rules edition"><option value="2014">2014 Rules</option><option value="2024">2024 Rules</option></select>
       </header>
 
-      <section className="hb-types" style={typeGridStyle}>{TYPES.map(item => { const Icon = item.icon; const active = type === item.key; return <button key={item.key} type="button" onClick={() => switchType(item.key)} className={`hb-type${active ? ' is-active' : ''}`} aria-pressed={active} style={typeCardStyle(active)} data-testid={`hb-type-${item.key}`}><Icon size={18} /><strong>{item.label}</strong><span>{item.help}</span></button>; })}</section>
+      <section className="hb-types" style={typeGridStyle}>{TYPES.map(item => { const Icon = item.icon; const active = type === item.key; return <button key={item.key} type="button" onClick={() => switchType(item.key)} className={`hb-type${active ? ' is-active' : ''}`} aria-pressed={active} style={typeCardStyle(active)} title={item.help} data-testid={`hb-type-${item.key}`}><Icon size={18} /><strong>{item.label}</strong></button>; })}</section>
 
       <section style={type === 'magic_item' ? itemBuilderGridStyle : builderGridStyle}>
         <aside className="hb-panel" style={panelStyle}>
-          <h2 style={sectionTitleStyle}><Wand2 size={17} /> Source / Rook input</h2>
-          <p style={helpStyle}>Download the template, write your answers under each heading and upload it: it fills the draft straight away, no AI needed. You can also paste rough notes for Rook to sort out, or type straight into the draft.</p>
+          <h2 style={sectionTitleStyle}><Wand2 size={17} /> Start from a file or notes</h2>
           <button type="button" onClick={handleDownloadTemplate} disabled={downloading} style={downloadButtonStyle} data-testid="hb-download-template-btn">{downloading ? <Loader2 size={16} className="rq-spin" /> : <Download size={16} />} Download {currentMeta.label} template</button>
           <UploadRightsConfirmation checked={rightsConfirmed} onChange={setRightsConfirmed} disabled={parsing} />
           <label htmlFor="hb-file-input" style={rightsConfirmed ? uploadStyle : { ...uploadStyle, opacity: 0.55, cursor: 'not-allowed' }} aria-disabled={!rightsConfirmed} data-testid="hb-upload-label">{parsing ? <Loader2 size={17} className="rq-spin" /> : <Upload size={17} />} {parsing ? 'Reading…' : 'Upload .docx, .txt, .md, or .markdown'}<input id="hb-file-input" ref={fileInputRef} type="file" accept=".docx,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleFile} disabled={parsing || !rightsConfirmed} data-testid="hb-file-input" style={{ display: 'none' }} /></label>
           <textarea value={pasteText} onChange={event => setPasteText(event.target.value)} placeholder={`Paste ${formatType(type).toLowerCase()} notes, theme, mechanics, or half-written ideas here...`} style={{ ...inputStyle, minHeight: 165, resize: 'vertical' }} data-testid="hb-paste-text" />
           <div style={actionRowStyle}><button type="button" onClick={handleParseText} disabled={parsing || !pasteText.trim() || !rightsConfirmed} style={primaryButtonStyle} data-testid="hb-parse-text-btn">{parsing ? <Loader2 size={15} className="rq-spin" /> : <Bot size={15} />} Parse with Rook</button><button type="button" onClick={handleCompleteDraft} disabled={completing} style={secondaryButtonStyle} data-testid="hb-complete-draft-btn">{completing ? <Loader2 size={15} className="rq-spin" /> : <Sparkles size={15} />} Ask Rook to Fill Gaps</button></div>
-          <div style={tipStyle}><strong>Power tip:</strong> write formulas like “Scarab Charges = Warlock level” or “Greed Tokens = proficiency bonus, GM adjustable”. Rook will try to preserve those as sheet resources.</div>
         </aside>
 
         <section className="hb-panel" style={type === 'magic_item' ? { ...panelStyle, order: -1 } : panelStyle}>
@@ -599,7 +597,6 @@ export default function HomebrewWorkshop() {
         <div style={libraryHeaderStyle}>
           <h2 style={sectionTitleStyle}>My {currentMeta.label} Library <span style={countStyle}>({items.length})</span></h2>
           <div style={libraryHeaderActionsStyle}>
-            <span style={helpStyle}>{SENDABLE_TYPES.includes(type) ? 'Your library is just for you. Send a copy to a campaign to use it in prep and at the table.' : 'Saved homebrew is stored in your Homebrew Workshop library and can be loaded by builder integrations.'}</span>
             <button type="button" onClick={handleLibraryRefresh} disabled={libraryLoading} style={smallButtonStyle} data-testid="hb-refresh-library">{libraryLoading ? <Loader2 size={13} className="rq-spin" /> : <RefreshCw size={13} />} {libraryLoading ? 'Refreshing…' : 'Refresh library'}</button>
           </div>
         </div>
@@ -623,9 +620,7 @@ function LibraryCard({ item, type, onEdit, onDelete }) {
 const pageStyle = { minHeight: '100dvh', background: rq.bg, color: rq.text, fontFamily: fontStack, padding: 'clamp(12px, 2vw, 24px)' };
 const wrapStyle = { maxWidth: 1240, margin: '0 auto', display: 'grid', gap: 14 };
 const headerStyle = { display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', background: rq.panel, border: `1px solid ${rq.line}`, padding: 14 };
-const eyebrowStyle = { margin: '0 0 4px', color: rq.text, fontSize: 11, fontWeight: 950, letterSpacing: '0.12em', textTransform: 'uppercase' };
 const titleStyle = { margin: 0, color: rq.text, fontFamily: titleFont, fontSize: 'clamp(36px, 5vw, 64px)', lineHeight: 0.92, display: 'flex', alignItems: 'center', gap: 10 };
-const subtitleStyle = { margin: '8px 0 0', color: rq.soft, lineHeight: 1.45, maxWidth: 900 };
 const typeGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 };
 const typeCardStyle = (active) => ({ display: 'grid', gap: 6, minHeight: 104, textAlign: 'left', background: active ? 'rgba(var(--guild-h3-rgb),0.10)' : rq.card, color: rq.text, border: `1px solid ${active ? rq.pink : rq.line}`, padding: 12, cursor: 'pointer', fontFamily: fontStack });
 // Items need the full width for the form and its live sheet preview;
@@ -646,7 +641,6 @@ const primaryButtonStyle = { display: 'inline-flex', alignItems: 'center', justi
 const secondaryButtonStyle = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 38, border: `1px solid ${rq.line}`, background: rq.card, color: rq.text, padding: '0 12px', fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
 const downloadButtonStyle = { ...secondaryButtonStyle, width: '100%', marginTop: 12 };
 const selectButtonStyle = { ...secondaryButtonStyle, minWidth: 132, width: 'auto', maxWidth: 220, flex: '0 0 auto' };
-const tipStyle = { marginTop: 10, color: rq.soft, background: rq.bg, border: `1px solid ${rq.line}`, padding: 10, fontSize: 12, lineHeight: 1.45 };
 const advancedStyle = { display: 'grid', gap: 10, padding: 12, background: rq.bg, border: `1px solid ${rq.line}` };
 const advancedHeaderStyle = { display: 'flex', alignItems: 'center', gap: 8, color: rq.text, fontWeight: 950 };
 const draftHeaderStyle = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 12 };
