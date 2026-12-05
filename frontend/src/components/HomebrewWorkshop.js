@@ -447,6 +447,24 @@ export default function HomebrewWorkshop() {
     }
   };
 
+  // The Workshop's own template is read on the server without AI: no
+  // consent prompt, no AI quota, and it works when Rook is off. Anything
+  // else (free-form notes, other documents) still goes to Rook.
+  const readTemplate = async ({ file, text }) => {
+    const form = new FormData();
+    form.append('content_type', type);
+    form.append('edition', edition);
+    if (file) form.append('file', file);
+    else form.append('text', text);
+    try {
+      const { data } = await apiClient.post('/homebrew/parse-template', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      return data;
+    } catch (error) {
+      if (error?.response?.status === 422) return null;
+      throw error;
+    }
+  };
+
   const handleFile = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -457,6 +475,11 @@ export default function HomebrewWorkshop() {
     }
     setParsing(true);
     try {
+      const fromTemplate = await readTemplate({ file });
+      if (fromTemplate) {
+        applyDraftResponse(fromTemplate, 'Read your template.');
+        return;
+      }
       const form = new FormData();
       form.append('content_type', type);
       form.append('file', file);
@@ -478,6 +501,11 @@ export default function HomebrewWorkshop() {
     }
     setParsing(true);
     try {
+      const fromTemplate = await readTemplate({ text: pasteText });
+      if (fromTemplate) {
+        applyDraftResponse(fromTemplate, 'Read your template.');
+        return;
+      }
       const { data } = await apiClient.post('/homebrew/parse-text', { content_type: type, edition, text: pasteText });
       applyDraftResponse(data, 'Rook parsed your text.');
     } catch (error) { toast.error(error?.response?.data?.detail || 'Could not parse text'); } finally { setParsing(false); }
@@ -535,7 +563,7 @@ export default function HomebrewWorkshop() {
     <section style={wrapStyle}>
       <header className="hb-panel hb-header" style={headerStyle}>
         <button type="button" onClick={() => navigate('/home')} className="hb-back" style={secondaryButtonStyle} data-testid="hb-back-btn"><ArrowLeft size={15} /> Back</button>
-        <div style={{ minWidth: 0, flex: 1 }}><p style={eyebrowStyle}>Rook-assisted creation</p><h1 className="hb-title" style={titleStyle}><Sparkles size={28} /> Homebrew Workshop</h1><p style={subtitleStyle}>Download a fillable template, write your class, feat, subclass, species, spell, item, monster, NPC, or custom rule, then upload it back. Rook parses it into structured fields that can flow into builders and sheets.</p></div>
+        <div style={{ minWidth: 0, flex: 1 }}><p style={eyebrowStyle}>Rook-assisted creation</p><h1 className="hb-title" style={titleStyle}><Sparkles size={28} /> Homebrew Workshop</h1><p style={subtitleStyle}>Download a fillable template, write your class, feat, subclass, species, spell, item, monster, NPC, or custom rule, then upload it back. It fills in the fields for you, ready for builders and sheets.</p></div>
         <select value={edition} onChange={event => setEdition(event.target.value)} style={selectButtonStyle} data-testid="hb-edition" aria-label="Rules edition"><option value="2014">2014 Rules</option><option value="2024">2024 Rules</option></select>
       </header>
 
@@ -544,10 +572,10 @@ export default function HomebrewWorkshop() {
       <section style={type === 'magic_item' ? itemBuilderGridStyle : builderGridStyle}>
         <aside className="hb-panel" style={panelStyle}>
           <h2 style={sectionTitleStyle}><Wand2 size={17} /> Source / Rook input</h2>
-          <p style={helpStyle}>Start with a template, upload a file, paste rough notes, or type directly into the draft. Rook can parse or complete the missing parts. Artwork is added inside the draft panel.</p>
+          <p style={helpStyle}>Download the template, write your answers under each heading and upload it: it fills the draft straight away, no AI needed. You can also paste rough notes for Rook to sort out, or type straight into the draft.</p>
           <button type="button" onClick={handleDownloadTemplate} disabled={downloading} style={downloadButtonStyle} data-testid="hb-download-template-btn">{downloading ? <Loader2 size={16} className="rq-spin" /> : <Download size={16} />} Download {currentMeta.label} template</button>
           <UploadRightsConfirmation checked={rightsConfirmed} onChange={setRightsConfirmed} disabled={parsing} />
-          <label htmlFor="hb-file-input" style={rightsConfirmed ? uploadStyle : { ...uploadStyle, opacity: 0.55, cursor: 'not-allowed' }} aria-disabled={!rightsConfirmed} data-testid="hb-upload-label">{parsing ? <Loader2 size={17} className="rq-spin" /> : <Upload size={17} />} {parsing ? 'Rook is reading…' : 'Upload .docx, .txt, .md, or .markdown'}<input id="hb-file-input" ref={fileInputRef} type="file" accept=".docx,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleFile} disabled={parsing || !rightsConfirmed} data-testid="hb-file-input" style={{ display: 'none' }} /></label>
+          <label htmlFor="hb-file-input" style={rightsConfirmed ? uploadStyle : { ...uploadStyle, opacity: 0.55, cursor: 'not-allowed' }} aria-disabled={!rightsConfirmed} data-testid="hb-upload-label">{parsing ? <Loader2 size={17} className="rq-spin" /> : <Upload size={17} />} {parsing ? 'Reading…' : 'Upload .docx, .txt, .md, or .markdown'}<input id="hb-file-input" ref={fileInputRef} type="file" accept=".docx,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleFile} disabled={parsing || !rightsConfirmed} data-testid="hb-file-input" style={{ display: 'none' }} /></label>
           <textarea value={pasteText} onChange={event => setPasteText(event.target.value)} placeholder={`Paste ${formatType(type).toLowerCase()} notes, theme, mechanics, or half-written ideas here...`} style={{ ...inputStyle, minHeight: 165, resize: 'vertical' }} data-testid="hb-paste-text" />
           <div style={actionRowStyle}><button type="button" onClick={handleParseText} disabled={parsing || !pasteText.trim() || !rightsConfirmed} style={primaryButtonStyle} data-testid="hb-parse-text-btn">{parsing ? <Loader2 size={15} className="rq-spin" /> : <Bot size={15} />} Parse with Rook</button><button type="button" onClick={handleCompleteDraft} disabled={completing} style={secondaryButtonStyle} data-testid="hb-complete-draft-btn">{completing ? <Loader2 size={15} className="rq-spin" /> : <Sparkles size={15} />} Ask Rook to Fill Gaps</button></div>
           <div style={tipStyle}><strong>Power tip:</strong> write formulas like “Scarab Charges = Warlock level” or “Greed Tokens = proficiency bonus, GM adjustable”. Rook will try to preserve those as sheet resources.</div>

@@ -139,3 +139,33 @@ def test_class_parser_preserves_spellcasting_metadata():
     assert parsed['spellcasting'] == spellcasting
     assert parsed['content_type'] == 'class'
     assert parsed['edition'] == '2024'
+
+
+def _fill(template, heading, answer):
+    lines = template.split('\n')
+    index = lines.index(f'## {heading}')
+    lines.insert(index + 2, answer)
+    return '\n'.join(lines)
+
+
+def test_every_downloaded_template_reads_back_without_ai():
+    import asyncio
+    from fastapi import HTTPException
+    from routes.homebrew import CONTENT_TYPES, parse_template_upload
+
+    for content_type in sorted(CONTENT_TYPES):
+        template = _build_template(content_type, '2024')
+        # An untouched template has no name, so it is not read as a draft.
+        try:
+            asyncio.run(parse_template_upload(content_type=content_type, edition='2024', text=template, file=None, username='gm'))
+            raise AssertionError(f'{content_type}: an empty template should not become a draft')
+        except HTTPException as error:
+            assert error.status_code == 422 and error.detail == 'not_a_template'
+
+        filled = _fill(template, 'Name', f'Synthetic {content_type}')
+        result = asyncio.run(parse_template_upload(content_type=content_type, edition='2024', text=filled, file=None, username='gm'))
+        assert result['parsed_by'] == 'template'
+        assert result['draft']['name'] == f'Synthetic {content_type}'
+        assert result['draft']['edition'] == '2024'
+        # The worked example at the end of some templates is never read.
+        assert 'Gilded Scarab' not in str(result['draft'])
