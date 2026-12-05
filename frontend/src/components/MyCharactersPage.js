@@ -234,7 +234,6 @@ export default function MyCharactersPage() {
     <main className="library-page characters-library-page characters-library-page--simple">
       <section className="library-page-hero characters-library-hero">
         <div>
-          <p className="library-page-eyebrow">Characters</p>
           <h1>My Characters</h1>
           <p>{sortedCharacters.length} saved character{sortedCharacters.length === 1 ? '' : 's'}</p>
         </div>
@@ -300,7 +299,7 @@ export default function MyCharactersPage() {
                   {subclass && <p className="character-card-subclass-line">{subclass}</p>}
 
                   <p className="character-card-meta-line">
-                    {characterRules(character)} • {(character?.updated_at || character?.created_at) ? `Updated ${formatDate(character?.updated_at || character?.created_at)}` : 'Not updated yet'}
+                    {characterRules(character)}{(character?.updated_at || character?.created_at) ? ` • Updated ${formatDate(character?.updated_at || character?.created_at)}` : ''}
                   </p>
                 </div>
 
