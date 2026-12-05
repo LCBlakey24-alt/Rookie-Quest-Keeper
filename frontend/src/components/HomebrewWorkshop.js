@@ -30,6 +30,8 @@ import '@/styles/guildTokens.css';
 import '@/styles/homebrewGuild.css';
 import HomebrewSharingOptions from './homebrew/HomebrewSharingOptions';
 import HomebrewItemBuilder from './homebrew/HomebrewItemBuilder';
+import SendToCampaign from './homebrew/SendToCampaign';
+import { SENDABLE_TYPES } from './homebrew/campaignCopy';
 import { emptyItemDraft, normaliseItemDraft, toSheetItem } from '@/data/homebrewItemModel';
 import UploadRightsConfirmation from '@/components/licensing/UploadRightsConfirmation';
 
@@ -597,25 +599,25 @@ export default function HomebrewWorkshop() {
         <div style={libraryHeaderStyle}>
           <h2 style={sectionTitleStyle}>My {currentMeta.label} Library <span style={countStyle}>({items.length})</span></h2>
           <div style={libraryHeaderActionsStyle}>
-            <span style={helpStyle}>Saved homebrew is stored in your Homebrew Workshop library and can be loaded by builder integrations.</span>
+            <span style={helpStyle}>{SENDABLE_TYPES.includes(type) ? 'Your library is just for you. Send a copy to a campaign to use it in prep and at the table.' : 'Saved homebrew is stored in your Homebrew Workshop library and can be loaded by builder integrations.'}</span>
             <button type="button" onClick={handleLibraryRefresh} disabled={libraryLoading} style={smallButtonStyle} data-testid="hb-refresh-library">{libraryLoading ? <Loader2 size={13} className="rq-spin" /> : <RefreshCw size={13} />} {libraryLoading ? 'Refreshing…' : 'Refresh library'}</button>
           </div>
         </div>
         {libraryError && <div role="status" style={libraryWarningStyle} data-testid="hb-library-warning"><AlertTriangle size={15} /><span>{libraryLoaded ? 'Library refresh failed. Showing your last loaded homebrew.' : 'Homebrew library could not be loaded. Retry before assuming it is empty.'}</span></div>}
-        {!libraryLoaded && libraryLoading ? <p style={emptyStyle}>Loading saved {currentMeta.label.toLowerCase()}…</p> : !libraryLoaded && libraryError ? null : items.length === 0 ? <p style={emptyStyle}>No saved {currentMeta.label.toLowerCase()} yet.</p> : <div style={libraryGridStyle}>{items.map(item => <LibraryCard key={item.id} item={item} onEdit={() => handleEdit(item)} onDelete={() => handleDelete(item)} />)}</div>}
+        {!libraryLoaded && libraryLoading ? <p style={emptyStyle}>Loading saved {currentMeta.label.toLowerCase()}…</p> : !libraryLoaded && libraryError ? null : items.length === 0 ? <p style={emptyStyle}>No saved {currentMeta.label.toLowerCase()} yet.</p> : <div style={libraryGridStyle}>{items.map(item => <LibraryCard key={item.id} item={item} type={type} onEdit={() => handleEdit(item)} onDelete={() => handleDelete(item)} />)}</div>}
       </section>
     </section>
   </main>;
 }
 
-function LibraryCard({ item, onEdit, onDelete }) {
+function LibraryCard({ item, type, onEdit, onDelete }) {
   const img = item.image_url || item.image || item.portrait_url || item.avatar_url || '';
   const chips = [item.category, item.school, item.rarity, item.role || item.combat_role, item.creature_type]
     .filter(Boolean)
     .map(formatLibraryChip)
     .slice(0, 3);
   const summary = item.summary || item.description || item.prerequisite || item.feature_description || item.rule_text || 'No description yet.';
-  return <article className="hb-card" style={libraryCardStyle}>{img && <img src={img} alt="" style={libraryImageStyle} />}<div><strong>{item.name || 'Untitled'}</strong>{chips.length > 0 && <div style={libraryBadgeRowStyle}>{chips.map(chip => <span key={chip} style={libraryBadgeStyle}>{chip}</span>)}</div>}<p>{summary}</p><small>{item.visibility || 'private'} · {item.edition || '2014'}</small></div><div style={cardActionsStyle}><button type="button" onClick={onEdit} style={smallButtonStyle}>Edit</button><button type="button" onClick={onDelete} style={smallButtonStyle}><Trash2 size={13} /> Delete</button></div></article>;
+  return <article className="hb-card" style={libraryCardStyle}>{img && <img src={img} alt="" style={libraryImageStyle} />}<div><strong>{item.name || 'Untitled'}</strong>{chips.length > 0 && <div style={libraryBadgeRowStyle}>{chips.map(chip => <span key={chip} style={libraryBadgeStyle}>{chip}</span>)}</div>}<p>{summary}</p><small>{item.visibility || 'private'} · {item.edition || '2014'}</small></div><div style={cardActionsStyle}>{SENDABLE_TYPES.includes(type) && <SendToCampaign type={type} item={item} buttonStyle={smallButtonStyle} selectStyle={{ ...inputStyle, minHeight: 30, padding: '0 8px', fontSize: 12 }} />}<button type="button" onClick={onEdit} style={smallButtonStyle}>Edit</button><button type="button" onClick={onDelete} style={smallButtonStyle}><Trash2 size={13} /> Delete</button></div></article>;
 }
 
 const pageStyle = { minHeight: '100dvh', background: rq.bg, color: rq.text, fontFamily: fontStack, padding: 'clamp(12px, 2vw, 24px)' };
@@ -662,5 +664,5 @@ const libraryCardStyle = { display: 'grid', gridTemplateColumns: 'auto 1fr', gap
 const libraryImageStyle = { width: 74, height: 74, objectFit: 'cover', border: `1px solid ${rq.line}` };
 const libraryBadgeRowStyle = { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 };
 const libraryBadgeStyle = { border: `1px solid ${rq.line}`, background: rq.bg, color: rq.soft, padding: '2px 6px', fontSize: 10, fontWeight: 900, letterSpacing: '0.05em', textTransform: 'uppercase' };
-const cardActionsStyle = { gridColumn: '1 / -1', display: 'flex', gap: 8, justifyContent: 'flex-end' };
+const cardActionsStyle = { gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' };
 const smallButtonStyle = { ...secondaryButtonStyle, minHeight: 30, padding: '0 9px', fontSize: 12 };

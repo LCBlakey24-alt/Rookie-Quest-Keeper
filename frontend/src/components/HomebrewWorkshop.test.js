@@ -167,3 +167,25 @@ describe('HomebrewWorkshop template upload', () => {
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/homebrew/parse-text', expect.objectContaining({ text: 'a paladin who loves the sea' })));
   });
 });
+
+describe('HomebrewWorkshop send to campaign', () => {
+  test('a saved monster can be copied into one of the GM campaigns', async () => {
+    jest.clearAllMocks();
+    const troll = { id: 'm-1', name: 'Ash Troll', challenge_rating: '5', hit_points: '84', armor_class: '15', actions: [{ name: 'Claw', description: '2d6+4 slashing.' }] };
+    apiClient.get.mockImplementation((url) => Promise.resolve(
+      url === '/homebrew' ? { data: { homebrew: { monster: [troll] } } }
+        : url === '/campaigns' ? { data: [{ id: 'c1', name: 'Tia-Karta' }] }
+          : { data: [] }
+    ));
+    apiClient.post.mockResolvedValue({ data: {} });
+    renderWorkshop();
+
+    fireEvent.click(await screen.findByTestId('hb-type-monster'));
+    fireEvent.click(await screen.findByTestId('hb-send-m-1'));
+    await waitFor(() => expect(screen.getByTestId('hb-send-campaign-m-1')).toHaveValue('c1'));
+    fireEvent.click(screen.getByTestId('hb-send-confirm-m-1'));
+
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/campaigns/c1/custom-creatures', expect.objectContaining({ name: 'Ash Troll', hp: 84, ac: 15, cr: '5' })));
+    expect(toast.success).toHaveBeenCalledWith('Copied "Ash Troll" to Tia-Karta\'s custom creatures.');
+  });
+});
