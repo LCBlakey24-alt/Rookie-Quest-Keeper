@@ -57,10 +57,38 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
     { label: 'Shared Creations', count: safeHomebrew.filter((item) => item.visibility === 'public').length, to: '/homebrew', icon: Globe2, hint: 'Your public homebrew (community gallery coming later)' },
   ];
 
+  const newestFirst = (list) => [...safeArray(list)].sort((x, y) => new Date(y.updated_at || y.created_at || 0) - new Date(x.updated_at || x.created_at || 0));
+  const characterItems = newestFirst(safeCharacters).filter(recordId).map((item) => ({
+    id: recordId(item),
+    title: item.name || item.character_name || 'Unnamed Character',
+    text: [item.race || item.species, item.class || item.character_class, `Level ${item.level || 1}`].filter((part) => typeof part === 'string' && part).join(' · '),
+    to: `/characters/${recordId(item)}`,
+  }));
+  const campaignItems = newestFirst(safeCampaigns).filter(recordId).map((item) => ({
+    id: recordId(item),
+    title: item.name || item.campaign_name || 'Untitled Campaign',
+    text: item.world_name || '',
+    to: `/campaign/${recordId(item)}`,
+  }));
+  const homebrewItemsFor = (list) => newestFirst(list).map((item, index) => ({
+    id: recordId(item) || `homebrew-${index}`,
+    title: item.name || item.title || 'Untitled Homebrew',
+    text: formatHomebrewType(item.content_type),
+    to: '/homebrew',
+  }));
+  const hubDetails = {
+    characters: { title: 'My Characters', action: 'Open My Characters', items: characterItems, emptyText: 'No characters yet.' },
+    campaigns: { title: 'My Campaigns', action: 'Open My Campaigns', items: campaignItems, emptyText: 'No campaigns yet. Create one or join with a code.' },
+    homebrew: { title: 'Homebrew', action: 'Open Homebrew', items: homebrewItemsFor(safeHomebrew), emptyText: 'Nothing made yet.' },
+    'shared-creations': { title: 'Shared Creations', summary: 'Homebrew you have made public.', action: 'Open Homebrew', items: homebrewItemsFor(safeHomebrew.filter((item) => item.visibility === 'public')), emptyText: 'Nothing shared yet.' },
+  };
   const hubPlaces = [
-    ...personalTotals.map(({ label, count, to, hint }) => ({ id: label.toLowerCase().replace(/\s+/g, '-'), label: label === 'Shared Creations' ? 'Shared' : label, value: count, to, ariaLabel: `${label}: ${count}. ${hint}` })),
-    { id: 'community', label: 'Community', value: '\u2192', to: '/community', ariaLabel: 'Community: browse shared creations' },
-    { id: 'new-character', label: 'New Character', value: '+', to: '/characters/new', ariaLabel: 'Create Character' },
+    ...personalTotals.map(({ label, count, to, hint }) => {
+      const id = label.toLowerCase().replace(/\s+/g, '-');
+      return { id, label: label === 'Shared Creations' ? 'Shared' : label, value: count, to, ariaLabel: `${label}: ${count}. ${hint}`, ...hubDetails[id] };
+    }),
+    { id: 'community', label: 'Community', value: '\u2192', to: '/community', ariaLabel: 'Community: browse shared creations', title: 'Community', summary: 'Browse homebrew other players have shared.', action: 'Open Community' },
+    { id: 'new-character', label: 'New Character', value: '+', to: '/characters/new', ariaLabel: 'Create Character', title: 'New Character', summary: 'Build a character step by step: species, class, background, scores and gear.', action: 'Create Character' },
   ];
 
   // "Jump back in": the character and the campaign touched most recently,

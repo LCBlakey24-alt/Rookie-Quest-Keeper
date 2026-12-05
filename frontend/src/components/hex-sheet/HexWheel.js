@@ -63,7 +63,7 @@ function activate(event, handler) {
  * Changing `viewKey` deals the wedges out again, so the player sees the
  * wheel transform rather than jump.
  */
-export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKey = 'main', label = 'Character wheel', glowingFrame = false, turnable = false }) {
+export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKey = 'main', label = 'Character wheel', glowingFrame = false, turnable = false, onPreview }) {
   const wedgeRefs = useRef({});
   const filterId = useSvgId('hex-glow');
   const labelPathId = useSvgId('hex-label');
@@ -74,6 +74,20 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
   const [rotation, setRotation] = useState(0);
   const [glideMs, setGlideMs] = useState(0);
   const bySlot = new Map(wedges.map((wedge) => [wedge.slot, wedge]));
+  // Optional: tell the parent which wedge is being looked at (hovered,
+  // focused, or turned to 12 o'clock) without opening it.
+  const previewRef = useRef(onPreview);
+  previewRef.current = onPreview;
+  const bySlotRef = useRef(bySlot);
+  bySlotRef.current = bySlot;
+  useEffect(() => {
+    if (!turnable || !previewRef.current) return;
+    const offset = (((rotation - 30) % 60) + 60) % 60;
+    if (offset > 0.01 && offset < 59.99) return; // still between wedges
+    const slot = ((Math.round((-rotation - 30) / 60) % 6) + 6) % 6;
+    const wedge = bySlotRef.current.get(slot);
+    if (wedge && rotation !== 0) previewRef.current(wedge.id);
+  }, [rotation, turnable]);
 
   const turnTo = useCallback((next, duration = 0) => {
     rotationRef.current = next;
@@ -258,6 +272,8 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
               data-testid={`hex-wedge-${wedge.id}`}
               onClick={() => { if (!wedge.disabled) wedge.onSelect?.(); }}
               onKeyDown={(event) => onWedgeKey(event, wedge)}
+              onFocus={onPreview ? () => onPreview(wedge.id) : undefined}
+              onPointerEnter={onPreview ? (event) => { if (event.pointerType === 'mouse' && !dragRef.current) onPreview(wedge.id); } : undefined}
             >
               <GlowPolygon className="hex-wheel__wedge" points={polygon} filterId={filterId} />
               {variant === 'menu' && (
