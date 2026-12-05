@@ -37,6 +37,8 @@ import HexSpinWheel from './HexSpinWheel';
 import HexWheel from './HexWheel';
 import GuildChoiceWheel from '@/components/guild-motif/GuildChoiceWheel';
 import HexBackdrop from '@/components/guild-motif/HexBackdrop';
+import PageHelpTour from '@/components/onboarding/PageHelpTour';
+import { CHARACTER_SHEET_TOUR } from '@/components/onboarding/pageHelpTours';
 import HexMagicView from './HexMagicView';
 import HexTraitsView from './HexTraitsView';
 import { spellDiceEntry } from '@/components/clean-sheet/SpellRollRow';
@@ -136,6 +138,7 @@ export default function HexCharacterSheet() {
   const [showLevelReveal, setShowLevelReveal] = useState(false);
   const location = useLocation();
   const [showSettings, setShowSettings] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [showPortrait, setShowPortrait] = useState(false);
   const [themeId, setThemeId] = useState(loadHexThemeId);
@@ -860,6 +863,7 @@ export default function HexCharacterSheet() {
             <div className="hex-sheet__menu" role="menu" aria-label="Character settings">
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/edit`)}>Edit character</button>
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/classic`)}>Open classic sheet</button>
+              <button type="button" role="menuitem" data-testid="hex-settings-help" onClick={() => { setShowSettings(false); setShowHelp(true); }}>How this sheet works</button>
               {/* Phones have no floating Feedback button on the sheet, so it lives here. */}
               <button
                 type="button"
@@ -890,6 +894,12 @@ export default function HexCharacterSheet() {
           )}
         </div>
       </footer>
+      <PageHelpTour
+        open={showHelp}
+        title={CHARACTER_SHEET_TOUR.title}
+        steps={CHARACTER_SHEET_TOUR.steps}
+        onClose={() => { setShowHelp(false); settingsRef.current?.querySelector('button')?.focus(); }}
+      />
 
       {showPortrait && (
         <div className="hex-sheet__overlay" role="dialog" aria-modal="true" aria-label={`${identity.name} portrait`} onClick={() => setShowPortrait(false)} onKeyDown={(event) => { if (event.key === 'Escape') setShowPortrait(false); }}>

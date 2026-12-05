@@ -150,6 +150,22 @@ const TOURS = [
   },
 ];
 
+// The character sheet sits outside the app frame, so it opens this guide
+// from its own settings menu rather than the frame's Help button.
+export const CHARACTER_SHEET_TOUR = {
+  id: 'character-sheet',
+  title: 'Character Sheet',
+  steps: [
+    { title: 'Hit points, initiative, AC', body: 'Tap Hit Points to take damage, heal or rest. Tap Initiative to roll it.', target: '.hex-sheet__vitals, .hex-board__vitals' },
+    { title: 'Tap to roll', body: 'Tap any ability, saving throw or skill to roll it.', target: '.hex-board__abilities' },
+    { title: 'Everything else', body: 'Actions, magic, equipment, traits and notes sit in the tabs here.', target: '.hex-board__panel' },
+    { title: 'The wheel', body: 'Tap a section to open it. Tap a score or skill to roll; the centre opens the dice.', target: '.hex-sheet__wheel-area' },
+    { title: 'Find your way back', body: 'Back returns to the wheel you came from.', target: '[data-testid="hex-crumbs"], .hex-sheet__trail' },
+    { title: 'Level up and notes', body: 'Level Up walks you through the new level. Notes keeps your own notes on this character.', target: '.hex-sheet__footer' },
+    { title: 'Settings', body: 'Edit the character, open the classic sheet, change the colour theme or replay this guide.', target: '[data-testid="hex-settings"]' },
+  ],
+};
+
 const FALLBACK = {
   id: 'page',
   title: 'This page',

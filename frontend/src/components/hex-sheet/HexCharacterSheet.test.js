@@ -495,6 +495,18 @@ test('Send feedback in the settings menu opens the site feedback form and closes
   window.removeEventListener('rook-feedback-open', opened);
 });
 
+test('How this sheet works opens the spotlight guide only when asked', async () => {
+  await openSheet({ ...PUNCH, id: 'char-menu-help' });
+  expect(screen.queryByTestId('page-help-tour')).toBeNull();
+  fireEvent.click(screen.getByTestId('hex-settings'));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'How this sheet works' }));
+  expect(screen.queryByRole('menu', { name: 'Character settings' })).toBeNull();
+  const guide = screen.getByRole('dialog', { name: /Hit points, initiative, AC|The wheel|Level up|Settings|Find your way/ });
+  expect(guide).toHaveTextContent('Character Sheet');
+  fireEvent.click(screen.getByRole('button', { name: 'Close help' }));
+  expect(screen.queryByTestId('page-help-tour')).toBeNull();
+});
+
 test('the settings menu closes on a tap elsewhere or Escape, but stays open while choosing a theme', async () => {
   await openSheet({ ...PUNCH, id: 'char-menu-close' });
   fireEvent.click(screen.getByTestId('hex-settings'));
