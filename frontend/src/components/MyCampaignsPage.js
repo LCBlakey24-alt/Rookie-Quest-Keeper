@@ -40,10 +40,10 @@ function campaignMeta(campaign) {
 }
 
 function campaignTypeLabel(campaign) {
-  return campaignTypes[campaign?.campaign_type] || campaignTypes[campaign?.world_genre] || 'Campaign';
+  return campaignTypes[campaign?.campaign_type] || campaignTypes[campaign?.world_genre] || '';
 }
 
-function campaignDescription(campaign, fallback = 'Campaign workspace ready for prep.') {
+function campaignDescription(campaign, fallback = '') {
   return campaign?.description || campaign?.world_name || campaign?.world_setting_notes || fallback;
 }
 
@@ -308,7 +308,7 @@ export default function MyCampaignsPage() {
                 <article className="library-page-card campaign-library-card campaign-library-card--simple" key={id}>
                   <div className="campaign-card-main">
                     <h3>{campaignTitle(campaign)}</h3>
-                    <p className="campaign-card-description">{campaignDescription(campaign, 'Your party, quests, notes and handouts.')}</p>
+                    {campaignDescription(campaign) && <p className="campaign-card-description">{campaignDescription(campaign)}</p>}
                   </div>
                   <button type="button" className="campaign-card-open" onClick={() => navigate(`/player/campaign/${id}`)}>
                     Open Player Campaign <ChevronRight size={16} aria-hidden="true" />
@@ -324,7 +324,6 @@ export default function MyCampaignsPage() {
     <main className="library-page campaigns-library-page campaigns-library-page--simple">
       <section className="library-page-hero campaigns-library-hero">
         <div>
-          <p className="library-page-eyebrow">Campaigns</p>
           <h1>My Campaigns</h1>
           <p data-testid="campaigns-count">{campaignCountLabel(sortedCampaigns.length, playerOnlyCampaigns.length)}</p>
         </div>
@@ -452,11 +451,11 @@ export default function MyCampaignsPage() {
                 <div className="campaign-card-main">
                   <div className="campaign-card-title-row">
                     <h2>{campaignTitle(campaign)}</h2>
-                    <span className="campaign-card-type">{campaignTypeLabel(campaign)}</span>
+                    {campaignTypeLabel(campaign) && <span className="campaign-card-type">{campaignTypeLabel(campaign)}</span>}
                   </div>
                   <p className="campaign-card-primary-line">{campaignMeta(campaign)}</p>
-                  <p className="campaign-card-description">{campaignDescription(campaign)}</p>
-                  <p className="campaign-card-meta-line">{(campaign?.updated_at || campaign?.created_at) ? `Updated ${formatDate(campaign?.updated_at || campaign?.created_at)}` : 'Not updated yet'}</p>
+                  {campaignDescription(campaign) && <p className="campaign-card-description">{campaignDescription(campaign)}</p>}
+                  {(campaign?.updated_at || campaign?.created_at) && <p className="campaign-card-meta-line">Updated {formatDate(campaign?.updated_at || campaign?.created_at)}</p>}
                 </div>
 
                 <div className="campaign-card-actions campaign-card-actions--simple">

@@ -2,7 +2,7 @@ import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { requestDiceOpen } from '@/lib/diceOpenRequest';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, Settings, TrendingUp, NotebookPen } from 'lucide-react';
+import { ArrowLeft, Award, Backpack, ChevronLeft, Dumbbell, NotebookPen, Settings, Sparkles, Swords, Target, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 
 import apiClient from '@/lib/apiClient';
@@ -37,6 +37,8 @@ import HexSpinWheel from './HexSpinWheel';
 import HexWheel from './HexWheel';
 import GuildChoiceWheel from '@/components/guild-motif/GuildChoiceWheel';
 import HexBackdrop from '@/components/guild-motif/HexBackdrop';
+import PageHelpTour from '@/components/onboarding/PageHelpTour';
+import { CHARACTER_SHEET_TOUR } from '@/components/onboarding/pageHelpTours';
 import HexMagicView from './HexMagicView';
 import HexTraitsView from './HexTraitsView';
 import { spellDiceEntry } from '@/components/clean-sheet/SpellRollRow';
@@ -49,12 +51,12 @@ import './hexSheet.css';
 
 /** Main wheel, laid out as in the hand-drawn reference. */
 export const MAIN_SECTIONS = [
-  { id: 'core', label: 'Core Abilities', slot: SLOT.UPPER_LEFT },
-  { id: 'skills', label: 'Skills', slot: SLOT.UPPER_RIGHT },
-  { id: 'equipment', label: 'Equipment', slot: SLOT.LEFT },
-  { id: 'magic', label: 'Magic', slot: SLOT.RIGHT },
-  { id: 'traits', label: 'Traits & Feats', slot: SLOT.LOWER_LEFT },
-  { id: 'combat', label: 'Combat', slot: SLOT.LOWER_RIGHT },
+  { id: 'core', label: 'Core Abilities', icon: Dumbbell, slot: SLOT.UPPER_LEFT },
+  { id: 'skills', label: 'Skills', icon: Target, slot: SLOT.UPPER_RIGHT },
+  { id: 'equipment', label: 'Equipment', icon: Backpack, slot: SLOT.LEFT },
+  { id: 'magic', label: 'Magic', icon: Sparkles, slot: SLOT.RIGHT },
+  { id: 'traits', label: 'Traits & Feats', icon: Award, slot: SLOT.LOWER_LEFT },
+  { id: 'combat', label: 'Combat', icon: Swords, slot: SLOT.LOWER_RIGHT },
 ];
 
 /** Abilities read clockwise from the upper-left edge. */
@@ -136,6 +138,7 @@ export default function HexCharacterSheet() {
   const [showLevelReveal, setShowLevelReveal] = useState(false);
   const location = useLocation();
   const [showSettings, setShowSettings] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [showPortrait, setShowPortrait] = useState(false);
   const [themeId, setThemeId] = useState(loadHexThemeId);
@@ -860,6 +863,7 @@ export default function HexCharacterSheet() {
             <div className="hex-sheet__menu" role="menu" aria-label="Character settings">
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/edit`)}>Edit character</button>
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/classic`)}>Open classic sheet</button>
+              <button type="button" role="menuitem" data-testid="hex-settings-help" onClick={() => { setShowSettings(false); setShowHelp(true); }}>How this sheet works</button>
               {/* Phones have no floating Feedback button on the sheet, so it lives here. */}
               <button
                 type="button"
@@ -890,6 +894,12 @@ export default function HexCharacterSheet() {
           )}
         </div>
       </footer>
+      <PageHelpTour
+        open={showHelp}
+        title={CHARACTER_SHEET_TOUR.title}
+        steps={CHARACTER_SHEET_TOUR.steps}
+        onClose={() => { setShowHelp(false); settingsRef.current?.querySelector('button')?.focus(); }}
+      />
 
       {showPortrait && (
         <div className="hex-sheet__overlay" role="dialog" aria-modal="true" aria-label={`${identity.name} portrait`} onClick={() => setShowPortrait(false)} onKeyDown={(event) => { if (event.key === 'Escape') setShowPortrait(false); }}>

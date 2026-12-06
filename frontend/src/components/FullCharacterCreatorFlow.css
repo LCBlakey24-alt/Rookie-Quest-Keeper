@@ -154,14 +154,6 @@
   margin: 0 !important;
 }
 
-.full-creator-swipe-hint {
-  margin: 0 0 8px;
-  color: var(--rqk-creator-text);
-  font-size: .74rem;
-  font-weight: 700;
-  text-align: center;
-}
-
 .full-creator-footer button:disabled {
   opacity: .48;
   cursor: not-allowed;

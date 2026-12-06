@@ -462,8 +462,8 @@ export default function WorldMapTab({ campaignId }) {
       <header style={headerStyle}>
         <div style={{ minWidth: 0 }}>
           <p style={eyebrowStyle}>World Maps</p>
-          <h3 style={titleStyle}>{selectedMap?.name || 'No map uploaded yet'}</h3>
-          <p style={subtitleStyle}>Upload your campaign world or region map, then add pins for cities, towns, dungeons, ports, forests, and landmarks.</p>
+          <h3 style={titleStyle}>{selectedMap?.name || 'World map'}</h3>
+          {selectedMap && <p style={subtitleStyle}>Add pins for cities, towns, dungeons, ports, forests and landmarks.</p>}
         </div>
         <div style={headerActionsStyle}>
           {worldMaps.length > 0 && (
@@ -471,7 +471,7 @@ export default function WorldMapTab({ campaignId }) {
               {worldMaps.map(map => <option key={map.id} value={map.id}>{map.name}</option>)}
             </select>
           )}
-          <button type="button" onClick={() => setShowUpload(true)} style={primaryButtonStyle}><Upload size={15} /> Upload Map</button>
+          {worldMaps.length > 0 && <button type="button" onClick={() => setShowUpload(true)} style={primaryButtonStyle}><Upload size={15} /> Upload Map</button>}
           {selectedMap && <button type="button" onClick={deleteMap} disabled={saving} style={secondaryButtonStyle}><Trash2 size={15} /> Delete</button>}
         </div>
       </header>
@@ -533,7 +533,7 @@ export default function WorldMapTab({ campaignId }) {
           <div style={emptyStateStyle}>
             <Map size={54} />
             <h3>No world map uploaded</h3>
-            <p>Upload your first map image. The upload panel now fits the screen and compresses big images before saving.</p>
+            <p>Upload your world or region map, then pin cities, dungeons and landmarks on it.</p>
             <button type="button" onClick={() => setShowUpload(true)} style={primaryButtonStyle}><Upload size={15} /> Upload World Map</button>
           </div>
         )}

@@ -234,7 +234,6 @@ export default function MyCharactersPage() {
     <main className="library-page characters-library-page characters-library-page--simple">
       <section className="library-page-hero characters-library-hero">
         <div>
-          <p className="library-page-eyebrow">Characters</p>
           <h1>My Characters</h1>
           <p>{sortedCharacters.length} saved character{sortedCharacters.length === 1 ? '' : 's'}</p>
         </div>
@@ -275,11 +274,7 @@ export default function MyCharactersPage() {
       ) : sortedCharacters.length === 0 ? (
         <section className="library-page-empty">
           <h2>No characters yet</h2>
-          <p>Create your first character or import an existing one.</p>
-          <div className="library-page-actions">
-            <Link to="/characters/new" className="library-page-button library-page-button-primary">Create Character</Link>
-            <Link to="/characters/import" className="library-page-button-secondary">Import</Link>
-          </div>
+          <p>Use Create or Import above to add your first one.</p>
         </section>
       ) : (
         <section className="library-card-grid characters-card-grid" aria-label="Saved characters">
@@ -300,7 +295,7 @@ export default function MyCharactersPage() {
                   {subclass && <p className="character-card-subclass-line">{subclass}</p>}
 
                   <p className="character-card-meta-line">
-                    {characterRules(character)} • {(character?.updated_at || character?.created_at) ? `Updated ${formatDate(character?.updated_at || character?.created_at)}` : 'Not updated yet'}
+                    {characterRules(character)}{(character?.updated_at || character?.created_at) ? ` • Updated ${formatDate(character?.updated_at || character?.created_at)}` : ''}
                   </p>
                 </div>
 

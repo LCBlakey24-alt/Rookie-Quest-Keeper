@@ -4,12 +4,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import HomeHubWheel from './HomeHubWheel';
 
 const places = [
-  { id: 'characters', label: 'Characters', value: 4, to: '/characters', ariaLabel: 'Characters: 4' },
+  { id: 'characters', label: 'Characters', value: 4, to: '/characters', ariaLabel: 'Characters: 4', title: 'My Characters', items: [{ id: 'c1', title: 'Wren', text: 'Elf · Level 3', to: '/characters/c1' }] },
   { id: 'campaigns', label: 'Campaigns', value: 2, to: '/campaigns', ariaLabel: 'Campaigns: 2' },
   { id: 'homebrew', label: 'Homebrew', value: 0, to: '/homebrew', ariaLabel: 'Homebrew: 0' },
   { id: 'shared', label: 'Shared', value: 0, to: '/shared', ariaLabel: 'Shared: 0' },
   { id: 'community', label: 'Community', value: '→', to: '/community', ariaLabel: 'Community' },
-  { id: 'new', label: 'New Character', value: '+', to: '/new', ariaLabel: 'New Character' },
+  { id: 'new', label: 'New Character', value: '+', to: '/new', ariaLabel: 'New Character', summary: 'Build a character step by step.', action: 'Create Character' },
 ];
 
 function setup() {
@@ -34,12 +34,13 @@ describe('Home hub wheel', () => {
   test('scroll and arrow keys turn the ring while labels and numbers stay attached', () => {
     const { svg, ring } = setup();
     const wedge = screen.getByRole('button', { name: 'Characters: 4' });
-    expect(wedge.querySelector('textPath')).toHaveTextContent('CHARACTERS');
-    expect(wedge.querySelector('textPath').getAttribute('href')).toMatch(/^#hex-label-/);
-    expect(wedge.querySelector('.hex-wheel__value')).toHaveAttribute('transform', expect.stringContaining('rotate(330'));
+    expect(wedge.querySelector('.hex-wheel__edge-label')).toHaveTextContent('CHARACTERS');
+    const content = wedge.querySelector('.hex-wheel__content');
     fireEvent.wheel(wedge, { deltaY: 100, cancelable: true });
     expect(ring.style.transform).toBe('rotate(30deg)');
-    expect(ring).toContainElement(wedge.querySelector('textPath'));
+    // Labels turn back by the same amount, so they stay upright.
+    expect(content.style.transform).toBe('rotate(-30deg)');
+    expect(ring).toContainElement(wedge.querySelector('.hex-wheel__edge-label'));
     expect(ring).toContainElement(wedge.querySelector('.hex-wheel__value'));
     fireEvent.keyDown(wedge, { key: 'ArrowRight' });
     expect(ring.style.transform).toBe('rotate(90deg)');
@@ -92,5 +93,26 @@ describe('Home hub wheel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open the dice roller' }));
     window.removeEventListener('rq-dice-open', handler);
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  test('the side panel follows the wedge being looked at without opening it', () => {
+    setup();
+    const panel = screen.getByTestId('home-hub-panel');
+    expect(panel).toHaveTextContent('My Characters');
+    expect(panel).toHaveTextContent('Wren');
+    expect(screen.getByRole('link', { name: /Wren/ })).toHaveAttribute('href', '/characters/c1');
+    // Focus (keyboard) and pointing previews a wedge.
+    fireEvent.focus(screen.getByRole('button', { name: 'Campaigns: 2' }));
+    expect(panel).toHaveTextContent('Campaigns');
+    expect(screen.getByTestId('home-hub-panel-action')).toHaveAttribute('href', '/campaigns');
+    // Turning puts a wedge at 12 o'clock: two steps bring New Character to the top.
+    const wedge = screen.getByRole('button', { name: 'Characters: 4' });
+    fireEvent.keyDown(wedge, { key: 'ArrowRight' });
+    fireEvent.keyDown(wedge, { key: 'ArrowRight' });
+    expect(panel).toHaveTextContent('New Character');
+    expect(panel).toHaveTextContent('Build a character step by step.');
+    expect(screen.getByTestId('home-hub-panel-action')).toHaveTextContent('Create Character');
+    expect(screen.getByRole('button', { name: 'New Character' })).toHaveClass('is-active');
+    expect(screen.queryByText('Characters page')).not.toBeInTheDocument();
   });
 });

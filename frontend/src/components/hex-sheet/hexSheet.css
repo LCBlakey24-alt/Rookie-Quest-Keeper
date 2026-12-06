@@ -258,6 +258,11 @@ body:has(.hex-sheet) .rq-floating-dice:not(.has-group-check-request) .rq-floatin
   position: relative; display: flex; align-items: center; justify-content: space-between;
   padding-top: 10px; border-top: 1px solid var(--hex-line);
 }
+/* Wider screens show the floating Feedback button in the bottom-right
+   corner; leave room under the footer so it never covers the settings cog. */
+@media (min-width: 761px) {
+  .hex-sheet__footer { margin-bottom: 64px; }
+}
 .hex-sheet__footer-button {
   min-height: 48px; padding: 0 18px; border-radius: var(--hex-radius);
   border: 1px solid var(--hex-resting-edge) !important; background: var(--hex-bg); box-shadow: var(--hex-glow); color: var(--hex-text);
@@ -552,6 +557,8 @@ body:has(.hex-sheet) .rq-floating-dice:not(.has-group-check-request) .rq-floatin
 .hex-spin:focus-visible .hex-wheel__frame { stroke: var(--hex-text); stroke-width: 2; }
 .hex-spin__rotor { transform-box: view-box; transform-origin: 0 0; transition: transform 320ms cubic-bezier(.2, .8, .25, 1.08); }
 .hex-spin.is-spinning .hex-spin__rotor { transition: none; }
+.hex-spin__upright { transform-box: view-box; transition: transform 320ms cubic-bezier(.2, .8, .25, 1.08); }
+.hex-spin.is-spinning .hex-spin__upright { transition: none; }
 .hex-spin__sector { cursor: pointer; }
 .hex-spin__sector.is-active .hex-glow__halo { opacity: 0.95; }
 .hex-spin__sector.is-active .hex-glow__edge { stroke: var(--hex-stroke-hot, var(--hex-orange)); stroke-width: 0.45; stroke-opacity: 0.85; }
@@ -559,7 +566,7 @@ body:has(.hex-sheet) .rq-floating-dice:not(.has-group-check-request) .rq-floatin
 .hex-spin__sector:not(.is-active) .hex-spin__label { fill: var(--hex-muted); }
 .hex-spin__sub { fill: var(--hex-sub); font-size: 6px; font-weight: 700; letter-spacing: .08em; pointer-events: none; }
 .hex-spin__pointer { fill: var(--hex-stroke-hot, var(--hex-hi)); }
-@media (prefers-reduced-motion: reduce) { .hex-spin__rotor { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hex-spin__rotor, .hex-spin__upright { transition: none; } }
 
 /* Type: numbers use equal-width digits so stats line up and do not jiggle. */
 .hex-sheet { font-variant-numeric: tabular-nums; }
@@ -828,8 +835,24 @@ html body #root .hex-spell__cast text { fill: var(--hex-text); font: 800 40px/1 
 .hex-wheel.is-dividers .hex-wheel__slot.is-active .hex-wheel__label,
 .hex-wheel.is-dividers .hex-wheel__slot:focus-visible .hex-wheel__label { fill: var(--hex-hi, #f5ad6b); }
 .hex-wheel.is-dividers .hex-wheel__slot:focus-visible .hex-wheel__wedge .hex-glow__edge { stroke: var(--hex-text); stroke-width: 1.2; stroke-opacity: 1; }
-.hex-wheel.is-dividers .hex-wheel__divider { stroke: var(--guild-h3, #f7b77a); stroke-width: 0.5; stroke-opacity: 0.85; stroke-linecap: round; pointer-events: none; }
-.hex-wheel.is-dividers .hex-wheel__divider-glow { stroke: var(--guild-c1, #f2994a); stroke-width: 3; opacity: 0.55; stroke-linecap: round; pointer-events: none; }
+/* Clean wheel (6 Dec 2026, from the creator hub): a plain graphite case
+   inside the notch ring, hairline dividers, upright labels and icons. The
+   wedge being looked at takes a faint ember tint; no glowing frame. */
+.hex-wheel.is-dividers .hex-wheel__divider { stroke: var(--hex-text, #ededef); stroke-opacity: 0.14; stroke-width: 0.45; stroke-linecap: round; pointer-events: none; }
+.hex-wheel.is-dividers .hex-wheel__inner-rim { fill: none; stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-width: 0.45; pointer-events: none; }
+.hex-wheel.is-dividers .hex-wheel__frame--glowing .hex-glow__halo { opacity: 0; }
+.hex-wheel.is-dividers .hex-wheel__frame--glowing .hex-glow__fill { fill: var(--guild-bg, #1a1b1f); }
+.hex-wheel.is-dividers .hex-wheel__frame--glowing .hex-glow__edge { stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-opacity: 1; stroke-width: 0.5; }
+.hex-wheel.is-dividers .hex-wheel__wedge .hex-glow__fill { transition: fill 160ms ease; }
+.hex-wheel.is-dividers .hex-wheel__slot:hover .hex-wheel__wedge .hex-glow__fill { fill: rgba(255, 255, 255, 0.035); }
+.hex-wheel.is-dividers .hex-wheel__slot.is-active .hex-wheel__wedge .hex-glow__fill { fill: rgba(var(--guild-accent-rgb, 242, 153, 74), 0.08); }
+.hex-wheel.is-dividers .hex-wheel__content { pointer-events: none; }
+.hex-wheel.is-dividers .hex-wheel__icon { color: var(--hex-muted, #9c9ca3); transition: color 160ms ease; }
+.hex-wheel.is-dividers .hex-wheel__slot:hover .hex-wheel__icon,
+.hex-wheel.is-dividers .hex-wheel__slot.is-active .hex-wheel__icon { color: var(--hex-hi, #f5ad6b); }
+.hex-wheel.is-dividers .hex-wheel__label { font-weight: 650; letter-spacing: 0.01em; font-family: var(--rq-font-sans, Inter, sans-serif); }
+.hex-wheel.is-dividers .hex-wheel__edge-label { font-weight: 650; letter-spacing: 0.06em; }
+.hex-wheel.is-dividers .hex-wheel__value { font-weight: 750; }
 
 /* Homebrew item picker and the defences card. */
 .hex-equip__card header { flex-wrap: wrap; }
@@ -937,3 +960,29 @@ html body #root .hex-spell__cast text { fill: var(--hex-text); font: 800 40px/1 
   }
   .hex-sheet__crumbs:not(.is-root) ~ .hex-sheet__conditions-button:not(.is-active) > span:last-child { display: none; }
 }
+
+/* Combat spin wheel, clean style: flat wedges with hairline edges, a plain
+   case and a faint ember tint on the wedge at the top. */
+.hex-spin .hex-wheel__frame--glowing .hex-glow__halo,
+.hex-spin .hex-wheel__wedge .hex-glow__halo { display: none; }
+.hex-spin .hex-wheel__frame--glowing .hex-glow__fill { fill: var(--guild-bg, #1a1b1f); }
+.hex-spin .hex-wheel__frame--glowing .hex-glow__edge { stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-opacity: 1; stroke-width: 0.5; }
+.hex-spin .hex-wheel__wedge .hex-glow__fill { fill: transparent; transition: fill 160ms ease; }
+.hex-spin .hex-wheel__wedge .hex-glow__edge,
+.hex-spin .hex-spin__sector.is-active .hex-glow__edge { stroke: var(--hex-text, #ededef); stroke-opacity: 0.14; stroke-width: 0.45; }
+.hex-spin .hex-spin__sector.is-active .hex-wheel__wedge .hex-glow__fill { fill: rgba(var(--guild-accent-rgb, 242, 153, 74), 0.08); }
+.hex-spin .hex-spin__sector.is-active .hex-spin__label { fill: var(--hex-hi, #f5ad6b); }
+.hex-spin .hex-spin__label { font-family: var(--rq-font-sans, Inter, sans-serif); font-weight: 650; font-size: 9.5px; letter-spacing: 0.01em; }
+
+/* Skills dial, clean style: plain case, neutral rings and hairline
+   dividers; abbreviations stay upright and turn back with the ring. */
+.hex-skills__abbr { transform-box: view-box; transition: transform 260ms cubic-bezier(.2, .8, .25, 1.05); }
+.hex-skills__dial.is-spinning .hex-skills__abbr { transition: none; }
+.hex-skills__case.hex-wheel__wedge .hex-glow__halo { display: none; }
+.hex-skills__case.hex-wheel__wedge .hex-glow__fill { fill: var(--guild-bg, #1a1b1f); }
+.hex-skills__case.hex-wheel__wedge .hex-glow__edge { stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-opacity: 1; stroke-width: 0.5; }
+.hex-skills__ring { stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-width: 0.45; }
+.hex-skills__divider { stroke: var(--hex-text, #ededef); stroke-opacity: 0.14; stroke-width: 0.45; }
+.hex-skills__skill.is-selected .hex-skills__segment { fill: rgba(var(--guild-accent-rgb, 242, 153, 74), 0.08); }
+.hex-skills__skill.is-expert .hex-skills__abbr { text-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .hex-skills__abbr { transition: none; } }

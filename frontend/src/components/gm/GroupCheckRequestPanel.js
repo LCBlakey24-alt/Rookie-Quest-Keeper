@@ -112,7 +112,6 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
           <div>
             <p style={eyebrowStyle}>Group checks</p>
             <h2 style={titleStyle}>Request a party roll</h2>
-            <p style={subtitleStyle}>Send a Persuasion, Stealth, Perception, or custom table check to the extended screen so everyone knows what to roll.</p>
           </div>
         </div>
         <button type="button" onClick={sendGroupCheck} style={primaryButtonStyle} data-testid="send-group-check-request">
@@ -171,7 +170,6 @@ const titleBlockStyle = { display: 'flex', alignItems: 'flex-start', gap: 10, mi
 const iconStyle = { width: 36, height: 36, display: 'grid', placeItems: 'center', background: theme.card, color: theme.blue, border: `1px solid ${theme.line}`, boxShadow: 'none' };
 const eyebrowStyle = { margin: 0, color: theme.muted, fontSize: 10, fontWeight: 950, letterSpacing: '0.1em', textTransform: 'uppercase' };
 const titleStyle = { margin: '1px 0 3px', color: theme.text, fontSize: 18, fontWeight: 950, lineHeight: 1.08 };
-const subtitleStyle = { margin: 0, color: theme.soft, fontSize: 12, lineHeight: 1.35, maxWidth: 780 };
 const bodyStyle = { display: 'grid', gap: 9 };
 const checkGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(118px, 1fr))', gap: 7 };
 const checkButtonStyle = (active) => ({ minHeight: 46, display: 'grid', gap: 2, textAlign: 'left', border: `1px solid ${active ? theme.pink : theme.line}`, background: active ? 'rgba(var(--guild-h3-rgb),0.10)' : theme.card, color: theme.text, padding: '7px 9px', cursor: 'pointer', fontFamily: fontStack, boxShadow: 'none' });

@@ -64,11 +64,7 @@ export default function CampaignDocumentCard({ campaignId, campaignName, promine
       <div className="rq-campaign-doc__copy">
         <p className="rq-campaign-doc__eyebrow"><FileText size={14} aria-hidden="true" /> Campaign document</p>
         <h2 id="rq-campaign-doc-title">{prominent ? 'Bring your whole campaign in at once' : 'Add to your campaign from a document'}</h2>
-        <p>
-          Fill one Word document yourself, or give it to an AI assistant with your notes. Upload it and Rookie puts every
-          person, place, quest, loot item, handout, story arc and calendar date in the right place, and links quests to them.
-          You see a preview first, and nothing already in the campaign is replaced.
-        </p>
+        <p>Fill in the Word template, or have an AI fill it from your notes, then upload it. You see a preview before anything is saved.</p>
       </div>
       <div className="rq-campaign-doc__actions">
         <button type="button" className="campaign-button" onClick={download} disabled={busy} data-testid="campaign-document-download">

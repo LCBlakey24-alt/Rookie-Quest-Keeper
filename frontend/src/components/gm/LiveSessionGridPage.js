@@ -2,7 +2,9 @@ import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, BookOpen, Dices, LogOut, Monitor, Sword } from 'lucide-react';
+import { ArrowLeft, BookOpen, Dices, HelpCircle, LogOut, Monitor, MoreHorizontal, Sparkles, Sword } from 'lucide-react';
+import PageHelpTour from '@/components/onboarding/PageHelpTour';
+import { LIVE_PLAY_TOUR } from '@/components/onboarding/pageHelpTours';
 import { Button } from '@/components/ui/button';
 import apiClient from '@/lib/apiClient';
 import DiceRollFlicker from '@/components/DiceRollFlicker';
@@ -52,6 +54,9 @@ export default function LiveSessionGridPage() {
   const { campaignId } = useParams();
   const navigate = useNavigate();
   const [campaign, setCampaign] = useState(null);
+  const [showHelp, setShowHelp] = useState(false);
+  // Phones show D20, Ask Rook and Help; the rest sits behind More.
+  const [moreOpen, setMoreOpen] = useState(false);
   const [players, setPlayers] = useState([]);
   const [scenarios, setScenarios] = useState([]);
   const [calendar, setCalendar] = useState(null);
@@ -292,16 +297,19 @@ export default function LiveSessionGridPage() {
             <div style={{ minWidth: 0 }}>
               <p className="rqk-live-page__eyebrow" style={eyebrowStyle}>Live Play Mode</p>
               <h1 style={titleStyle}><Sword size={22} color={theme.accent.primary} /> {campaign?.name || 'Live Session'}</h1>
-              <p className="rqk-live-page__subtitle" style={subtitleStyle}>Campaign controls, encounters and player display in one place.</p>
               {calendar && <p style={calendarStyle}>{calendar.custom_months?.[calendar.current_month - 1]?.name || 'Month'} {calendar.current_day}, Year {calendar.current_year}</p>}
             </div>
           </div>
           <div className="rqk-live-page__actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Button onClick={() => navigate(campaignCreationRoute(campaignId))} className="btn-outline" style={smallButtonStyle}><BookOpen size={16} /> Creation Mode</Button>
-             <label style={explodingToggleStyle} title="When enabled, non-d20 dice that roll their maximum roll again and add the extra result."><input type="checkbox" checked={explodingDiceEnabled} onChange={(event) => setExplodingDiceEnabled(event.target.checked)} />Exploding dice</label>
+            <div id="rqk-live-more-actions" className={`rqk-live-page__secondary${moreOpen ? ' is-open' : ''}`} data-testid="live-more-actions">
+              <Button onClick={() => navigate(campaignCreationRoute(campaignId))} className="btn-outline" style={smallButtonStyle}><BookOpen size={16} /> Creation Mode</Button>
+              <label style={explodingToggleStyle} title="When enabled, non-d20 dice that roll their maximum roll again and add the extra result."><input type="checkbox" checked={explodingDiceEnabled} onChange={(event) => setExplodingDiceEnabled(event.target.checked)} />Exploding dice</label>
+              <Button onClick={() => setShowEndSessionReview(true)} className="btn-outline" style={smallButtonStyle}><Monitor size={16} /> End Session</Button>
+            </div>
             <Button onClick={() => rollQuickDice('1d20', 'D20')} className="btn-outline" style={smallButtonStyle}><Dices size={16} /> D20</Button>
-            <Button onClick={() => setShowEndSessionReview(true)} className="btn-outline" style={smallButtonStyle}><Monitor size={16} /> End Session</Button>
-             
+            <Button onClick={() => window.dispatchEvent(new Event('rook-assistant-open'))} className="btn-outline" style={smallButtonStyle} data-testid="live-rook-button"><Sparkles size={16} /> Ask Rook</Button>
+            <Button onClick={() => setShowHelp(true)} className="btn-outline" style={smallButtonStyle} aria-label="Help: how Live Play works" data-testid="live-help-button"><HelpCircle size={16} /> Help</Button>
+            <Button onClick={() => setMoreOpen((open) => !open)} className="btn-outline rqk-live-page__more-toggle" style={moreButtonStyle} aria-expanded={moreOpen} aria-controls="rqk-live-more-actions" data-testid="live-more-button"><MoreHorizontal size={16} /> {moreOpen ? 'Less' : 'More'}</Button>
           </div>
         </header>
 
@@ -318,6 +326,7 @@ export default function LiveSessionGridPage() {
 
         <DiceRollFlicker show={showDiceFlicker} rolls={diceRolls} label={diceLabel} modifier={diceModifier} total={diceTotal} animationValue={diceAnimationValue} isCrit={diceCrit} isFumble={diceFumble} theme="gm" onComplete={() => setShowDiceFlicker(false)} />
       </main>
+      <PageHelpTour open={showHelp} title={LIVE_PLAY_TOUR.title} steps={LIVE_PLAY_TOUR.steps} onClose={() => setShowHelp(false)} />
       {showEndSessionReview && (
         <Suspense fallback={null}>
           <EndSessionReviewModal campaignId={campaignId} campaignName={campaign?.name || 'Campaign'} onClose={() => setShowEndSessionReview(false)} />
@@ -331,9 +340,10 @@ const pageStyle = { minHeight: '100dvh', background: theme.bg.primary, color: th
 const headerStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: theme.bg.panel, border: `1px solid ${theme.border}`, padding: '8px 10px', flexShrink: 0 };
 const eyebrowStyle = { color: theme.accent.primary, fontSize: 11, fontWeight: 950, letterSpacing: 1.3, textTransform: 'uppercase', margin: '0 0 4px' };
 const titleStyle = { color: theme.text.primary, display: 'flex', alignItems: 'center', gap: 8, fontSize: 'clamp(17px, 1.5vw, 20px)', fontWeight: 950, margin: 0, minWidth: 0 };
-const subtitleStyle = { color: theme.text.secondary, margin: '2px 0 0', fontSize: 11, lineHeight: 1.35 };
 const calendarStyle = { color: theme.accent.primary, margin: '2px 0 0', fontSize: 11, fontWeight: 900 };
 const smallButtonStyle = { display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 0, fontWeight: 900, minHeight: 34, padding: '6px 10px', fontSize: 12, fontFamily: fontStack };
+// No inline display: the stylesheet shows this toggle on phones only.
+const { display: _moreDisplay, ...moreButtonStyle } = smallButtonStyle;
 const gridShellStyle = { flex: 1, minHeight: 360, display: 'flex', flexDirection: 'column', overflow: 'visible' };
 const toolLoadingStyle = { minHeight: 150, display: 'grid', placeItems: 'center', color: theme.text.secondary, fontSize: 12, fontWeight: 800 };
 const explodingToggleStyle = { display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 34, padding: '6px 10px', background: theme.bg.card, border: `1px solid ${theme.border}`, color: theme.text.secondary, fontSize: 12, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
