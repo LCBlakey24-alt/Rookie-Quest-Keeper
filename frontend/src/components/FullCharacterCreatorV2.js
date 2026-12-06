@@ -26,6 +26,7 @@ import { mergeToolProficiencies, normaliseBackgroundFeatureForSheet, normaliseCl
 import { classSkillsForEdit } from '@/data/characterEditSkillHelpers';
 import { buildFullBuilderLanguages, getBackgroundLanguageBudget, splitExistingLanguagesForBuilder } from '@/data/languageFullBuilderHelpers';
 import { countChoiceLanguages, getFixedLanguages } from '@/data/languageChoiceUtils';
+import { ALL_SKILLS, fixedRaceAsiAbilities, raceGrantedSkills, raceSkillChoiceCount } from '@/data/raceSkills';
 import { speciesSpeed } from '@/data/speciesSpeed';
 import {
   buildFullBuilderEquipmentState,
@@ -111,6 +112,7 @@ function defaultDraft() {
     rolledScores: [],
     floatingAsi: {},
     selectedSkills: [],
+    raceChosenSkills: [],
     selectedCantrips: [],
     selectedSpells: [],
     raceChosenLanguages: [],
@@ -232,7 +234,8 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const classChoicesRequired = subclassAllowed && arr(classData.subclasses).length > 0;
   const subraces = Object.keys(raceData.subraces || {});
   const bonus = abilityBonus({ edition: draft.edition, raceData, subrace: draft.subrace, backgroundData, floatingAsi: draft.floatingAsi });
-  const finalScores = Object.fromEntries(ABILITIES.map((ability) => [ability, clamp(draft.scores[ability]) + (bonus[ability] || 0)]));
+  // Racial bonuses cannot take a score above 20.
+  const finalScores = Object.fromEntries(ABILITIES.map((ability) => [ability, Math.min(20, clamp(draft.scores[ability]) + (bonus[ability] || 0))]));
   const finalScoresKey = ABILITIES.map((ability) => finalScores[ability]).join('|');
   const proficiencyBonus = getProficiencyBonus(startingLevel);
   const equipmentGroups = getStartingEquipmentGroups(draft.characterClass);
@@ -260,11 +263,18 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const equipmentList = equipmentState.labels;
   const ac = equipmentState.armorClass;
   const backgroundSkills = arr(backgroundData.skillProficiencies);
-  const skillOptions = classSkillOptions(classData).filter((skill) => !backgroundSkills.includes(skill));
+  // 2014 races: skills named in traits (Elf Perception) and the Half-Elf's two picks.
+  const raceSkills = raceGrantedSkills(raceData, draft.subrace, draft.edition);
+  const raceSkillChoices = raceSkillChoiceCount(raceData, draft.subrace, draft.edition);
+  const raceChosenSkills = arr(draft.raceChosenSkills).slice(0, raceSkillChoices);
+  const fixedSkills = [...backgroundSkills, ...raceSkills, ...raceChosenSkills];
+  const skillOptions = classSkillOptions(classData).filter((skill) => !fixedSkills.includes(skill));
   const skillTarget = Number(classData.skillCount || 0);
-  const allSkills = Array.from(new Set([...backgroundSkills, ...draft.selectedSkills]));
+  const allSkills = Array.from(new Set([...fixedSkills, ...draft.selectedSkills]));
   const floatingBudget = draft.edition === '2014' ? Number(raceData.asi2014?.choice || 0) : 0;
   const floatingSpent = Object.values(draft.floatingAsi || {}).reduce((sum, value) => sum + Number(value || 0), 0);
+  // Half-Elf: the floating +1s go to two abilities other than the fixed Charisma bonus.
+  const floatingBlocked = fixedRaceAsiAbilities(raceData, draft.subrace);
   const raceLanguageEntries = [...arr(raceData.languages), ...arr(raceData.subraces?.[draft.subrace]?.languages)];
   const baseLanguages = getFixedLanguages(raceLanguageEntries);
   const languageChoices = countChoiceLanguages(raceLanguageEntries);
@@ -324,7 +334,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const abilitiesComplete = ABILITIES.every((ability) => Number.isFinite(Number(finalScores[ability])) && finalScores[ability] >= 3 && finalScores[ability] <= 30) && (!floatingBudget || floatingSpent === floatingBudget);
   const completionByStep = {
     setup: Boolean(draft.name.trim() && draft.edition),
-    species: Boolean(draft.race && (!subraces.length || draft.subrace) && speciesLanguagesComplete),
+    species: Boolean(draft.race && (!subraces.length || draft.subrace) && speciesLanguagesComplete && raceChosenSkills.length === raceSkillChoices),
     class: Boolean(draft.characterClass && fighterStyleComplete && (!classChoicesRequired || draft.subclass) && draft.selectedSkills.length === skillTarget && spellsComplete),
     background: Boolean(draft.background && draft.alignment && backgroundLanguagesComplete && (!featRequired || chosenFeat)),
     abilities: abilitiesComplete,
@@ -403,7 +413,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
           // An existing character's scores are kept exactly as they are.
           abilityMethod: 'manual',
           rolledScores: [],
-          selectedSkills: classSkillsForEdit(data.skill_proficiencies, loadedBackgroundSkills),
+          selectedSkills: classSkillsForEdit(data.skill_proficiencies, [...loadedBackgroundSkills, ...raceGrantedSkills(loadedRaceData, loadedSubrace, data.edition || (String(data.ruleset_id || '').includes('2024') ? '2024' : '2014'))]),
           selectedCantrips: arr(data.cantrips_known || data.cantrips).map((spell) => spell.name || spell),
           selectedSpells: [...arr(data.spells_known || data.known_spells), ...arr(data.spellbook), ...arr(data.spells_prepared || data.prepared_spells)].map((spell) => spell.name || spell),
           ...loadedLanguageState,
@@ -440,6 +450,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
       if (!draft.race) return `Choose a ${speciesLabel.toLowerCase()}.`;
       if (subraces.length && !draft.subrace) return `Choose a ${speciesLabel.toLowerCase()} option.`;
       if (!speciesLanguagesComplete) return `Choose ${languageChoices} ${speciesLabel.toLowerCase()} language${languageChoices === 1 ? '' : 's'}.`;
+      if (raceChosenSkills.length !== raceSkillChoices) return `Choose ${raceSkillChoices} Skill Versatility skills.`;
     }
     if (stepId === 'class') {
       if (!draft.characterClass) return 'Choose a class.';
@@ -585,6 +596,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     else complete.push('Saving throws are ready.');
 
     if (!speciesLanguagesComplete) priority.push(`Choose ${languageChoices} ${speciesLabel.toLowerCase()} language${languageChoices === 1 ? '' : 's'} before saving.`);
+    if (raceChosenSkills.length !== raceSkillChoices) priority.push(`Choose ${raceSkillChoices} Skill Versatility skills before saving.`);
     if (!backgroundLanguagesComplete) priority.push(`Choose ${backgroundLanguageBudget} background language${backgroundLanguageBudget === 1 ? '' : 's'} before saving.`);
     if (speciesLanguagesComplete && backgroundLanguagesComplete) complete.push('Language choices are ready.');
     if (!racialTraits.length) later.push(`${speciesLabel} traits are missing from the rules data. You can still save, but the traits section may need review.`);
@@ -799,13 +811,13 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
               </>}
               {section !== 'level' && <>
                 {stepId === 'setup' && <Setup draft={draft} update={update} />}
-                {stepId === 'species' && <Species onConfirm={finishSection} draft={draft} update={update} subraces={subraces} raceData={raceData} racialTraits={racialTraits} baseLanguages={baseLanguages} languageChoices={languageChoices} bonus={bonus} speciesLabel={speciesLabel} selectedLanguages={draft.raceChosenLanguages} unavailableLanguages={[...baseLanguages, ...arr(draft.backgroundChosenLanguages), ...arr(draft.preservedLanguages)]} toggleLanguage={(language) => toggleList('raceChosenLanguages', language, languageChoices)} />}
+                {stepId === 'species' && <Species onConfirm={finishSection} draft={draft} update={update} subraces={subraces} raceData={raceData} racialTraits={racialTraits} baseLanguages={baseLanguages} languageChoices={languageChoices} bonus={bonus} speciesLabel={speciesLabel} selectedLanguages={draft.raceChosenLanguages} unavailableLanguages={[...baseLanguages, ...arr(draft.backgroundChosenLanguages), ...arr(draft.preservedLanguages)]} toggleLanguage={(language) => toggleList('raceChosenLanguages', language, languageChoices)} raceSkills={raceSkills} raceSkillChoices={raceSkillChoices} raceChosenSkills={raceChosenSkills} unavailableSkills={[...backgroundSkills, ...raceSkills]} toggleRaceSkill={(skill) => toggleList('raceChosenSkills', skill, raceSkillChoices)} />}
                 {stepId === 'class' && <ClassStep onConfirm={finishSection} draft={draft} update={update} classData={classData} classFeatures={classFeatures} classChoicesRequired={classChoicesRequired} subclassLevel={subclassLevel} backgroundSkills={backgroundSkills} skillOptions={skillOptions} selectedSkills={draft.selectedSkills} skillTarget={skillTarget} toggleSkill={(skill) => toggleList('selectedSkills', skill, skillTarget)} hasSpells={hasSpells} spellSearch={spellSearch} setSpellSearch={setSpellSearch} spellReq={spellReq} visibleCantrips={visibleCantrips} visibleSpells={visibleSpells} selectedCantrips={draft.selectedCantrips} selectedSpells={draft.selectedSpells} toggleCantrip={(name) => toggleList('selectedCantrips', name, spellReq.cantrips)} toggleSpell={(name) => toggleList('selectedSpells', name, spellReq.spells)} />}
                 {stepId === 'background' && <Background draft={draft} update={update} featRequired={featRequired} originFeat={backgroundData.originFeat2024} backgroundFeature={backgroundFeature} backgroundLanguageBudget={backgroundLanguageBudget} unavailableLanguages={[...baseLanguages, ...arr(draft.raceChosenLanguages), ...arr(draft.preservedLanguages)]} toggleLanguage={(language) => toggleList('backgroundChosenLanguages', language, backgroundLanguageBudget)} />}
-                {stepId === 'abilities' && <Abilities draft={draft} update={update} setScore={setScore} finalScores={finalScores} bonus={bonus} floatingBudget={floatingBudget} floatingSpent={floatingSpent} toggleFloating={(ability) => {
+                {stepId === 'abilities' && <Abilities draft={draft} update={update} setScore={setScore} finalScores={finalScores} bonus={bonus} floatingBudget={floatingBudget} floatingSpent={floatingSpent} floatingBlocked={floatingBlocked} toggleFloating={(ability) => {
                   const next = { ...draft.floatingAsi };
                   if (next[ability]) delete next[ability];
-                  else if (floatingSpent < floatingBudget) next[ability] = 1;
+                  else if (floatingSpent < floatingBudget && !floatingBlocked.includes(ability)) next[ability] = 1;
                   update({ floatingAsi: next });
                 }} />}
                 {stepId === 'equipment' && <Equipment draft={draft} update={update} equipment={equipmentList} equipmentGroups={equipmentGroups} equipmentCurrency={equipmentState.currency} startingGoldRule={startingGoldRule} startingGold={startingGold} />}
@@ -872,9 +884,9 @@ function ChoicePicker({ label, caption, options, value, onChoose, onConfirm, chi
   );
 }
 
-function Species({ onConfirm, draft, update, subraces, raceData, racialTraits, baseLanguages, languageChoices, bonus, speciesLabel, selectedLanguages, unavailableLanguages, toggleLanguage }) {
+function Species({ onConfirm, draft, update, subraces, raceData, racialTraits, baseLanguages, languageChoices, bonus, speciesLabel, selectedLanguages, unavailableLanguages, toggleLanguage, raceSkills = [], raceSkillChoices = 0, raceChosenSkills = [], unavailableSkills = [], toggleRaceSkill }) {
   const speed = speciesSpeed(draft.race, raceData, draft.subrace, draft.edition);
-  const chooseRace = (name) => update({ race: name, subrace: '', floatingAsi: {}, raceChosenLanguages: [], backgroundChosenLanguages: [] });
+  const chooseRace = (name) => update({ race: name, subrace: '', floatingAsi: {}, raceChosenLanguages: [], backgroundChosenLanguages: [], raceChosenSkills: [] });
   return <>
     <Title icon={Shield} title={`Choose ${speciesLabel.toLowerCase()}`} text={`Pick your character's ${speciesLabel.toLowerCase()} and review what it gives them.`} />
     <ChoicePicker label={speciesLabel} caption={speciesLabel.toUpperCase()} options={offerableSpecies(Object.keys(RACES), draft.edition, draft.race).map((name) => ({ id: name, label: name }))} value={draft.race} onChoose={chooseRace} onConfirm={onConfirm}>
@@ -910,6 +922,14 @@ function Species({ onConfirm, draft, update, subraces, raceData, racialTraits, b
       <ReviewItem label="Languages" value={[...baseLanguages, ...selectedLanguages].join(', ') || (languageChoices ? `${languageChoices} to choose` : 'None listed')} />
     </div>
     <LanguagePicker title={`${speciesLabel} languages`} count={languageChoices} selected={selectedLanguages} unavailable={unavailableLanguages} onToggle={toggleLanguage} />
+    {raceSkills.length > 0 && <Choice title={`${speciesLabel} skills`}><span className="full-creator-note">Proficient in {raceSkills.join(', ')}.</span></Choice>}
+    {raceSkillChoices > 0 && (
+      <Choice title={`Skill Versatility ${raceChosenSkills.length}/${raceSkillChoices}`} interactive>
+        {ALL_SKILLS.filter((skill) => !unavailableSkills.includes(skill)).map((skill) => (
+          <Chip key={skill} active={raceChosenSkills.includes(skill)} onClick={() => toggleRaceSkill(skill)}>{skill}</Chip>
+        ))}
+      </Choice>
+    )}
     <Choice title="Traits preview">
       {racialTraits.length ? racialTraits.slice(0, 8).map((trait) => <span className="full-creator-note" key={trait.description}>{trait.description}</span>) : <span className="full-creator-note">No traits listed yet.</span>}
     </Choice>
@@ -1012,11 +1032,11 @@ function Background({ draft, update, featRequired, originFeat, backgroundFeature
   </>;
 }
 
-function Abilities({ draft, update, setScore, finalScores, bonus, floatingBudget, floatingSpent, toggleFloating }) {
+function Abilities({ draft, update, setScore, finalScores, bonus, floatingBudget, floatingSpent, floatingBlocked = [], toggleFloating }) {
   return <>
     <Title icon={Dices} title="Ability scores" text="Choose how to set them: the standard array, point buy, rolling 4d6, or typing them in." />
     <AbilityScoreStep draft={draft} update={update} setScore={setScore} finalScores={finalScores} bonus={bonus} />
-    {floatingBudget > 0 && <Choice title={`Floating species bonus ${floatingSpent}/${floatingBudget}`} interactive>{ABILITIES.map((ability) => <Chip key={ability} active={Boolean(draft.floatingAsi[ability])} onClick={() => toggleFloating(ability)}>{LABELS[ability]} +1</Chip>)}</Choice>}
+    {floatingBudget > 0 && <Choice title={`Floating species bonus ${floatingSpent}/${floatingBudget}`} interactive>{ABILITIES.filter((ability) => !floatingBlocked.includes(ability)).map((ability) => <Chip key={ability} active={Boolean(draft.floatingAsi[ability])} onClick={() => toggleFloating(ability)}>{LABELS[ability]} +1</Chip>)}</Choice>}
   </>;
 }
 
