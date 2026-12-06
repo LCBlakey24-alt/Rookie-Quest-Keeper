@@ -109,7 +109,7 @@ export default function CharacterProfileEditor() {
         <p>Class levels, HP, Hit Dice, spell slots, class resources, conditions, inventory, equipped items, currency, and level-up choices are deliberately locked here. Use the live sheet and Level Up flow for those systems.</p>
       </section>
 
-      <section className="full-creator-workspace">
+      <section className="full-creator-workspace full-creator-workspace--single">
         <section className="full-creator-layout">
           <article className="full-creator-panel">
             <div className="full-creator-section-title">
@@ -166,9 +166,9 @@ export default function CharacterProfileEditor() {
             <h2>{draft.name || character.name || 'Unnamed Character'}</h2>
             <span>{protectedState.classSummary}</span>
             <div className="full-creator-mini-grid">
-              <strong>{protectedState.currentHp}/{protectedState.maxHp || '—'}</strong><span>HP</span>
-              <strong>{protectedState.armorClass}</strong><span>AC</span>
-              <strong>{protectedState.level}</strong><span>Level</span>
+              <div><span>HP</span><strong>{protectedState.currentHp}/{protectedState.maxHp || '—'}</strong></div>
+              <div><span>AC</span><strong>{protectedState.armorClass}</strong></div>
+              <div><span>Level</span><strong>{protectedState.level}</strong></div>
             </div>
             <div className="full-creator-review-grid">
               <ReadOnlyItem label="Inventory" value={`${protectedState.inventoryCount} item${protectedState.inventoryCount === 1 ? '' : 's'}`} />
