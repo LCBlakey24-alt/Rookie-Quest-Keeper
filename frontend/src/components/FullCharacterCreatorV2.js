@@ -26,6 +26,7 @@ import { mergeToolProficiencies, normaliseBackgroundFeatureForSheet, normaliseCl
 import { classSkillsForEdit } from '@/data/characterEditSkillHelpers';
 import { buildFullBuilderLanguages, getBackgroundLanguageBudget, splitExistingLanguagesForBuilder } from '@/data/languageFullBuilderHelpers';
 import { countChoiceLanguages, getFixedLanguages } from '@/data/languageChoiceUtils';
+import { ABILITIES, LABELS, STARTING_GOLD_2024, abilityBonus, bonusText, classSkillOptions, getStartingGoldRule, getSubclassLevel, normalizeEquipmentMode, searchMatch, spellName, toSpellEntry } from '@/data/fullCreatorRules';
 import { ALL_SKILLS, fixedRaceAsiAbilities, raceGrantedSkills, raceSkillChoiceCount } from '@/data/raceSkills';
 import { speciesSpeed } from '@/data/speciesSpeed';
 import {
@@ -51,48 +52,16 @@ import './FullCharacterCreatorFlow.css';
 import '@/styles/guildTokens.css';
 import './FullCharacterCreatorGuild.css';
 
-const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
-const LABELS = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 const STANDARD = { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 };
 const LEVEL_ONE_SUBCLASS = new Set(['Cleric', 'Sorcerer', 'Warlock']);
-const SUBCLASS_LEVEL_2014 = { Barbarian: 3, Bard: 3, Cleric: 1, Druid: 2, Fighter: 3, Monk: 3, Paladin: 3, Ranger: 3, Rogue: 3, Sorcerer: 1, Warlock: 1, Wizard: 2 };
 const FIGHTER_FIGHTING_STYLES = ['Archery', 'Defense', 'Dueling', 'Great Weapon Fighting', 'Protection', 'Two-Weapon Fighting'];
 const DRAFT_KEY = 'rqk.full_character_creator_v2.safe';
-
-const STARTING_GOLD_2014_BY_CLASS = {
-  Barbarian: { formula: '2d4 × 10 gp', dice: 2, die: 4, multiplier: 10, average: 50 },
-  Bard: { formula: '5d4 × 10 gp', dice: 5, die: 4, multiplier: 10, average: 125 },
-  Cleric: { formula: '5d4 × 10 gp', dice: 5, die: 4, multiplier: 10, average: 125 },
-  Druid: { formula: '2d4 × 10 gp', dice: 2, die: 4, multiplier: 10, average: 50 },
-  Fighter: { formula: '5d4 × 10 gp', dice: 5, die: 4, multiplier: 10, average: 125 },
-  Monk: { formula: '5d4 gp', dice: 5, die: 4, multiplier: 1, average: 13 },
-  Paladin: { formula: '5d4 × 10 gp', dice: 5, die: 4, multiplier: 10, average: 125 },
-  Ranger: { formula: '5d4 × 10 gp', dice: 5, die: 4, multiplier: 10, average: 125 },
-  Rogue: { formula: '4d4 × 10 gp', dice: 4, die: 4, multiplier: 10, average: 100 },
-  Sorcerer: { formula: '3d4 × 10 gp', dice: 3, die: 4, multiplier: 10, average: 75 },
-  Warlock: { formula: '4d4 × 10 gp', dice: 4, die: 4, multiplier: 10, average: 100 },
-  Wizard: { formula: '4d4 × 10 gp', dice: 4, die: 4, multiplier: 10, average: 100 },
-};
-
-const STARTING_GOLD_2024 = { formula: '50 gp', dice: 0, die: 0, multiplier: 1, average: 50, fixed: true };
 
 const arr = (value) => Array.isArray(value) ? value.filter(Boolean) : [];
 const mod = (score = 10) => Math.floor(((Number(score) || 10) - 10) / 2);
 const fmt = (value) => value >= 0 ? `+${value}` : `${value}`;
 const clamp = (value) => Math.max(3, Math.min(20, Number.parseInt(value, 10) || 10));
 const displayName = (value) => typeof value === 'string' ? value : value?.name || value?.title || String(value || '');
-const spellName = (spell) => typeof spell === 'string' ? spell : spell?.name || '';
-const getStartingGoldRule = (characterClass, edition) => edition === '2024' ? STARTING_GOLD_2024 : STARTING_GOLD_2014_BY_CLASS[characterClass] || { formula: '4d4 × 10 gp', dice: 4, die: 4, multiplier: 10, average: 100 };
-const getSubclassLevel = (characterClass, edition) => edition === '2024' ? 3 : SUBCLASS_LEVEL_2014[characterClass] || 3;
-const normalizeEquipmentMode = (mode) => mode === 'gold' ? 'gold' : 'equipment';
-const searchMatch = (spell, search) => {
-  const needle = String(search || '').trim().toLowerCase();
-  if (!needle) return true;
-  if (typeof spell === 'string') return spell.toLowerCase().includes(needle);
-  if (needle.includes('damage') && spell.damage) return true;
-  if ((needle.includes('heal') || needle.includes('healing')) && spell.healing) return true;
-  return [spell.name, spell.school, spell.description, spell.damage, spell.damageType, spell.healing].filter(Boolean).join(' ').toLowerCase().includes(needle);
-};
 
 function defaultDraft() {
   return {
@@ -156,55 +125,11 @@ function loadDraft() {
   }
 }
 
-function classSkillOptions(classData) {
-  if (!classData) return [];
-  if (classData.skillChoices === 'any') return ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
-  return arr(classData.skillChoices);
-}
-
 function spellRequirements(characterClass, classData, scores, edition = '2014') {
   const core = coreLevelOneSpellRequirements(characterClass, edition, scores);
   if (core) return core;
   if (SPELLCASTING_CLASSES[characterClass]) return { cantrips: 0, spells: 0, type: 'none' };
   return getHomebrewLevelOneSpellRequirements(classData);
-}
-
-function toSpellEntry(spell, fallbackLevel) {
-  const name = spellName(spell) || String(spell || '');
-  return {
-    ...(typeof spell === 'object' && spell ? spell : {}),
-    name,
-    level: Number(typeof spell === 'object' ? spell?.level ?? fallbackLevel : fallbackLevel),
-    school: typeof spell === 'object' ? spell?.school || '' : '',
-    description: typeof spell === 'object' ? spell?.description || '' : '',
-  };
-}
-
-function abilityBonus({ edition, raceData, subrace, backgroundData, floatingAsi }) {
-  const bonus = Object.fromEntries(ABILITIES.map((ability) => [ability, 0]));
-  if (edition === '2024') {
-    Object.entries(backgroundData?.asi2024 || {}).forEach(([ability, value]) => {
-      if (bonus[ability] !== undefined) bonus[ability] += Number(value) || 0;
-    });
-    return bonus;
-  }
-  const asi = raceData?.asi2014 || {};
-  if (asi.all) ABILITIES.forEach((ability) => { bonus[ability] += Number(asi.all) || 0; });
-  Object.entries(asi).forEach(([ability, value]) => {
-    if (ability !== 'choice' && bonus[ability] !== undefined) bonus[ability] += Number(value) || 0;
-  });
-  Object.entries(raceData?.subraces?.[subrace]?.asi2014 || {}).forEach(([ability, value]) => {
-    if (bonus[ability] !== undefined) bonus[ability] += Number(value) || 0;
-  });
-  Object.entries(floatingAsi || {}).forEach(([ability, value]) => {
-    if (bonus[ability] !== undefined) bonus[ability] += Number(value) || 0;
-  });
-  return bonus;
-}
-
-function bonusText(bonus) {
-  const entries = Object.entries(bonus || {}).filter(([, value]) => Number(value) > 0);
-  return entries.length ? entries.map(([ability, value]) => `${LABELS[ability]} +${value}`).join(', ') : 'No direct ability bonus here';
 }
 
 export default function FullCharacterCreatorV2({ editMode = false, beforeSteps = null, levelSummary = '' }) {
