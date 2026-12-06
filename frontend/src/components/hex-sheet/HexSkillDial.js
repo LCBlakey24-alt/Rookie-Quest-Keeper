@@ -210,8 +210,15 @@ export default function HexSkillDial({ character, proficiencyBonus, onRoll }) {
               >
                 <path className="hex-skills__segment" d={segmentPath(index)} />
                 <line className="hex-skills__divider" x1={t1x} y1={t1y} x2={t2x} y2={t2y} />
-                {/* Printed on the ring: turns with it. */}
-                <text className="hex-skills__abbr" x={lx} y={ly} transform={`rotate(${angle} ${lx} ${ly})`} textAnchor="middle" dominantBaseline="central">
+                {/* Turns back as the ring turns, so it always reads upright. */}
+                <text
+                  className="hex-skills__abbr"
+                  x={lx}
+                  y={ly}
+                  style={{ transform: `rotate(${-rotation}deg)`, transformOrigin: `${lx}px ${ly}px`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                >
                   {SKILL_SHORT[row.skill]}
                 </text>
               </g>

@@ -76,6 +76,8 @@ export default function GuildChoiceWheel({
 }) {
   const count = options.length;
   const step = 360 / Math.max(1, count);
+  // Few options, short names: labels stay upright (see the ring below).
+  const uprightLabels = count <= 9;
   // Ring labels: a wheel's own short label where it gives one (dice sizes,
   // spell levels), otherwise the full name sized to fit its wedge.
   const ringLabels = useMemo(() => fitRingLabels(
@@ -339,9 +341,17 @@ export default function GuildChoiceWheel({
                     </g>
                   );
                 })()}
-                {/* Printed on the ring: the label turns with its segment, and
-                    flips on the lower half so it always reads upright. */}
-                <g transform={`rotate(${index * step + (readsUpsideDown(index * step + rotation) ? 180 : 0)} ${lx} ${ly})`} aria-hidden="true">
+                {/* Wheels with few options (dice, scores, levels) keep every
+                    label upright: it turns back as the ring turns. Crowded
+                    wheels print the label along its segment, flipped on the
+                    lower half so it never reads upside down. */}
+                <g
+                  className={uprightLabels ? 'guild-wheel__upright' : undefined}
+                  {...(uprightLabels
+                    ? { style: { transform: `rotate(${-rotation}deg)`, transformOrigin: `${lx}px ${ly}px`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) } }
+                    : { transform: `rotate(${index * step + (readsUpsideDown(index * step + rotation) ? 180 : 0)} ${lx} ${ly})` })}
+                  aria-hidden="true"
+                >
                   {option.image && (
                     <image
                       className="guild-wheel__die-image"

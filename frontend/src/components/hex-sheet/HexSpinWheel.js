@@ -156,10 +156,13 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
               data-testid={`hex-spin-${sector.id}`}
             >
               <GlowPolygon className="hex-wheel__wedge" points={pointsAttribute(sectorPolygon(sectorIndex))} filterId={filterId} />
-              {/* Printed on the wedge: the text turns with it, upside down at the
-                  bottom like the markings on a real dial, and reads upright
-                  when its wedge is at the top. */}
-              <g transform={`rotate(${sectorIndex * SPIN_STEP} ${lx} ${ly})`} aria-hidden="true">
+              {/* The label turns back as the wheel turns, so it always reads
+                  upright wherever its wedge is. */}
+              <g
+                className="hex-spin__upright"
+                style={{ transform: `rotate(${-rotation}deg)`, transformOrigin: `${lx}px ${ly}px`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}
+                aria-hidden="true"
+              >
                 <text className="hex-spin__label" x={lx} y={ly - (sector.sub ? 4 : 0)} textAnchor="middle" dominantBaseline="central">{sector.short || sector.label}</text>
                 {sector.sub && <text className="hex-spin__sub" x={lx} y={ly + 9} textAnchor="middle" dominantBaseline="central">{sector.sub}</text>}
               </g>
