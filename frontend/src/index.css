@@ -15,13 +15,13 @@
 }
 
 :root {
-  /* Approved 2026-11-12: Cinzel headings, Inter text (DESIGN_SYSTEM §3). */
-  --rq-font-display: 'Cinzel', 'Fraunces', 'RQKDisplay', Georgia, serif;
+  /* Slate and Ember (4 Dec 2026): Inter for headings and text; Cinzel only for the wordmark. */
+  --rq-font-display: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --rq-font-keeper: 'Almendra Display', 'Fraunces', Georgia, serif;
   --rq-font-sans: 'Inter', 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
-/* Body/UI text uses Inter. Display headings use Cinzel (serif fallback offline). */
+/* Body/UI text and headings use Inter. */
 *, *::before, *::after {
   font-family: var(--rq-font-sans) !important;
   letter-spacing: 0;

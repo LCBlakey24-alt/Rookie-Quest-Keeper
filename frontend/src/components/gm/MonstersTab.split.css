@@ -2,7 +2,7 @@
 #root .rqk-bestiary-selected-sheet { min-width: 0; }
 #root .rqk-bestiary-selected-sheet > .rqk-stat-block { margin: 0; }
 #root .rqk-bestiary-selected-sheet .rqk-reference-browser__detail-actions {
-  padding-bottom: 12px; border-bottom: 1px solid var(--rq-border-default, rgba(137,157,176,.24));
+  padding-bottom: 12px; border-bottom: 1px solid var(--rq-border-default, rgba(156, 156, 163,.24));
 }
 #root .rqk-bestiary-quantity-label { margin-right: auto; color: var(--rq-text-primary, #ffffff); font-size: 13px; }
 #root .rqk-bestiary-selected-sheet .rqk-reference-browser__detail-actions button,

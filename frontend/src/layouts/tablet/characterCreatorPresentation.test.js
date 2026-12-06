@@ -21,4 +21,10 @@ describe('tablet character creator presentation', () => {
     expect(css).toContain('.full-creator-preview');
     expect(css).toContain('position: static');
   });
+
+  test('puts the choice wheel beside its details only on wide tablet panels', () => {
+    expect(css).toContain('container: rqk-creator-layout / inline-size');
+    expect(css).toContain('@container rqk-creator-layout (min-width: 760px)');
+    expect(css).toMatch(/full-creator-choice-picker:not\(\[data-view='list'\]\) \{\s*float: left;/);
+  });
 });

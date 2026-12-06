@@ -8,7 +8,7 @@ import { setAuthToken } from '@/lib/auth';
 import '@/styles/guildTokens.css';
 import {
   User, Mail, Lock, ArrowLeft, Save, Trash2, Shield,
-  AlertTriangle, CheckCircle, Eye, EyeOff, RefreshCw, Dices,
+  AlertTriangle, CheckCircle, Eye, EyeOff, RefreshCw, Dices, LogOut,
 } from 'lucide-react';
 import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import PrivacyRightsPanel from '@/components/privacy/PrivacyRightsPanel';
@@ -179,8 +179,12 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
           </Button>
           <div>
             <h1 style={pageTitleStyle}>Account Settings</h1>
-            <p style={pageSubtitleStyle}>Manage your profile, password, and account safety.</p>
           </div>
+          {onLogout && (
+            <Button onClick={onLogout} className="btn-outline account-settings-logout" style={logoutButtonStyle} disabled={saving} data-testid="account-logout-btn">
+              <LogOut size={16} aria-hidden="true" /> Log out
+            </Button>
+          )}
         </div>
 
         <section className="account-settings-panel" style={panelStyle} aria-busy={profileSaving ? 'true' : 'false'}>
@@ -189,11 +193,11 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
             <div style={{ display: 'grid', gap: '20px' }}>
               <FieldLabel icon={User} text="Username" />
               <Input type="text" value={newUsername} disabled readOnly placeholder="Username" data-testid="profile-username" />
-              <p style={helpTextStyle}>Username changes are paused for now so campaign, character, handout, and private playtest records stay safely linked to the account.</p>
+              <p style={helpTextStyle}>Usernames can’t be changed yet.</p>
 
               <FieldLabel icon={Mail} text="Recovery Email (optional)" />
               <Input type="email" value={newEmail} disabled={saving} onChange={(e) => setNewEmail(e.target.value)} placeholder="parent-or-guardian@email.com" data-testid="profile-email" />
-              <p style={helpTextStyle}>Your email lets you recover your account. If your older account has no email, add one here to enable password resets.</p>
+              <p style={helpTextStyle}>Used to reset your password if you forget it.</p>
 
               <Button type="submit" disabled={saving || !profileChanged} className="btn-primary account-settings-primary" style={busyButtonStyle(profileSaving, !profileChanged)} data-testid="save-profile-btn">
                 {profileSaving ? <RefreshCw size={16} style={spinStyle} /> : <Save size={16} />}
@@ -205,7 +209,7 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
 
         <section className="account-settings-panel" style={panelStyle} data-testid="dice-roller-settings">
           <SectionHeader icon={Dices} title="Dice roller" />
-          <p style={{ ...helpTextStyle, margin: '0 0 16px' }}>The roller works the same either way. This only changes what plays in the dice window after you roll. Saved on this device.</p>
+          <p style={{ ...helpTextStyle, margin: '0 0 16px' }}>Changes the look only. Saved on this device.</p>
           <DiceRollerStylePicker onTestRoll={rollTestDie} />
           {testRoll && (
             <DiceRollFlicker
@@ -362,8 +366,8 @@ const pageStyle = { minHeight: '100vh', background: 'transparent', padding: '20p
 const containerStyle = { maxWidth: '800px', margin: '0 auto' };
 const headerStyle = { display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '28px' };
 const backButtonStyle = { padding: '8px 16px', borderRadius: '12px' };
+const logoutButtonStyle = { marginLeft: 'auto', minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '8px' };
 const pageTitleStyle = { fontSize: '28px', fontWeight: 700, color: 'var(--guild-text)', fontFamily: 'var(--guild-font-display)', margin: 0 };
-const pageSubtitleStyle = { color: 'var(--guild-muted)', fontSize: '14px', margin: '6px 0 0' };
 const panelStyle = { background: 'var(--guild-box)', border: '1px solid transparent', borderRadius: '16px', padding: '24px', marginBottom: '24px', boxShadow: 'var(--guild-box-glow)' };
 const sectionHeaderStyle = { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' };
 const sectionTitleStyle = { fontSize: '20px', fontWeight: 700, fontFamily: 'var(--guild-font-display)', margin: 0 };

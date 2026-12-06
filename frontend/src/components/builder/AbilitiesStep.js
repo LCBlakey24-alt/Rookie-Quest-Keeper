@@ -43,7 +43,7 @@ const PreviewStat = ({ icon: Icon, label, value }) => (
 const abilityCardStyle = {
   padding: '12px',
   borderRadius: '12px',
-  background: 'rgba(15, 36, 64, 0.6)',
+  background: 'rgba(31, 32, 36, 0.6)',
   border: `1px solid ${theme.border}`,
   display: 'flex',
   flexDirection: 'column',
@@ -402,7 +402,7 @@ export default function AbilitiesStep({
             display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center',
             minHeight: 72, marginBottom: 16,
             padding: 14, borderRadius: 12,
-            background: 'rgba(15, 36, 64, 0.4)',
+            background: 'rgba(31, 32, 36, 0.4)',
             border: `2px dashed ${theme.border}`
           }}>
           <div style={{
@@ -556,7 +556,7 @@ export default function AbilitiesStep({
                     data-testid={`ability-${ability}`}
                     style={{
                       width: 56, padding: '6px 4px',
-                      background: 'rgba(15, 36, 64, 0.8)', border: `1px solid ${theme.border}`,
+                      background: 'rgba(31, 32, 36, 0.8)', border: `1px solid ${theme.border}`,
                       borderRadius: 8, color: theme.text.primary,
                       fontSize: 22, fontWeight: 800, textAlign: 'center', outline: 'none'
                     }}
@@ -623,7 +623,7 @@ export default function AbilitiesStep({
                     data-testid={`slot-empty-${ability}`}
                     style={{
                       width: 56, height: 56, borderRadius: 10,
-                      background: 'rgba(15, 36, 64, 0.6)',
+                      background: 'rgba(31, 32, 36, 0.6)',
                       border: `2px dashed ${theme.border}`,
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       fontSize: 11, color: theme.text.muted, textAlign: 'center', padding: 4
@@ -653,7 +653,7 @@ export default function AbilitiesStep({
       {classData && (
         <div style={{
           marginTop: 20, padding: 14, borderRadius: 12,
-          background: 'rgba(15, 36, 64, 0.5)', border: `1px solid ${theme.border}`
+          background: 'rgba(31, 32, 36, 0.5)', border: `1px solid ${theme.border}`
         }}>
           <div style={{
             fontSize: 12, color: theme.text.muted, marginBottom: 10,

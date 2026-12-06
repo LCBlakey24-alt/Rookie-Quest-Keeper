@@ -17,6 +17,7 @@ import {
   ScrollText,
   Shield,
   Skull,
+  ChevronDown,
   Sparkles,
   Sword,
   Trash2,
@@ -30,6 +31,8 @@ import '@/styles/guildTokens.css';
 import '@/styles/homebrewGuild.css';
 import HomebrewSharingOptions from './homebrew/HomebrewSharingOptions';
 import HomebrewItemBuilder from './homebrew/HomebrewItemBuilder';
+import SendToCampaign from './homebrew/SendToCampaign';
+import { SENDABLE_TYPES } from './homebrew/campaignCopy';
 import { emptyItemDraft, normaliseItemDraft, toSheetItem } from '@/data/homebrewItemModel';
 import UploadRightsConfirmation from '@/components/licensing/UploadRightsConfirmation';
 
@@ -147,7 +150,7 @@ function CheckRow({ label, checked, onChange }) {
 
 function ArtworkField({ contentType, draft, onChange }) {
   const meta = typeMeta(contentType);
-  return <ImageUploadPanel title={`${meta.label} Artwork`} subtitle="Optional. Upload art, a token, symbol, item card, subclass crest, species image, spell card, or visual reference to save with this homebrew." uploadLabel="Upload artwork" selectedImage={draft.image_url || ''} onSelectImage={(src) => onChange({ ...draft, image_url: src })} onClearImage={() => onChange({ ...draft, image_url: '' })} />;
+  return <ImageUploadPanel title={`${meta.label} Artwork`} subtitle="Optional." uploadLabel="Upload artwork" selectedImage={draft.image_url || ''} onSelectImage={(src) => onChange({ ...draft, image_url: src })} onClearImage={() => onChange({ ...draft, image_url: '' })} />;
 }
 
 function AdvancedMechanics({ draft, onChange }) {
@@ -158,7 +161,6 @@ function AdvancedMechanics({ draft, onChange }) {
     .some((key) => Array.isArray(draft[key]) && draft[key].length > 0);
   return <section style={advancedStyle}>
     <div style={advancedHeaderStyle}><Zap size={15} /> Sheet automation</div>
-    <p style={helpStyle}>Describe in plain words what should appear on a character sheet. Rook can turn notes into structured fields.</p>
     <FieldRow label="Automation Notes" value={draft.automation_notes || ''} onChange={v => upd('automation_notes', v)} multiline placeholder="Example: Add Scarab Charges to the resource tracker, max equals Warlock level, GM can adjust Greed Tokens." />
     <details open={hasJson} data-testid="hb-advanced-json">
     <summary style={{ cursor: 'pointer', minHeight: 44, display: 'flex', alignItems: 'center', fontWeight: 800 }}>Advanced: structured fields (JSON)</summary>
@@ -351,9 +353,10 @@ export default function HomebrewWorkshop() {
   const [campaignId, setCampaignId] = useState('');
   const [contentSource, setContentSource] = useState('original');
   const [pasteText, setPasteText] = useState('');
+  // Phones open on the draft; the file-and-notes tools fold into one tappable heading.
+  const [startOpen, setStartOpen] = useState(() => !(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 719px)').matches));
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [draft, setDraft] = useState(emptyDraft('subclass'));
-  const [missing, setMissing] = useState(findMissing('subclass', emptyDraft('subclass')));
   const [library, setLibrary] = useState({});
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [libraryLoaded, setLibraryLoaded] = useState(false);
@@ -366,8 +369,8 @@ export default function HomebrewWorkshop() {
 
   const currentMeta = typeMeta(type);
   const items = library[type] || [];
-  const localMissing = useMemo(() => findMissing(type, draft), [type, draft]);
-  const shownMissing = missing.length ? missing : localMissing;
+  // Always the live check, so the badge and field labels clear as you type.
+  const shownMissing = useMemo(() => findMissing(type, draft), [type, draft]);
 
   const fetchLibrary = async ({ notifyFailure = true } = {}) => {
     setLibraryLoading(true);
@@ -398,7 +401,6 @@ export default function HomebrewWorkshop() {
   const reset = (nextType = type) => {
     const empty = emptyDraft(nextType);
     setDraft(empty);
-    setMissing(findMissing(nextType, empty));
     setEditingId(null);
     setPasteText('');
     setContentSource('original');
@@ -413,11 +415,15 @@ export default function HomebrewWorkshop() {
     const incomingType = data?.content_type || type;
     const incomingDraft = normaliseDraft(incomingType, data?.draft || emptyDraft(incomingType));
     const nextDraft = { ...incomingDraft, image_url: incomingDraft.image_url || draft.image_url || '' };
-    const nextMissing = data?.missing_fields || findMissing(incomingType, nextDraft);
-    if (incomingType !== type) setType(incomingType);
+    const nextMissing = findMissing(incomingType, nextDraft);
+    // Parsing or filling gaps while editing a saved entry keeps editing it, so
+    // Update changes that entry instead of saving a copy. A different type
+    // can't update it, so that starts a new entry.
+    if (incomingType !== type) {
+      setType(incomingType);
+      setEditingId(null);
+    }
     setDraft(nextDraft);
-    setMissing(nextMissing);
-    setEditingId(null);
     if (nextMissing.length) toast.warning(`${successText} ${nextMissing.length} field${nextMissing.length === 1 ? '' : 's'} still need attention.`);
     else toast.success(successText);
   };
@@ -443,6 +449,24 @@ export default function HomebrewWorkshop() {
     }
   };
 
+  // The Workshop's own template is read on the server without AI: no
+  // consent prompt, no AI quota, and it works when Rook is off. Anything
+  // else (free-form notes, other documents) still goes to Rook.
+  const readTemplate = async ({ file, text }) => {
+    const form = new FormData();
+    form.append('content_type', type);
+    form.append('edition', edition);
+    if (file) form.append('file', file);
+    else form.append('text', text);
+    try {
+      const { data } = await apiClient.post('/homebrew/parse-template', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      return data;
+    } catch (error) {
+      if (error?.response?.status === 422) return null;
+      throw error;
+    }
+  };
+
   const handleFile = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -453,6 +477,11 @@ export default function HomebrewWorkshop() {
     }
     setParsing(true);
     try {
+      const fromTemplate = await readTemplate({ file });
+      if (fromTemplate) {
+        applyDraftResponse(fromTemplate, 'Read your template.');
+        return;
+      }
       const form = new FormData();
       form.append('content_type', type);
       form.append('file', file);
@@ -474,6 +503,11 @@ export default function HomebrewWorkshop() {
     }
     setParsing(true);
     try {
+      const fromTemplate = await readTemplate({ text: pasteText });
+      if (fromTemplate) {
+        applyDraftResponse(fromTemplate, 'Read your template.');
+        return;
+      }
       const { data } = await apiClient.post('/homebrew/parse-text', { content_type: type, edition, text: pasteText });
       applyDraftResponse(data, 'Rook parsed your text.');
     } catch (error) { toast.error(error?.response?.data?.detail || 'Could not parse text'); } finally { setParsing(false); }
@@ -508,8 +542,9 @@ export default function HomebrewWorkshop() {
   const handleEdit = (item) => {
     const next = normaliseDraft(type, item);
     setDraft(next);
-    setMissing(findMissing(type, next));
     setEditingId(item.id);
+    // Update sends the header's edition, so show the entry's own.
+    setEdition(String(item.edition) === '2024' ? '2024' : '2014');
     setVisibility(item.visibility || 'private');
     setCampaignId(item.campaign_id || item.campaignId || '');
     setContentSource(item.content_source || 'original');
@@ -530,22 +565,24 @@ export default function HomebrewWorkshop() {
     <section style={wrapStyle}>
       <header className="hb-panel hb-header" style={headerStyle}>
         <button type="button" onClick={() => navigate('/home')} className="hb-back" style={secondaryButtonStyle} data-testid="hb-back-btn"><ArrowLeft size={15} /> Back</button>
-        <div style={{ minWidth: 0, flex: 1 }}><p style={eyebrowStyle}>Rook-assisted creation</p><h1 className="hb-title" style={titleStyle}><Sparkles size={28} /> Homebrew Workshop</h1><p style={subtitleStyle}>Download a fillable template, write your class, feat, subclass, species, spell, item, monster, NPC, or custom rule, then upload it back. Rook parses it into structured fields that can flow into builders and sheets.</p></div>
+        <div style={{ minWidth: 0, flex: 1 }}><h1 className="hb-title" style={titleStyle}><Sparkles size={28} /> Homebrew Workshop</h1></div>
         <select value={edition} onChange={event => setEdition(event.target.value)} style={selectButtonStyle} data-testid="hb-edition" aria-label="Rules edition"><option value="2014">2014 Rules</option><option value="2024">2024 Rules</option></select>
       </header>
 
-      <section className="hb-types" style={typeGridStyle}>{TYPES.map(item => { const Icon = item.icon; const active = type === item.key; return <button key={item.key} type="button" onClick={() => switchType(item.key)} className={`hb-type${active ? ' is-active' : ''}`} aria-pressed={active} style={typeCardStyle(active)} data-testid={`hb-type-${item.key}`}><Icon size={18} /><strong>{item.label}</strong><span>{item.help}</span></button>; })}</section>
+      <section className="hb-types" style={typeGridStyle}>{TYPES.map(item => { const Icon = item.icon; const active = type === item.key; return <button key={item.key} type="button" onClick={() => switchType(item.key)} className={`hb-type${active ? ' is-active' : ''}`} aria-pressed={active} style={typeCardStyle(active)} title={item.help} data-testid={`hb-type-${item.key}`}><Icon size={18} /><strong>{item.label}</strong></button>; })}</section>
 
       <section style={type === 'magic_item' ? itemBuilderGridStyle : builderGridStyle}>
         <aside className="hb-panel" style={panelStyle}>
-          <h2 style={sectionTitleStyle}><Wand2 size={17} /> Source / Rook input</h2>
-          <p style={helpStyle}>Start with a template, upload a file, paste rough notes, or type directly into the draft. Rook can parse or complete the missing parts. Artwork is added inside the draft panel.</p>
+          <details className="hb-start" open={startOpen} onToggle={event => setStartOpen(event.currentTarget.open)} data-testid="hb-start-panel">
+          <summary className="hb-start-summary" style={startSummaryStyle}><h2 style={sectionTitleStyle}><Wand2 size={17} /> Start from a file or notes</h2><ChevronDown size={18} className="hb-start-chevron" aria-hidden="true" /></summary>
+          <div style={startBodyStyle}>
           <button type="button" onClick={handleDownloadTemplate} disabled={downloading} style={downloadButtonStyle} data-testid="hb-download-template-btn">{downloading ? <Loader2 size={16} className="rq-spin" /> : <Download size={16} />} Download {currentMeta.label} template</button>
           <UploadRightsConfirmation checked={rightsConfirmed} onChange={setRightsConfirmed} disabled={parsing} />
-          <label htmlFor="hb-file-input" style={rightsConfirmed ? uploadStyle : { ...uploadStyle, opacity: 0.55, cursor: 'not-allowed' }} aria-disabled={!rightsConfirmed} data-testid="hb-upload-label">{parsing ? <Loader2 size={17} className="rq-spin" /> : <Upload size={17} />} {parsing ? 'Rook is reading…' : 'Upload .docx, .txt, .md, or .markdown'}<input id="hb-file-input" ref={fileInputRef} type="file" accept=".docx,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleFile} disabled={parsing || !rightsConfirmed} data-testid="hb-file-input" style={{ display: 'none' }} /></label>
+          <label htmlFor="hb-file-input" style={rightsConfirmed ? uploadStyle : { ...uploadStyle, opacity: 0.55, cursor: 'not-allowed' }} aria-disabled={!rightsConfirmed} data-testid="hb-upload-label">{parsing ? <Loader2 size={17} className="rq-spin" /> : <Upload size={17} />} {parsing ? 'Reading…' : 'Upload .docx, .txt, .md, or .markdown'}<input id="hb-file-input" ref={fileInputRef} type="file" accept=".docx,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleFile} disabled={parsing || !rightsConfirmed} data-testid="hb-file-input" style={{ display: 'none' }} /></label>
           <textarea value={pasteText} onChange={event => setPasteText(event.target.value)} placeholder={`Paste ${formatType(type).toLowerCase()} notes, theme, mechanics, or half-written ideas here...`} style={{ ...inputStyle, minHeight: 165, resize: 'vertical' }} data-testid="hb-paste-text" />
           <div style={actionRowStyle}><button type="button" onClick={handleParseText} disabled={parsing || !pasteText.trim() || !rightsConfirmed} style={primaryButtonStyle} data-testid="hb-parse-text-btn">{parsing ? <Loader2 size={15} className="rq-spin" /> : <Bot size={15} />} Parse with Rook</button><button type="button" onClick={handleCompleteDraft} disabled={completing} style={secondaryButtonStyle} data-testid="hb-complete-draft-btn">{completing ? <Loader2 size={15} className="rq-spin" /> : <Sparkles size={15} />} Ask Rook to Fill Gaps</button></div>
-          <div style={tipStyle}><strong>Power tip:</strong> write formulas like “Scarab Charges = Warlock level” or “Greed Tokens = proficiency bonus, GM adjustable”. Rook will try to preserve those as sheet resources.</div>
+          </div>
+          </details>
         </aside>
 
         <section className="hb-panel" style={type === 'magic_item' ? { ...panelStyle, order: -1 } : panelStyle}>
@@ -566,33 +603,30 @@ export default function HomebrewWorkshop() {
         <div style={libraryHeaderStyle}>
           <h2 style={sectionTitleStyle}>My {currentMeta.label} Library <span style={countStyle}>({items.length})</span></h2>
           <div style={libraryHeaderActionsStyle}>
-            <span style={helpStyle}>Saved homebrew is stored in your Homebrew Workshop library and can be loaded by builder integrations.</span>
             <button type="button" onClick={handleLibraryRefresh} disabled={libraryLoading} style={smallButtonStyle} data-testid="hb-refresh-library">{libraryLoading ? <Loader2 size={13} className="rq-spin" /> : <RefreshCw size={13} />} {libraryLoading ? 'Refreshing…' : 'Refresh library'}</button>
           </div>
         </div>
         {libraryError && <div role="status" style={libraryWarningStyle} data-testid="hb-library-warning"><AlertTriangle size={15} /><span>{libraryLoaded ? 'Library refresh failed. Showing your last loaded homebrew.' : 'Homebrew library could not be loaded. Retry before assuming it is empty.'}</span></div>}
-        {!libraryLoaded && libraryLoading ? <p style={emptyStyle}>Loading saved {currentMeta.label.toLowerCase()}…</p> : !libraryLoaded && libraryError ? null : items.length === 0 ? <p style={emptyStyle}>No saved {currentMeta.label.toLowerCase()} yet.</p> : <div style={libraryGridStyle}>{items.map(item => <LibraryCard key={item.id} item={item} onEdit={() => handleEdit(item)} onDelete={() => handleDelete(item)} />)}</div>}
+        {!libraryLoaded && libraryLoading ? <p style={emptyStyle}>Loading saved {currentMeta.label.toLowerCase()}…</p> : !libraryLoaded && libraryError ? null : items.length === 0 ? <p style={emptyStyle}>No saved {currentMeta.label.toLowerCase()} yet.</p> : <div style={libraryGridStyle}>{items.map(item => <LibraryCard key={item.id} item={item} type={type} onEdit={() => handleEdit(item)} onDelete={() => handleDelete(item)} />)}</div>}
       </section>
     </section>
   </main>;
 }
 
-function LibraryCard({ item, onEdit, onDelete }) {
+function LibraryCard({ item, type, onEdit, onDelete }) {
   const img = item.image_url || item.image || item.portrait_url || item.avatar_url || '';
   const chips = [item.category, item.school, item.rarity, item.role || item.combat_role, item.creature_type]
     .filter(Boolean)
     .map(formatLibraryChip)
     .slice(0, 3);
   const summary = item.summary || item.description || item.prerequisite || item.feature_description || item.rule_text || 'No description yet.';
-  return <article className="hb-card" style={libraryCardStyle}>{img && <img src={img} alt="" style={libraryImageStyle} />}<div><strong>{item.name || 'Untitled'}</strong>{chips.length > 0 && <div style={libraryBadgeRowStyle}>{chips.map(chip => <span key={chip} style={libraryBadgeStyle}>{chip}</span>)}</div>}<p>{summary}</p><small>{item.visibility || 'private'} · {item.edition || '2014'}</small></div><div style={cardActionsStyle}><button type="button" onClick={onEdit} style={smallButtonStyle}>Edit</button><button type="button" onClick={onDelete} style={smallButtonStyle}><Trash2 size={13} /> Delete</button></div></article>;
+  return <article className="hb-card" style={libraryCardStyle}>{img && <img src={img} alt="" style={libraryImageStyle} />}<div><strong>{item.name || 'Untitled'}</strong>{chips.length > 0 && <div style={libraryBadgeRowStyle}>{chips.map(chip => <span key={chip} style={libraryBadgeStyle}>{chip}</span>)}</div>}<p>{summary}</p><small>{item.visibility || 'private'} · {item.edition || '2014'}</small></div><div style={cardActionsStyle}>{SENDABLE_TYPES.includes(type) && <SendToCampaign type={type} item={item} buttonStyle={smallButtonStyle} selectStyle={{ ...inputStyle, minHeight: 30, padding: '0 8px', fontSize: 12 }} />}<button type="button" onClick={onEdit} style={smallButtonStyle}>Edit</button><button type="button" onClick={onDelete} style={smallButtonStyle}><Trash2 size={13} /> Delete</button></div></article>;
 }
 
 const pageStyle = { minHeight: '100dvh', background: rq.bg, color: rq.text, fontFamily: fontStack, padding: 'clamp(12px, 2vw, 24px)' };
 const wrapStyle = { maxWidth: 1240, margin: '0 auto', display: 'grid', gap: 14 };
 const headerStyle = { display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', background: rq.panel, border: `1px solid ${rq.line}`, padding: 14 };
-const eyebrowStyle = { margin: '0 0 4px', color: rq.text, fontSize: 11, fontWeight: 950, letterSpacing: '0.12em', textTransform: 'uppercase' };
 const titleStyle = { margin: 0, color: rq.text, fontFamily: titleFont, fontSize: 'clamp(36px, 5vw, 64px)', lineHeight: 0.92, display: 'flex', alignItems: 'center', gap: 10 };
-const subtitleStyle = { margin: '8px 0 0', color: rq.soft, lineHeight: 1.45, maxWidth: 900 };
 const typeGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 };
 const typeCardStyle = (active) => ({ display: 'grid', gap: 6, minHeight: 104, textAlign: 'left', background: active ? 'rgba(var(--guild-h3-rgb),0.10)' : rq.card, color: rq.text, border: `1px solid ${active ? rq.pink : rq.line}`, padding: 12, cursor: 'pointer', fontFamily: fontStack });
 // Items need the full width for the form and its live sheet preview;
@@ -601,6 +635,8 @@ const itemBuilderGridStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 
 const builderGridStyle = { display: 'grid', gridTemplateColumns: 'minmax(min(360px, 100%), 0.82fr) minmax(min(420px, 100%), 1.18fr)', gap: 12 };
 const panelStyle = { background: rq.panel, border: `1px solid ${rq.line}`, padding: 14, minWidth: 0 };
 const sectionTitleStyle = { margin: 0, color: rq.text, fontSize: 16, fontWeight: 950, display: 'flex', gap: 8, alignItems: 'center' };
+const startSummaryStyle = { minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer', listStyle: 'none' };
+const startBodyStyle = { display: 'grid', gap: 10, marginTop: 10 };
 const helpStyle = { margin: '6px 0 0', color: rq.muted, fontSize: 12, lineHeight: 1.45 };
 const uploadStyle = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 58, marginTop: 10, marginBottom: 10, background: rq.card, border: `1px dashed ${rq.line}`, color: rq.text, fontWeight: 900, cursor: 'pointer' };
 const inputStyle = { width: '100%', background: rq.bg, color: rq.text, border: `1px solid ${rq.line}`, padding: '9px 10px', outline: 'none', borderRadius: 0, fontFamily: fontStack, colorScheme: 'dark' };
@@ -613,7 +649,6 @@ const primaryButtonStyle = { display: 'inline-flex', alignItems: 'center', justi
 const secondaryButtonStyle = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 38, border: `1px solid ${rq.line}`, background: rq.card, color: rq.text, padding: '0 12px', fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
 const downloadButtonStyle = { ...secondaryButtonStyle, width: '100%', marginTop: 12 };
 const selectButtonStyle = { ...secondaryButtonStyle, minWidth: 132, width: 'auto', maxWidth: 220, flex: '0 0 auto' };
-const tipStyle = { marginTop: 10, color: rq.soft, background: rq.bg, border: `1px solid ${rq.line}`, padding: 10, fontSize: 12, lineHeight: 1.45 };
 const advancedStyle = { display: 'grid', gap: 10, padding: 12, background: rq.bg, border: `1px solid ${rq.line}` };
 const advancedHeaderStyle = { display: 'flex', alignItems: 'center', gap: 8, color: rq.text, fontWeight: 950 };
 const draftHeaderStyle = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 12 };
@@ -631,5 +666,5 @@ const libraryCardStyle = { display: 'grid', gridTemplateColumns: 'auto 1fr', gap
 const libraryImageStyle = { width: 74, height: 74, objectFit: 'cover', border: `1px solid ${rq.line}` };
 const libraryBadgeRowStyle = { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 };
 const libraryBadgeStyle = { border: `1px solid ${rq.line}`, background: rq.bg, color: rq.soft, padding: '2px 6px', fontSize: 10, fontWeight: 900, letterSpacing: '0.05em', textTransform: 'uppercase' };
-const cardActionsStyle = { gridColumn: '1 / -1', display: 'flex', gap: 8, justifyContent: 'flex-end' };
+const cardActionsStyle = { gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' };
 const smallButtonStyle = { ...secondaryButtonStyle, minHeight: 30, padding: '0 9px', fontSize: 12 };

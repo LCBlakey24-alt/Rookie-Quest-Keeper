@@ -8,13 +8,14 @@ import './BetaNotice.css';
  * Keep it on both the public landing and signed-in home dashboard so visitors
  * know what to expect without mistaking the beta for a finished paid service.
  *
- * A signed-in member who has read it can fold it down to one line, so Home
- * opens on their own things. The status and the feedback button stay visible
+ * Signed-in members start with it folded to one line, so Home opens on their
+ * own things. The status and the feedback button stay visible
  * either way, and the line opens back up to the full notice.
  */
 const COMPACT_KEY = 'rqk.betaNotice.compact';
+// Members see the one-line version by default; opening it is remembered.
 function loadCompact() {
-  try { return window.localStorage.getItem(COMPACT_KEY) === '1'; } catch { return false; }
+  try { return window.localStorage.getItem(COMPACT_KEY) !== '0'; } catch { return true; }
 }
 function saveCompact(value) {
   try { window.localStorage.setItem(COMPACT_KEY, value ? '1' : '0'); } catch { /* applies for this visit */ }

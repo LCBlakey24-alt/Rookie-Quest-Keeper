@@ -22,7 +22,6 @@ export default function CampaignModeChooser({ campaign, onBack, onCreation, onLi
           My Campaigns
         </button>
         <div className="rqk-campaign-mode-heading">
-          <p className="rqk-campaign-mode-eyebrow">Campaign workspace</p>
           <h1>{name}</h1>
           {description && <p className="rqk-campaign-mode-description">{description}</p>}
         </div>
@@ -31,7 +30,6 @@ export default function CampaignModeChooser({ campaign, onBack, onCreation, onLi
       <section className="rqk-campaign-mode-section" aria-labelledby="campaign-mode-heading">
         <div className="rqk-campaign-mode-intro">
           <h2 id="campaign-mode-heading">Choose how to work</h2>
-          <p>Prepare your campaign or open your tools for the table. You can switch modes at any time.</p>
         </div>
         <div className="rqk-campaign-mode-grid">
           <button
@@ -46,9 +44,6 @@ export default function CampaignModeChooser({ campaign, onBack, onCreation, onLi
               <span className="rqk-campaign-mode-kicker">Build & prepare</span>
             </span>
             <strong className="rqk-campaign-mode-option-title">Creation Mode</strong>
-            <span className="rqk-campaign-mode-option-description">
-              Create, edit and organise the world. Build quests, NPCs, locations, maps and encounters at your own pace.
-            </span>
             <span className="rqk-campaign-mode-tools" aria-hidden="true">
               <span><ScrollText size={16} /> Quests</span>
               <span><Users size={16} /> NPCs & party</span>
@@ -72,9 +67,6 @@ export default function CampaignModeChooser({ campaign, onBack, onCreation, onLi
               <span className="rqk-campaign-mode-kicker">Run & react</span>
             </span>
             <strong className="rqk-campaign-mode-option-title">Live Play Mode</strong>
-            <span className="rqk-campaign-mode-option-description">
-              Find information quickly during the game. Run encounters, check characters and rules, and capture what changes.
-            </span>
             <span className="rqk-campaign-mode-tools" aria-hidden="true">
               <span><Compass size={16} /> Quick access</span>
               <span><Search size={16} /> Find tools</span>
@@ -86,9 +78,6 @@ export default function CampaignModeChooser({ campaign, onBack, onCreation, onLi
             </span>
           </button>
         </div>
-        <p className="rqk-campaign-mode-footnote">
-          Both modes use the same saved campaign. Live Play works with any quest or encounter; you do not have to plan a fixed session.
-        </p>
       </section>
     </main>
   );

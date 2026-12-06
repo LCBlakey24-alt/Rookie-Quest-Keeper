@@ -8,7 +8,7 @@
   padding: 16px;
   border-radius: 8px;
   border: 1px solid rgba(var(--guild-c1-rgb),  0.16);
-  background: #0F1A26;
+  background: #1f2024;
   box-shadow: none;
 }
 
@@ -48,7 +48,7 @@
   opacity: 0.72;
   transform: none;
   border-color: rgba(var(--guild-c1-rgb),  0.10);
-  background: #0F1A26;
+  background: #1f2024;
 }
 
 .rqk-auth-input-shell:has(.rqk-auth-field[aria-invalid="true"]) {
@@ -74,7 +74,7 @@
 
   #root .rqk-auth-page .rqk-auth-field:disabled {
     opacity: 0.72;
-    background: #0F1A26 !important;
+    background: #1f2024 !important;
   }
 }
 
@@ -129,7 +129,7 @@
 #root .rqk-auth-page .rqk-auth-field:-webkit-autofill:focus {
   border-radius: 7px;
   caret-color: #ffffff !important;
-  -webkit-box-shadow: 0 0 0 1000px #0F1A26 inset !important;
+  -webkit-box-shadow: 0 0 0 1000px #1f2024 inset !important;
   -webkit-text-fill-color: #ffffff !important;
   transition: background-color 9999s ease-in-out 0s !important;
 }
@@ -155,7 +155,7 @@
   padding: 12px 13px 12px 16px;
   border-radius: 8px;
   border: 1px solid rgba(var(--guild-c2-rgb), 0.20);
-  background: #0F1A26;
+  background: #1f2024;
   overflow: hidden;
 }
 
@@ -195,7 +195,7 @@
   padding: 12px;
   border-radius: 8px;
   border: 1px solid rgba(var(--guild-c1-rgb),  0.14);
-  background: #0F1A26;
+  background: #1f2024;
 }
 
 .rqk-auth-password-readiness__top {
@@ -307,7 +307,7 @@
   padding: 13px;
   border-radius: 8px;
   border: 1px solid rgba(var(--guild-c1-rgb),  0.14);
-  background: #0F1A26;
+  background: #1f2024;
 }
 
 .rqk-auth-next-steps > span {
@@ -369,7 +369,7 @@
   padding: 5px 9px;
   border-radius: 5px;
   border: 1px solid rgba(var(--guild-c1-rgb),  0.18);
-  background: #0F1A26;
+  background: #1f2024;
   color: rgba(255, 255, 255, 0.72);
   font-size: 0.74rem;
   font-weight: 900;

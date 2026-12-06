@@ -99,7 +99,7 @@
 }
 
 .rq-visual-family-strip strong {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 15px;
   line-height: 1.15;
 }
@@ -429,7 +429,7 @@
 
 .rq-scene-rulebook-mark {
   color: var(--rq-brand-gold);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 28px;
   font-weight: 800;
 }

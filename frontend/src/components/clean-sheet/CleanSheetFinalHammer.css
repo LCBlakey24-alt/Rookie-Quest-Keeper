@@ -10,7 +10,7 @@
   --cs-text: #ffffff !important;
   --cs-text-soft: rgba(255, 255, 255, 0.78) !important;
   --cs-muted: rgba(255, 255, 255, 0.60) !important;
-  --cs-border: rgba(137,157,176, 0.14) !important;
+  --cs-border: rgba(156, 156, 163, 0.14) !important;
   --cs-border-strong: rgba(var(--guild-c1-rgb),  0.30) !important;
   --cs-accent: var(--guild-c1) !important;
   --cs-accent-soft: rgba(var(--guild-c1-rgb),  0.12) !important;
@@ -28,7 +28,7 @@
   --rq-card: var(--guild-bg) !important;
   --rq-panel: var(--guild-bg) !important;
   --rq-surface: var(--guild-bg) !important;
-  --rq-border-default: rgba(137,157,176, 0.14) !important;
+  --rq-border-default: rgba(156, 156, 163, 0.14) !important;
   --rq-accent-primary: var(--guild-c1) !important;
   --rq-secondary: var(--guild-hi) !important;
   --rq-sunset-gradient: var(--guild-c1) !important;
@@ -77,7 +77,7 @@
 .character-page-v2 .clean-sheet-readable-skills {
   background: var(--guild-bg) !important;
   background-image: none !important;
-  border: 1px solid rgba(137,157,176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 7px !important;
   color: #ffffff !important;
 }
@@ -100,7 +100,7 @@
 .character-page-v2 .clean-sheet-compact-stat--hp {
   background: var(--guild-bg) !important;
   background-image: none !important;
-  border: 1px solid rgba(137,157,176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-left-width: 1px !important;
   border-radius: 5px !important;
   color: #ffffff !important;
@@ -161,7 +161,7 @@
 .character-page-v2 .clean-sheet-item-actions button,
 .character-page-v2 .clean-sheet-roll-chip {
   min-height: 42px !important;
-  border: 1px solid rgba(137,157,176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 5px !important;
   background: var(--guild-bg) !important;
   background-image: none !important;
@@ -213,7 +213,7 @@
 .character-page-v2 textarea {
   background: var(--guild-bg) !important;
   background-image: none !important;
-  border: 1px solid rgba(137,157,176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 5px !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
@@ -236,7 +236,7 @@
 .character-page-v2 .clean-sheet-slot-pips i,
 .character-page-v2 .clean-sheet-death-track button {
   background: var(--guild-bg) !important;
-  border-color: rgba(137,157,176, 0.14) !important;
+  border-color: rgba(156, 156, 163, 0.14) !important;
 }
 
 .character-page-v2 .clean-sheet-hp-bar div,
@@ -248,7 +248,7 @@
 .character-page-v2 .clean-sheet-tabs {
   background: var(--guild-bg-deep) !important;
   background-image: none !important;
-  border: 1px solid rgba(137,157,176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 7px !important;
 }
 
@@ -405,7 +405,7 @@
     overscroll-behavior-inline: contain !important;
     scrollbar-width: thin !important;
     background: var(--guild-bg) !important;
-    border: 1px solid rgba(137,157,176, 0.14) !important;
+    border: 1px solid rgba(156, 156, 163, 0.14) !important;
   }
 
   #root .character-page-v2 .clean-sheet-tabs button,

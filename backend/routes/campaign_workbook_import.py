@@ -402,6 +402,28 @@ async def download_campaign_workbook():
     )
 
 
+async def _already_in_campaign(campaign_id: str, prepared: dict) -> dict:
+    """Per section, how many records the import will skip.
+
+    Mirrors the import's own rule: a record is skipped when its name (or
+    title) is already in the campaign, or appears earlier in the same file.
+    """
+    skipped: dict = {}
+    for section in PROCESS_ORDER:
+        entries = prepared["entries"].get(section, [])
+        if not entries:
+            continue
+        known = await _existing_names(campaign_id, section) if campaign_id else set()
+        key = IDENTITY[section]
+        for model in entries:
+            value = model.get(key) if isinstance(model, dict) else getattr(model, key)
+            identity = str(value).strip().casefold()
+            if identity in known:
+                skipped[section] = skipped.get(section, 0) + 1
+            known.add(identity)
+    return skipped
+
+
 @router.post("/campaign-workbook/preview")
 async def preview_campaign_workbook(
     file: UploadFile = File(...),
@@ -413,7 +435,7 @@ async def preview_campaign_workbook(
     try:
         parsed = parse_workbook(await _file_payload(file))
         stored_calendar = await db.calendars.find_one({"campaign_id": campaign_id}, {"_id": 0}) if campaign_id else None
-        _prepare(parsed, campaign_id or "preview", stored_calendar)
+        prepared = _prepare(parsed, campaign_id or "preview", stored_calendar)
         if not campaign_id and not (parsed["records"].get("CAMPAIGN") or [{}])[0].get("name"):
             raise WorkbookError("Fill in Campaign name to create a new campaign.")
         warnings = list(parsed["warnings"])
@@ -428,6 +450,7 @@ async def preview_campaign_workbook(
             "total_records": parsed["total_records"],
             "campaign_name": (parsed["records"].get("CAMPAIGN") or [{}])[0].get("name", ""),
             "target": "existing" if campaign_id else "new",
+            "already_in_campaign": await _already_in_campaign(campaign_id, prepared),
             "warnings": warnings,
         }
     except (WorkbookError, ValidationError, ValueError) as exc:

@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, Backpack, BookOpen, Check, ChevronLeft, ChevronRight, Dices, Shield, Sparkles, Swords, Wand2 } from 'lucide-react';
+import { ArrowLeft, Backpack, BookOpen, Check, ChevronLeft, Crown, Dices, Shield, Sparkles, Swords, Wand2 } from 'lucide-react';
 
 import apiClient from '@/lib/apiClient';
 import DiceRollFlicker from '@/components/DiceRollFlicker';
 import GuildChoiceWheel from '@/components/guild-motif/GuildChoiceWheel';
-import GuildMotif from '@/components/guild-motif/GuildMotif';
+import CreatorHubWheel from '@/components/full-character-creator/CreatorHubWheel';
 import { loadDiceDyeId } from '@/lib/diceDyePreference';
 import { BACKGROUNDS, CLASSES, EDITIONS, RACES, getProficiencyBonus } from '@/data/characterRules5e';
-import { CANTRIPS_KNOWN, SPELLCASTING_CLASSES, SPELLS_KNOWN, getSpellSlotsForCaster, getSpellsForClass } from '@/data/spellDatabase';
+import { SPELLCASTING_CLASSES, getSpellSlotsForCaster, getSpellsForClass } from '@/data/spellDatabase';
+import { coreLevelOneSpellRequirements } from '@/data/levelOneSpellRequirements';
 import {
   buildHomebrewPactMagicTracker,
   buildHomebrewSpellcastingState,
@@ -19,11 +20,14 @@ import {
 } from '@/data/homebrewClassSpellcasting';
 import { offerableBackgrounds, offerableSpecies, offerableSubclasses, offerableSpellLists } from '@/data/licensing/builtInContentPolicy';
 import { getFeatsForRuleset } from '@/data/rules/feats/featRegistry';
+import { hitPointBonus } from '@/data/hitPointBonuses';
 import { buildInitialClassResources } from '@/data/classResourceRules';
 import { mergeToolProficiencies, normaliseBackgroundFeatureForSheet, normaliseClassFeatureForSheet, normaliseTraitForSheet } from '@/data/characterCreationPayload';
 import { classSkillsForEdit } from '@/data/characterEditSkillHelpers';
 import { buildFullBuilderLanguages, getBackgroundLanguageBudget, splitExistingLanguagesForBuilder } from '@/data/languageFullBuilderHelpers';
 import { countChoiceLanguages, getFixedLanguages } from '@/data/languageChoiceUtils';
+import { ALL_SKILLS, fixedRaceAsiAbilities, raceGrantedSkills, raceSkillChoiceCount } from '@/data/raceSkills';
+import { speciesSpeed } from '@/data/speciesSpeed';
 import {
   buildFullBuilderEquipmentState,
   defaultStartingEquipmentChoices,
@@ -53,7 +57,6 @@ const STANDARD = { strength: 15, dexterity: 14, constitution: 13, intelligence: 
 const LEVEL_ONE_SUBCLASS = new Set(['Cleric', 'Sorcerer', 'Warlock']);
 const SUBCLASS_LEVEL_2014 = { Barbarian: 3, Bard: 3, Cleric: 1, Druid: 2, Fighter: 3, Monk: 3, Paladin: 3, Ranger: 3, Rogue: 3, Sorcerer: 1, Warlock: 1, Wizard: 2 };
 const FIGHTER_FIGHTING_STYLES = ['Archery', 'Defense', 'Dueling', 'Great Weapon Fighting', 'Protection', 'Two-Weapon Fighting'];
-const CORE_LEVEL_ONE_SPELL_CLASSES = new Set(['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Wizard']);
 const DRAFT_KEY = 'rqk.full_character_creator_v2.safe';
 
 const STARTING_GOLD_2014_BY_CLASS = {
@@ -109,6 +112,7 @@ function defaultDraft() {
     rolledScores: [],
     floatingAsi: {},
     selectedSkills: [],
+    raceChosenSkills: [],
     selectedCantrips: [],
     selectedSpells: [],
     raceChosenLanguages: [],
@@ -158,15 +162,11 @@ function classSkillOptions(classData) {
   return arr(classData.skillChoices);
 }
 
-function spellRequirements(characterClass, classData, scores) {
-  if (!CORE_LEVEL_ONE_SPELL_CLASSES.has(characterClass)) {
-    if (SPELLCASTING_CLASSES[characterClass]) return { cantrips: 0, spells: 0, type: 'none' };
-    return getHomebrewLevelOneSpellRequirements(classData);
-  }
-  if (characterClass === 'Wizard') return { cantrips: 3, spells: 6, type: 'spellbook' };
-  if (characterClass === 'Cleric') return { cantrips: 3, spells: Math.max(1, mod(scores.wisdom) + 1), type: 'prepared' };
-  if (characterClass === 'Druid') return { cantrips: 2, spells: Math.max(1, mod(scores.wisdom) + 1), type: 'prepared' };
-  return { cantrips: CANTRIPS_KNOWN[characterClass]?.[1] || 0, spells: SPELLS_KNOWN[characterClass]?.[1] || 0, type: 'known' };
+function spellRequirements(characterClass, classData, scores, edition = '2014') {
+  const core = coreLevelOneSpellRequirements(characterClass, edition, scores);
+  if (core) return core;
+  if (SPELLCASTING_CLASSES[characterClass]) return { cantrips: 0, spells: 0, type: 'none' };
+  return getHomebrewLevelOneSpellRequirements(classData);
 }
 
 function toSpellEntry(spell, fallbackLevel) {
@@ -207,17 +207,19 @@ function bonusText(bonus) {
   return entries.length ? entries.map(([ability, value]) => `${LABELS[ability]} +${value}`).join(', ') : 'No direct ability bonus here';
 }
 
-export default function FullCharacterCreatorV2({ editMode = false, beforeSteps = null }) {
+export default function FullCharacterCreatorV2({ editMode = false, beforeSteps = null, levelSummary = '' }) {
   const navigate = useNavigate();
   const { characterId } = useParams();
   const [draft, setDraft] = useState(loadDraft);
   const [loading, setLoading] = useState(Boolean(editMode && characterId));
   const [saving, setSaving] = useState(false);
   const [spellSearch, setSpellSearch] = useState('');
-  const [touchStartX, setTouchStartX] = useState(null);
-  const [leaving, setLeaving] = useState(false);
-  const leaveTimer = useRef(null);
-  useEffect(() => () => { if (leaveTimer.current) window.clearTimeout(leaveTimer.current); }, []);
+  // The hub wheel: null shows the wheel; otherwise the id of the part being
+  // filled in ('level' or a step id). hubPhase drives the completion spin.
+  const [section, setSection] = useState(null);
+  const [hubPhase, setHubPhase] = useState('idle');
+  const hubTimers = useRef([]);
+  useEffect(() => () => { hubTimers.current.forEach((timer) => window.clearTimeout(timer)); }, []);
 
   const raceData = RACES[draft.race] || {};
   const classData = CLASSES[draft.characterClass] || {};
@@ -232,9 +234,10 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const classChoicesRequired = subclassAllowed && arr(classData.subclasses).length > 0;
   const subraces = Object.keys(raceData.subraces || {});
   const bonus = abilityBonus({ edition: draft.edition, raceData, subrace: draft.subrace, backgroundData, floatingAsi: draft.floatingAsi });
-  const finalScores = Object.fromEntries(ABILITIES.map((ability) => [ability, clamp(draft.scores[ability]) + (bonus[ability] || 0)]));
+  // Racial bonuses cannot take a score above 20.
+  const finalScores = Object.fromEntries(ABILITIES.map((ability) => [ability, Math.min(20, clamp(draft.scores[ability]) + (bonus[ability] || 0))]));
+  const finalScoresKey = ABILITIES.map((ability) => finalScores[ability]).join('|');
   const proficiencyBonus = getProficiencyBonus(startingLevel);
-  const hp = Math.max(1, (classData.hitDie || 8) + mod(finalScores.constitution));
   const equipmentGroups = getStartingEquipmentGroups(draft.characterClass);
   const selectedEquipmentState = buildFullBuilderEquipmentState({
     className: draft.characterClass,
@@ -243,6 +246,8 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     backgroundEquipment: arr(backgroundData.equipment),
     abilities: finalScores,
     fightingStyle: draft.fighterFightingStyle,
+    subclass: classChoicesRequired ? draft.subclass : '',
+    edition: draft.edition,
   });
   const unarmedEquipmentState = buildFullBuilderEquipmentState({
     className: draft.characterClass,
@@ -251,16 +256,25 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     backgroundEquipment: [],
     abilities: finalScores,
     fightingStyle: draft.fighterFightingStyle,
+    subclass: classChoicesRequired ? draft.subclass : '',
+    edition: draft.edition,
   });
   const equipmentState = equipmentMode === 'equipment' ? selectedEquipmentState : unarmedEquipmentState;
   const equipmentList = equipmentState.labels;
   const ac = equipmentState.armorClass;
   const backgroundSkills = arr(backgroundData.skillProficiencies);
-  const skillOptions = classSkillOptions(classData).filter((skill) => !backgroundSkills.includes(skill));
+  // 2014 races: skills named in traits (Elf Perception) and the Half-Elf's two picks.
+  const raceSkills = raceGrantedSkills(raceData, draft.subrace, draft.edition);
+  const raceSkillChoices = raceSkillChoiceCount(raceData, draft.subrace, draft.edition);
+  const raceChosenSkills = arr(draft.raceChosenSkills).slice(0, raceSkillChoices);
+  const fixedSkills = [...backgroundSkills, ...raceSkills, ...raceChosenSkills];
+  const skillOptions = classSkillOptions(classData).filter((skill) => !fixedSkills.includes(skill));
   const skillTarget = Number(classData.skillCount || 0);
-  const allSkills = Array.from(new Set([...backgroundSkills, ...draft.selectedSkills]));
+  const allSkills = Array.from(new Set([...fixedSkills, ...draft.selectedSkills]));
   const floatingBudget = draft.edition === '2014' ? Number(raceData.asi2014?.choice || 0) : 0;
   const floatingSpent = Object.values(draft.floatingAsi || {}).reduce((sum, value) => sum + Number(value || 0), 0);
+  // Half-Elf: the floating +1s go to two abilities other than the fixed Charisma bonus.
+  const floatingBlocked = fixedRaceAsiAbilities(raceData, draft.subrace);
   const raceLanguageEntries = [...arr(raceData.languages), ...arr(raceData.subraces?.[draft.subrace]?.languages)];
   const baseLanguages = getFixedLanguages(raceLanguageEntries);
   const languageChoices = countChoiceLanguages(raceLanguageEntries);
@@ -293,7 +307,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const startingCurrency = equipmentMode === 'equipment'
     ? equipmentState.currency
     : { copper: 0, silver: 0, electrum: 0, gold: startingGold, platinum: 0 };
-  const spellReq = spellRequirements(draft.characterClass, classData, finalScores);
+  const spellReq = spellRequirements(draft.characterClass, classData, finalScores, draft.edition);
   // Only SRD spells are offered; anything already chosen stays visible.
   const spellLists = offerableSpellLists(getSpellsForClass(draft.characterClass) || {}, [...draft.selectedCantrips, ...draft.selectedSpells]);
   const cantripPool = arr(spellLists.cantrips || spellLists[0]);
@@ -304,6 +318,10 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const hasSpells = spellReq.cantrips > 0 || spellReq.spells > 0 || isHomebrewSpellcaster;
   const chosenFeat = draft.extraFeat !== 'None' ? draft.extraFeat : (draft.edition === '2024' ? backgroundData.originFeat2024 || '' : '');
   const featRequired = draft.edition === '2024';
+  const hp = Math.max(1, (classData.hitDie || 8) + mod(finalScores.constitution)) + hitPointBonus({
+    rules_edition: draft.edition, race: draft.race, subrace: draft.subrace, character_class: draft.characterClass,
+    subclass: classChoicesRequired ? draft.subclass : '', feats: chosenFeat ? [chosenFeat] : [],
+  }, 1);
   const classEquipmentComplete = startingEquipmentChoicesComplete(
     draft.characterClass,
     draft.startingEquipmentChoices,
@@ -316,7 +334,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const abilitiesComplete = ABILITIES.every((ability) => Number.isFinite(Number(finalScores[ability])) && finalScores[ability] >= 3 && finalScores[ability] <= 30) && (!floatingBudget || floatingSpent === floatingBudget);
   const completionByStep = {
     setup: Boolean(draft.name.trim() && draft.edition),
-    species: Boolean(draft.race && (!subraces.length || draft.subrace) && speciesLanguagesComplete),
+    species: Boolean(draft.race && (!subraces.length || draft.subrace) && speciesLanguagesComplete && raceChosenSkills.length === raceSkillChoices),
     class: Boolean(draft.characterClass && fighterStyleComplete && (!classChoicesRequired || draft.subclass) && draft.selectedSkills.length === skillTarget && spellsComplete),
     background: Boolean(draft.background && draft.alignment && backgroundLanguagesComplete && (!featRequired || chosenFeat)),
     abilities: abilitiesComplete,
@@ -337,14 +355,9 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   // Steps the player has opened in this visit. A new character starts with
   // sensible defaults (background, scores, gear); those read "Default" until
   // the player has looked at them, rather than claiming they are "Done".
-  const [visitedSteps, setVisitedSteps] = useState(() => new Set([stepId]));
-  useEffect(() => {
-    setVisitedSteps((previous) => (previous.has(stepId) ? previous : new Set([...previous, stepId])));
-  }, [stepId]);
-  const currentStep = steps[step] || steps[0];
+  const [visitedSteps, setVisitedSteps] = useState(() => new Set());
   const journeyPercent = steps.length > 1 ? Math.round((step / (steps.length - 1)) * 100) : 100;
   const firstIncompleteStepId = steps.find((item) => item.id !== 'review' && !completionByStep[item.id])?.id;
-  const firstIncompleteStepIndex = Math.max(0, steps.findIndex((item) => item.id === firstIncompleteStepId));
 
   useEffect(() => {
     // Must not throw: an error raised inside an effect tears down the component
@@ -354,12 +367,14 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     // already guards the matching read.
     try {
       if (!editMode) {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, equipmentMode, step, startingLevel: 1 }));
+        // finalScores (with racial and background bonuses) lets the starting-level
+        // panel size prepared spells from the scores the character really has.
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, finalScores, equipmentMode, step, startingLevel: 1 }));
       }
     } catch {
       /* Draft autosave is best-effort; keep the builder usable without it. */
     }
-  }, [draft, equipmentMode, step, editMode]);
+  }, [draft, equipmentMode, step, editMode, finalScoresKey]);
 
   useEffect(() => {
     if (!editMode || !characterId) return;
@@ -398,7 +413,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
           // An existing character's scores are kept exactly as they are.
           abilityMethod: 'manual',
           rolledScores: [],
-          selectedSkills: classSkillsForEdit(data.skill_proficiencies, loadedBackgroundSkills),
+          selectedSkills: classSkillsForEdit(data.skill_proficiencies, [...loadedBackgroundSkills, ...raceGrantedSkills(loadedRaceData, loadedSubrace, data.edition || (String(data.ruleset_id || '').includes('2024') ? '2024' : '2014'))]),
           selectedCantrips: arr(data.cantrips_known || data.cantrips).map((spell) => spell.name || spell),
           selectedSpells: [...arr(data.spells_known || data.known_spells), ...arr(data.spellbook), ...arr(data.spells_prepared || data.prepared_spells)].map((spell) => spell.name || spell),
           ...loadedLanguageState,
@@ -424,26 +439,6 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
 
   const update = (patch) => setDraft((prev) => ({ ...prev, ...patch }));
   const applyStep = (nextStep) => update({ step: Math.max(0, Math.min(steps.length - 1, nextStep)) });
-  // Leaving a step that shows a wheel: its wedges shrink in first, then the
-  // next step's wheel deals its wedges back out. Skipped when the player
-  // asks for reduced motion (and where matchMedia does not exist).
-  const setStep = (nextStep) => {
-    const target = Math.max(0, Math.min(steps.length - 1, nextStep));
-    const canAnimate = typeof window !== 'undefined'
-      && typeof window.matchMedia === 'function'
-      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!canAnimate || target === step || !document.querySelector('.full-creator-panel .guild-wheel')) {
-      applyStep(target);
-      return;
-    }
-    if (leaveTimer.current) return;
-    setLeaving(true);
-    leaveTimer.current = window.setTimeout(() => {
-      leaveTimer.current = null;
-      setLeaving(false);
-      applyStep(target);
-    }, WHEEL_LEAVE_MS);
-  };
   const setScore = (ability, value) => update({ scores: { ...draft.scores, [ability]: clamp(value) } });
 
   function validate() {
@@ -455,6 +450,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
       if (!draft.race) return `Choose a ${speciesLabel.toLowerCase()}.`;
       if (subraces.length && !draft.subrace) return `Choose a ${speciesLabel.toLowerCase()} option.`;
       if (!speciesLanguagesComplete) return `Choose ${languageChoices} ${speciesLabel.toLowerCase()} language${languageChoices === 1 ? '' : 's'}.`;
+      if (raceChosenSkills.length !== raceSkillChoices) return `Choose ${raceSkillChoices} Skill Versatility skills.`;
     }
     if (stepId === 'class') {
       if (!draft.characterClass) return 'Choose a class.';
@@ -473,37 +469,56 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     return '';
   }
 
-  function goNext() {
-    if (step >= steps.length - 1) return;
-    const problem = validate();
-    if (problem) {
-      toast.error(problem);
+  const prefersReducedMotion = () => typeof window === 'undefined'
+    || typeof window.matchMedia !== 'function'
+    || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function openSection(id) {
+    if (hubPhase !== 'idle') return;
+    if (id !== 'level') {
+      const index = steps.findIndex((item) => item.id === id);
+      if (index < 0) return;
+      applyStep(index);
+    }
+    setVisitedSteps((previous) => (previous.has(id) ? previous : new Set([...previous, id])));
+    setSection(id);
+    try { window.scrollTo({ top: 0 }); } catch { /* not available */ }
+  }
+
+  function backToHub() {
+    setSection(null);
+    try { window.scrollTo({ top: 0 }); } catch { /* not available */ }
+  }
+
+  // Done on a part's page (and Confirm on the race and class wheels): the
+  // same checks Next used to run, then back to the wheel with the part lit.
+  function finishSection() {
+    if (section !== 'level') {
+      const problem = validate();
+      if (problem) {
+        toast.error(problem);
+        return;
+      }
+    }
+    backToHub();
+  }
+
+  // Centre of a finished wheel: it unlocks (the notch ring clicks round and
+  // the lock opens), the wedges slide open, then the character is saved and
+  // the sheet opens. Reduced motion saves straight away.
+  async function completeCharacter() {
+    if (hubPhase !== 'idle' || saving) return;
+    if (prefersReducedMotion()) {
+      await saveCharacter();
       return;
     }
-    setStep(step + 1);
-  }
-
-  function goPrevious() {
-    if (step > 0) setStep(step - 1);
-  }
-
-  function handleTouchStart(event) {
-    // Turning a wheel is not a swipe between steps.
-    if (event.target?.closest?.('.guild-wheel')) {
-      setTouchStartX(null);
-      return;
-    }
-    setTouchStartX(event.touches?.[0]?.clientX ?? null);
-  }
-
-  function handleTouchEnd(event) {
-    if (touchStartX === null) return;
-    const endX = event.changedTouches?.[0]?.clientX ?? touchStartX;
-    const delta = endX - touchStartX;
-    setTouchStartX(null);
-    if (Math.abs(delta) < 60) return;
-    if (delta < 0) goNext();
-    else goPrevious();
+    const wait = (ms) => new Promise((resolve) => { hubTimers.current.push(window.setTimeout(resolve, ms)); });
+    setHubPhase('unlocking');
+    await wait(HUB_UNLOCK_MS);
+    setHubPhase('opening');
+    await wait(HUB_OPEN_MS);
+    const saved = await saveCharacter();
+    if (!saved) setHubPhase('idle');
   }
 
   function toggleList(field, value, max = Infinity) {
@@ -535,7 +550,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
       });
     const cantrips = draft.selectedCantrips.map((name) => toSpellEntry(cantripPool.find((spell) => spellName(spell) === name) || { name }, 0));
     const spells = draft.selectedSpells.map((name) => toSpellEntry(levelOnePool.find((spell) => spellName(spell) === name) || { name }, 1));
-    const preparedLimit = Math.max(1, abilityMod + 1);
+    const preparedLimit = spellReq.prepared || Math.max(1, abilityMod + 1);
     return {
       ...spellState,
       cantrips_known: cantrips,
@@ -581,6 +596,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     else complete.push('Saving throws are ready.');
 
     if (!speciesLanguagesComplete) priority.push(`Choose ${languageChoices} ${speciesLabel.toLowerCase()} language${languageChoices === 1 ? '' : 's'} before saving.`);
+    if (raceChosenSkills.length !== raceSkillChoices) priority.push(`Choose ${raceSkillChoices} Skill Versatility skills before saving.`);
     if (!backgroundLanguagesComplete) priority.push(`Choose ${backgroundLanguageBudget} background language${backgroundLanguageBudget === 1 ? '' : 's'} before saving.`);
     if (speciesLanguagesComplete && backgroundLanguagesComplete) complete.push('Language choices are ready.');
     if (!racialTraits.length) later.push(`${speciesLabel} traits are missing from the rules data. You can still save, but the traits section may need review.`);
@@ -633,7 +649,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
       hit_dice: `1d${classData.hitDie || 8}`,
       hit_dice_remaining: 1,
       armor_class: ac,
-      speed: raceData.subraces?.[draft.subrace]?.speed || raceData.speed || 30,
+      speed: speciesSpeed(draft.race, raceData, draft.subrace, draft.edition),
       proficiency_bonus: proficiencyBonus,
       skill_proficiencies: allSkills,
       saving_throw_proficiencies: arr(classData.savingThrows),
@@ -680,9 +696,9 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   async function saveCharacter() {
     const report = readinessReport();
     if (report.priority.length) {
-      setStep(firstIncompleteStepIndex);
+      if (firstIncompleteStepId) openSection(firstIncompleteStepId);
       toast.error('Complete the required choices before saving.');
-      return;
+      return false;
     }
     const payload = buildPayload();
 
@@ -692,6 +708,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
         await apiClient.patch(`/characters/${characterId}`, payload);
         toast.success('Character updated');
         navigate(`/characters/${characterId}`);
+        return true;
       } else {
         const response = await apiClient.post('/characters', payload);
         // Clearing the draft is best-effort and must not be mistaken for a save
@@ -706,9 +723,11 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
         const id = response.data?.character_id || response.data?.character?.id || response.data?.id;
         toast.success(report.later.length ? 'Character created with reminders' : 'Character created and ready');
         navigate(id ? `/characters/${id}` : '/characters');
+        return true;
       }
     } catch (error) {
       toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Could not save character');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -717,118 +736,125 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const report = readinessReport();
   const canSave = stepId === 'review' && report.priority.length === 0;
 
+  const bestAbility = ABILITIES.reduce((best, ability) => (finalScores[ability] > finalScores[best] ? ability : best), ABILITIES[0]);
+  const hubItems = [
+    { id: 'setup', label: 'Name', icon: Sparkles, complete: completionByStep.setup, summary: draft.name.trim() },
+    ...(beforeSteps ? [{ id: 'level', label: 'Level', icon: Crown, complete: true, summary: levelSummary || 'Level 1' }] : []),
+    { id: 'species', label: speciesLabel, icon: Shield, complete: completionByStep.species, summary: draft.subrace || draft.race },
+    { id: 'class', label: 'Class', icon: Swords, complete: completionByStep.class, summary: draft.characterClass },
+    { id: 'background', label: 'Background', icon: BookOpen, complete: completionByStep.background, summary: draft.background },
+    { id: 'abilities', label: 'Abilities', icon: Dices, complete: completionByStep.abilities, summary: `${LABELS[bestAbility]} ${finalScores[bestAbility]}` },
+    { id: 'equipment', label: 'Equipment', icon: Backpack, complete: completionByStep.equipment, summary: equipmentMode === 'gold' ? 'Starting gold' : 'Starting gear' },
+  ].map(({ complete, ...item }) => ({
+    ...item,
+    // A part with sensible defaults is not "done" until the player has opened
+    // it; editing a saved character starts with every part done.
+    state: !complete ? 'todo' : editMode || visitedSteps.has(item.id) ? 'done' : 'default',
+  }));
+  const hubReady = hubItems.every((item) => item.state === 'done') && report.priority.length === 0;
+
+  const previewAside = (
+    <aside className="full-creator-preview">
+      <p>Live sheet preview</p>
+      <h2>{draft.name || 'Unnamed Character'}</h2>
+      <span>{draft.edition} rules • {draft.race}{draft.subrace ? ` (${draft.subrace})` : ''} • {draft.characterClass} • Lv 1</span>
+      <div className="full-creator-mini-grid">{[['HP', hp], ['AC', ac], ['Init', fmt(mod(finalScores.dexterity))]].map(([label, value]) => <div key={label} data-testid={`creator-preview-${label.toLowerCase()}`}><span>{label}</span><strong>{value}</strong></div>)}</div>
+      <div className="full-creator-score-grid">{ABILITIES.map((ability) => <div key={ability}><span>{LABELS[ability]}</span><strong>{finalScores[ability]}</strong><em>{fmt(mod(finalScores[ability]))}</em></div>)}</div>
+      <small>Skills: {allSkills.length ? allSkills.join(', ') : 'choose skills'}</small>
+      <small>Languages: {finalLanguages.length ? finalLanguages.join(', ') : 'none selected'}</small>
+      {draft.characterClass === 'Fighter' && <small>Fighting Style: {draft.fighterFightingStyle || 'choose style'}</small>}
+      {hasSpells && <small>Spells: {draft.selectedCantrips.length}/{spellReq.cantrips} cantrips, {draft.selectedSpells.length}/{spellReq.spells} spells</small>}
+      <small>{equipmentMode === 'gold' ? `Gold: ${startingGold || 'not rolled'} gp` : 'Starting equipment selected'}</small>
+      {canSave && <small>{report.later.length ? `${report.later.length} reminder${report.later.length === 1 ? '' : 's'} for later` : 'Ready to create'}</small>}
+    </aside>
+  );
+
   if (loading) return <main className="full-creator-page"><div className="full-creator-loading">Loading character…</div></main>;
 
   return (
-    <main className="full-creator-page">
+    <main className={`full-creator-page ${section === null ? 'is-hub' : 'is-section'}`}>
       <header className="full-creator-header">
         <button type="button" onClick={() => navigate('/characters')}><ArrowLeft size={17} /> Characters</button>
         <div>
           <h1>{editMode ? 'Edit Character' : 'Create Character'}</h1>
-          <span>One step at a time. Every choice can be changed later.</span>
           <small className="full-creator-draft-status">
             {editMode ? 'Changes are saved when you choose Save Changes.' : 'Draft saves automatically on this device.'}
           </small>
         </div>
       </header>
 
-      {beforeSteps}
-
-      <section className="full-creator-progress-card" aria-label="Character creation progress">
-        <GuildMotif caption="STEP" value={step + 1} progress={Math.max(journeyPercent / 100, 1 / steps.length)} size={58} className="full-creator-progress-motif" />
-        <div className="full-creator-progress-heading">
-          <span>{currentStep?.label || 'Step'}</span>
-          <strong>{journeyPercent}% complete</strong>
-        </div>
-        <div className="full-creator-progress-track" aria-hidden="true">
-          <span style={{ width: `${journeyPercent}%` }} />
-        </div>
-        <p>{canSave ? 'All required choices are complete. Review and save when ready.' : 'Move through each section to complete the character.'}</p>
-      </section>
-
-      <section className="full-creator-workspace">
-        <div className="full-creator-steps-frame">
-        <nav className="full-creator-steps" aria-label="Character creation steps">
-          {steps.map((item, index) => {
-            const Icon = item.icon;
-            const isCurrent = index === step;
-            const isComplete = item.id === 'review' ? canSave : Boolean(completionByStep[item.id]);
-            const seen = editMode || visitedSteps.has(item.id);
-            const stateLabel = isCurrent ? 'Current' : !isComplete ? 'To do' : seen || item.id === 'review' ? 'Done' : 'Default';
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`${isCurrent ? 'active' : ''} ${isComplete ? 'is-complete' : 'is-incomplete'}`}
-                aria-current={isCurrent ? 'step' : undefined}
-                aria-label={`${item.label}: ${stateLabel}`}
-                onClick={() => setStep(index)}
-              >
-                <Icon size={16} />
-                <span>{item.label}</span>
-                <small className="full-creator-step-state">{stateLabel}</small>
-              </button>
-            );
-          })}
-        </nav>
-        </div>
-
-        <section className="full-creator-layout">
-          <article className={`full-creator-panel${leaving ? ' is-leaving' : ''}`} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
-            <p className="full-creator-swipe-hint">Swipe left for next • swipe right for previous</p>
-            {stepId === 'setup' && <Setup draft={draft} update={update} />}
-            {stepId === 'species' && <Species onConfirm={goNext} draft={draft} update={update} subraces={subraces} raceData={raceData} racialTraits={racialTraits} baseLanguages={baseLanguages} languageChoices={languageChoices} bonus={bonus} speciesLabel={speciesLabel} selectedLanguages={draft.raceChosenLanguages} unavailableLanguages={[...baseLanguages, ...arr(draft.backgroundChosenLanguages), ...arr(draft.preservedLanguages)]} toggleLanguage={(language) => toggleList('raceChosenLanguages', language, languageChoices)} />}
-            {stepId === 'class' && <ClassStep onConfirm={goNext} draft={draft} update={update} classData={classData} classFeatures={classFeatures} classChoicesRequired={classChoicesRequired} subclassLevel={subclassLevel} backgroundSkills={backgroundSkills} skillOptions={skillOptions} selectedSkills={draft.selectedSkills} skillTarget={skillTarget} toggleSkill={(skill) => toggleList('selectedSkills', skill, skillTarget)} hasSpells={hasSpells} spellSearch={spellSearch} setSpellSearch={setSpellSearch} spellReq={spellReq} visibleCantrips={visibleCantrips} visibleSpells={visibleSpells} selectedCantrips={draft.selectedCantrips} selectedSpells={draft.selectedSpells} toggleCantrip={(name) => toggleList('selectedCantrips', name, spellReq.cantrips)} toggleSpell={(name) => toggleList('selectedSpells', name, spellReq.spells)} />}
-            {stepId === 'background' && <Background draft={draft} update={update} featRequired={featRequired} originFeat={backgroundData.originFeat2024} backgroundFeature={backgroundFeature} backgroundLanguageBudget={backgroundLanguageBudget} unavailableLanguages={[...baseLanguages, ...arr(draft.raceChosenLanguages), ...arr(draft.preservedLanguages)]} toggleLanguage={(language) => toggleList('backgroundChosenLanguages', language, backgroundLanguageBudget)} />}
-            {stepId === 'abilities' && <Abilities draft={draft} update={update} setScore={setScore} finalScores={finalScores} bonus={bonus} floatingBudget={floatingBudget} floatingSpent={floatingSpent} toggleFloating={(ability) => {
-              const next = { ...draft.floatingAsi };
-              if (next[ability]) delete next[ability];
-              else if (floatingSpent < floatingBudget) next[ability] = 1;
-              update({ floatingAsi: next });
-            }} />}
-            {stepId === 'equipment' && <Equipment draft={draft} update={update} equipment={equipmentList} equipmentGroups={equipmentGroups} equipmentCurrency={equipmentState.currency} startingGoldRule={startingGoldRule} startingGold={startingGold} />}
-            {stepId === 'review' && <Review draft={draft} update={update} hp={hp} ac={ac} skills={allSkills} feat={chosenFeat} spellCount={draft.selectedCantrips.length + draft.selectedSpells.length} hasSpells={hasSpells} report={report} journeyPercent={journeyPercent} />}
-          </article>
-
-          <aside className="full-creator-preview">
-            <p>Live sheet preview</p>
-            <h2>{draft.name || 'Unnamed Character'}</h2>
-            <span>{draft.edition} rules • {draft.race}{draft.subrace ? ` (${draft.subrace})` : ''} • {draft.characterClass} • Lv 1</span>
-            <div className="full-creator-mini-grid">{[['HP', hp], ['AC', ac], ['Init', fmt(mod(finalScores.dexterity))]].map(([label, value]) => <div key={label} data-testid={`creator-preview-${label.toLowerCase()}`}><span>{label}</span><strong>{value}</strong></div>)}</div>
-            <div className="full-creator-score-grid">{ABILITIES.map((ability) => <div key={ability}><span>{LABELS[ability]}</span><strong>{finalScores[ability]}</strong><em>{fmt(mod(finalScores[ability]))}</em></div>)}</div>
-            <small>Skills: {allSkills.length ? allSkills.join(', ') : 'choose skills'}</small>
-            <small>Languages: {finalLanguages.length ? finalLanguages.join(', ') : 'none selected'}</small>
-            {draft.characterClass === 'Fighter' && <small>Fighting Style: {draft.fighterFightingStyle || 'choose style'}</small>}
-            {hasSpells && <small>Spells: {draft.selectedCantrips.length}/{spellReq.cantrips} cantrips, {draft.selectedSpells.length}/{spellReq.spells} spells</small>}
-            <small>{equipmentMode === 'gold' ? `Gold: ${startingGold || 'not rolled'} gp` : 'Starting equipment selected'}</small>
-            <small>{canSave ? report.later.length ? `${report.later.length} reminder${report.later.length === 1 ? '' : 's'} for later` : 'Ready to create' : `${journeyPercent}% through builder`}</small>
-          </aside>
+      {section === null ? (
+        <section className="full-creator-hub-layout" aria-label="Character parts">
+          <div className="full-creator-hub-stage">
+            <CreatorHubWheel
+              items={hubItems}
+              onOpen={openSection}
+              ready={hubReady}
+              onComplete={completeCharacter}
+              phase={hubPhase}
+              name={draft.name}
+              completeLabel={editMode ? 'Save changes' : 'Create character'}
+            />
+            <button type="button" className="full-creator-hub-review" onClick={() => openSection('review')}>
+              <BookOpen size={16} aria-hidden="true" /> Review summary
+            </button>
+          </div>
+            {previewAside}
         </section>
-      </section>
+      ) : (
+        <section className="full-creator-workspace">
+          <section className="full-creator-layout">
+            <article className="full-creator-panel">
+              {section === 'level' && <>
+                <Title icon={Crown} title="Level and campaign" text="Most characters start at level 1. Choose a higher level only if your GM asks." />
+                {beforeSteps}
+              </>}
+              {section !== 'level' && <>
+                {stepId === 'setup' && <Setup draft={draft} update={update} />}
+                {stepId === 'species' && <Species onConfirm={finishSection} draft={draft} update={update} subraces={subraces} raceData={raceData} racialTraits={racialTraits} baseLanguages={baseLanguages} languageChoices={languageChoices} bonus={bonus} speciesLabel={speciesLabel} selectedLanguages={draft.raceChosenLanguages} unavailableLanguages={[...baseLanguages, ...arr(draft.backgroundChosenLanguages), ...arr(draft.preservedLanguages)]} toggleLanguage={(language) => toggleList('raceChosenLanguages', language, languageChoices)} raceSkills={raceSkills} raceSkillChoices={raceSkillChoices} raceChosenSkills={raceChosenSkills} unavailableSkills={[...backgroundSkills, ...raceSkills]} toggleRaceSkill={(skill) => toggleList('raceChosenSkills', skill, raceSkillChoices)} />}
+                {stepId === 'class' && <ClassStep onConfirm={finishSection} draft={draft} update={update} classData={classData} classFeatures={classFeatures} classChoicesRequired={classChoicesRequired} subclassLevel={subclassLevel} backgroundSkills={backgroundSkills} skillOptions={skillOptions} selectedSkills={draft.selectedSkills} skillTarget={skillTarget} toggleSkill={(skill) => toggleList('selectedSkills', skill, skillTarget)} hasSpells={hasSpells} spellSearch={spellSearch} setSpellSearch={setSpellSearch} spellReq={spellReq} visibleCantrips={visibleCantrips} visibleSpells={visibleSpells} selectedCantrips={draft.selectedCantrips} selectedSpells={draft.selectedSpells} toggleCantrip={(name) => toggleList('selectedCantrips', name, spellReq.cantrips)} toggleSpell={(name) => toggleList('selectedSpells', name, spellReq.spells)} />}
+                {stepId === 'background' && <Background draft={draft} update={update} featRequired={featRequired} originFeat={backgroundData.originFeat2024} backgroundFeature={backgroundFeature} backgroundLanguageBudget={backgroundLanguageBudget} unavailableLanguages={[...baseLanguages, ...arr(draft.raceChosenLanguages), ...arr(draft.preservedLanguages)]} toggleLanguage={(language) => toggleList('backgroundChosenLanguages', language, backgroundLanguageBudget)} />}
+                {stepId === 'abilities' && <Abilities draft={draft} update={update} setScore={setScore} finalScores={finalScores} bonus={bonus} floatingBudget={floatingBudget} floatingSpent={floatingSpent} floatingBlocked={floatingBlocked} toggleFloating={(ability) => {
+                  const next = { ...draft.floatingAsi };
+                  if (next[ability]) delete next[ability];
+                  else if (floatingSpent < floatingBudget && !floatingBlocked.includes(ability)) next[ability] = 1;
+                  update({ floatingAsi: next });
+                }} />}
+                {stepId === 'equipment' && <Equipment draft={draft} update={update} equipment={equipmentList} equipmentGroups={equipmentGroups} equipmentCurrency={equipmentState.currency} startingGoldRule={startingGoldRule} startingGold={startingGold} />}
+                {stepId === 'review' && <Review draft={draft} update={update} hp={hp} ac={ac} skills={allSkills} feat={chosenFeat} spellCount={draft.selectedCantrips.length + draft.selectedSpells.length} hasSpells={hasSpells} report={report} journeyPercent={journeyPercent} />}
+              </>}
+            </article>
+            {previewAside}
+          </section>
+        </section>
+      )}
 
-      <footer className="full-creator-footer">
-        <button type="button" onClick={goPrevious} disabled={step === 0}><ChevronLeft size={16} /> Previous</button>
-        {step < steps.length - 1
-          ? <button type="button" className="full-creator-primary" onClick={goNext}>Next <ChevronRight size={16} /></button>
-          : <button type="button" className="full-creator-primary" onClick={saveCharacter} disabled={saving || !canSave}><Check size={16} /> {saving ? 'Saving…' : canSave ? editMode ? 'Save Changes' : 'Create Character' : 'Complete choices'}</button>}
-      </footer>
+      {section !== null && (
+        <footer className="full-creator-footer">
+          <button type="button" onClick={backToHub}><ChevronLeft size={16} /> Wheel</button>
+          {section === 'review'
+            ? <button type="button" className="full-creator-primary" onClick={saveCharacter} disabled={saving || !canSave}><Check size={16} /> {saving ? 'Saving…' : canSave ? editMode ? 'Save Changes' : 'Create Character' : 'Complete choices'}</button>
+            : <button type="button" className="full-creator-primary" onClick={finishSection}><Check size={16} /> Done</button>}
+        </footer>
+      )}
     </main>
   );
 }
 
 function Setup({ draft, update }) {
   return <>
-    <Title icon={Sparkles} title="Character setup" text="Give your character a name and choose which rules edition to use. Every choice can be changed later." />
+    <Title icon={Sparkles} title="Character setup" text="Every choice can be changed later." />
     <div className="full-creator-form-grid">
       <label><span>Character name</span><input value={draft.name} onChange={(event) => update({ name: event.target.value })} placeholder="Pip, Javen, Thorne, Mira…" autoFocus /></label>
       <label><span>Rules edition</span><select value={draft.edition} onChange={(event) => update({ edition: event.target.value, floatingAsi: {}, extraFeat: 'None', rolledStartingGold: 0 })}>{Object.entries(EDITIONS).map(([id, item]) => <option key={id} value={id}>{item.name}</option>)}</select></label>
-      <label><span>Starting level</span><select value="1" disabled><option value="1">Level 1</option></select></label>
     </div>
     <div className="full-creator-auto-box"><strong>{EDITIONS[draft.edition]?.name || 'Edition selected'}</strong><span>{EDITIONS[draft.edition]?.description || 'The builder will use this ruleset for wording and choices.'}</span></div>
   </>;
 }
 
-const WHEEL_LEAVE_MS = 200;
+// The completion animation: unlock, then the wedges slide open.
+const HUB_UNLOCK_MS = 480;
+const HUB_OPEN_MS = 600;
 const CHOICE_VIEW_KEY = 'rqk.creator.choiceView';
 function loadChoiceView() {
   try { return window.localStorage.getItem(CHOICE_VIEW_KEY) === 'list' ? 'list' : 'wheel'; } catch { return 'wheel'; }
@@ -858,9 +884,9 @@ function ChoicePicker({ label, caption, options, value, onChoose, onConfirm, chi
   );
 }
 
-function Species({ onConfirm, draft, update, subraces, raceData, racialTraits, baseLanguages, languageChoices, bonus, speciesLabel, selectedLanguages, unavailableLanguages, toggleLanguage }) {
-  const speed = raceData.subraces?.[draft.subrace]?.speed || raceData.speed || 30;
-  const chooseRace = (name) => update({ race: name, subrace: '', floatingAsi: {}, raceChosenLanguages: [], backgroundChosenLanguages: [] });
+function Species({ onConfirm, draft, update, subraces, raceData, racialTraits, baseLanguages, languageChoices, bonus, speciesLabel, selectedLanguages, unavailableLanguages, toggleLanguage, raceSkills = [], raceSkillChoices = 0, raceChosenSkills = [], unavailableSkills = [], toggleRaceSkill }) {
+  const speed = speciesSpeed(draft.race, raceData, draft.subrace, draft.edition);
+  const chooseRace = (name) => update({ race: name, subrace: '', floatingAsi: {}, raceChosenLanguages: [], backgroundChosenLanguages: [], raceChosenSkills: [] });
   return <>
     <Title icon={Shield} title={`Choose ${speciesLabel.toLowerCase()}`} text={`Pick your character's ${speciesLabel.toLowerCase()} and review what it gives them.`} />
     <ChoicePicker label={speciesLabel} caption={speciesLabel.toUpperCase()} options={offerableSpecies(Object.keys(RACES), draft.edition, draft.race).map((name) => ({ id: name, label: name }))} value={draft.race} onChoose={chooseRace} onConfirm={onConfirm}>
@@ -880,7 +906,6 @@ function Species({ onConfirm, draft, update, subraces, raceData, racialTraits, b
         })}
       </div>
     </ChoicePicker>
-    {RACES[draft.race]?.description && <p className="full-creator-choice-summary" data-testid="race-summary">{RACES[draft.race].description}</p>}
     {subraces.length > 0 && (
       <div className="full-creator-form-grid">
         <label><span>{speciesLabel} option</span><select value={draft.subrace} onChange={(event) => update({ subrace: event.target.value, raceChosenLanguages: [], backgroundChosenLanguages: [] })}><option value="">Choose…</option>{subraces.map((name) => <option key={name}>{name}</option>)}</select></label>
@@ -897,6 +922,14 @@ function Species({ onConfirm, draft, update, subraces, raceData, racialTraits, b
       <ReviewItem label="Languages" value={[...baseLanguages, ...selectedLanguages].join(', ') || (languageChoices ? `${languageChoices} to choose` : 'None listed')} />
     </div>
     <LanguagePicker title={`${speciesLabel} languages`} count={languageChoices} selected={selectedLanguages} unavailable={unavailableLanguages} onToggle={toggleLanguage} />
+    {raceSkills.length > 0 && <Choice title={`${speciesLabel} skills`}><span className="full-creator-note">Proficient in {raceSkills.join(', ')}.</span></Choice>}
+    {raceSkillChoices > 0 && (
+      <Choice title={`Skill Versatility ${raceChosenSkills.length}/${raceSkillChoices}`} interactive>
+        {ALL_SKILLS.filter((skill) => !unavailableSkills.includes(skill)).map((skill) => (
+          <Chip key={skill} active={raceChosenSkills.includes(skill)} onClick={() => toggleRaceSkill(skill)}>{skill}</Chip>
+        ))}
+      </Choice>
+    )}
     <Choice title="Traits preview">
       {racialTraits.length ? racialTraits.slice(0, 8).map((trait) => <span className="full-creator-note" key={trait.description}>{trait.description}</span>) : <span className="full-creator-note">No traits listed yet.</span>}
     </Choice>
@@ -999,11 +1032,11 @@ function Background({ draft, update, featRequired, originFeat, backgroundFeature
   </>;
 }
 
-function Abilities({ draft, update, setScore, finalScores, bonus, floatingBudget, floatingSpent, toggleFloating }) {
+function Abilities({ draft, update, setScore, finalScores, bonus, floatingBudget, floatingSpent, floatingBlocked = [], toggleFloating }) {
   return <>
     <Title icon={Dices} title="Ability scores" text="Choose how to set them: the standard array, point buy, rolling 4d6, or typing them in." />
     <AbilityScoreStep draft={draft} update={update} setScore={setScore} finalScores={finalScores} bonus={bonus} />
-    {floatingBudget > 0 && <Choice title={`Floating species bonus ${floatingSpent}/${floatingBudget}`} interactive>{ABILITIES.map((ability) => <Chip key={ability} active={Boolean(draft.floatingAsi[ability])} onClick={() => toggleFloating(ability)}>{LABELS[ability]} +1</Chip>)}</Choice>}
+    {floatingBudget > 0 && <Choice title={`Floating species bonus ${floatingSpent}/${floatingBudget}`} interactive>{ABILITIES.filter((ability) => !floatingBlocked.includes(ability)).map((ability) => <Chip key={ability} active={Boolean(draft.floatingAsi[ability])} onClick={() => toggleFloating(ability)}>{LABELS[ability]} +1</Chip>)}</Choice>}
   </>;
 }
 

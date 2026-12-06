@@ -26,7 +26,7 @@ const theme = {
   text: 'var(--rq-text-primary, #ffffff)',
   soft: 'var(--rq-text-secondary, rgba(255, 255, 255,0.78))',
   muted: 'var(--rq-text-muted, rgba(255, 255, 255,0.60))',
-  line: 'var(--rq-line, rgba(137,157,176,0.14))',
+  line: 'var(--rq-line, rgba(156, 156, 163,0.14))',
   lineStrong: 'var(--rq-line-strong, rgba(var(--guild-c1-rgb), 0.30))',
 };
 

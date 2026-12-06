@@ -325,7 +325,7 @@ const tabLoadingStyle = {
   display: 'grid',
   placeItems: 'center',
   padding: 12,
-  border: '1px solid var(--rq-line, rgba(137, 157, 176, .14))',
+  border: '1px solid var(--rq-line, rgba(156, 156, 163, .14))',
   borderRadius: 7,
   background: 'var(--rq-bg-panel, #0a2342)',
   color: 'var(--rq-text-secondary, rgba(255, 255, 255, .78))',

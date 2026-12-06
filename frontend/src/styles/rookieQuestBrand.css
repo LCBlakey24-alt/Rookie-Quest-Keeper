@@ -69,7 +69,7 @@
 }
 
 .rq-brand-lockup-name {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -189,7 +189,7 @@
 
 .rq-brand-hero h1 {
   margin: 15px 0 4px;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(54px, 8vw, 104px);
   line-height: 0.96;
   font-weight: 700;
@@ -200,7 +200,7 @@
 .rq-brand-tagline {
   margin: 14px 0 0;
   color: rgba(247, 242, 232, 0.9);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(18px, 2.4vw, 27px);
   letter-spacing: 0.06em;
 }
@@ -299,7 +299,7 @@
 .rq-brand-start h2,
 .rq-brand-product-note h2 {
   margin: 9px 0 0;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(30px, 4vw, 46px);
   line-height: 1.08;
   letter-spacing: -0.035em;
@@ -375,7 +375,7 @@
 
 .rq-brand-product-wordmark small {
   color: rgba(247, 242, 232, 0.52);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -383,7 +383,7 @@
 
 .rq-brand-product-wordmark strong {
   color: var(--product-accent);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(29px, 3vw, 40px);
   line-height: 1.02;
   letter-spacing: -0.035em;
@@ -474,7 +474,7 @@
   align-items: center;
   gap: 10px;
   color: var(--rq-brand-text);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -526,7 +526,7 @@
 .rq-brand-product-hero h1 {
   margin: 10px 0 0;
   color: var(--product-accent);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(58px, 9vw, 92px);
   line-height: 0.95;
   letter-spacing: -0.05em;
@@ -547,7 +547,7 @@
 
 .rq-brand-product-hero h2 {
   margin: 42px 0 0;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(29px, 4vw, 44px);
   line-height: 1.08;
 }
@@ -587,7 +587,7 @@
 
 .rq-brand-highlight-grid h3 {
   margin: 22px 0 0;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 19px;
 }
 

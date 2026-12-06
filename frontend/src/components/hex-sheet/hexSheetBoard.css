@@ -1,0 +1,182 @@
+/*
+ * The character sheet on a big screen (HexSheetBoard.js): everything laid
+ * out at once instead of behind the wheel. Phones never see this; the
+ * sheet switches to it only at BOARD_QUERY in HexCharacterSheet.js:
+ * three columns on a desktop, two on a tablet.
+ *
+ * Colours come from the sheet's theme (--hex-*), so every colour theme in
+ * the sheet's settings works here too. Edges are a quiet 1px line; only
+ * the hit points bar, proficiency dots, the chosen tab and the d20 carry
+ * the theme's accent.
+ */
+
+.hex-sheet.hex-sheet--board {
+  height: auto;
+  min-height: 100dvh;
+  padding-inline: max(24px, calc((100vw - 1440px) / 2));
+}
+.hex-sheet--board .hex-sheet__footer { margin-top: 16px; }
+
+.hex-board {
+  --hex-board-edge: rgba(var(--hex-muted-rgb), 0.16);
+  --hex-board-fill: rgba(var(--hex-muted-rgb), 0.04);
+  --hex-board-hover: rgba(var(--hex-muted-rgb), 0.09);
+  position: relative; z-index: 1;
+  display: grid; gap: 16px;
+  margin-top: 12px;
+  color: var(--hex-text);
+}
+
+.hex-board__card {
+  border: 1px solid var(--hex-board-edge);
+  border-radius: var(--hex-radius);
+  background: var(--hex-board-fill);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.hex-board button { cursor: pointer; }
+/* The app's shared control fill would paint every board button; the board
+   draws its own quiet surfaces instead. */
+#root .hex-sheet .hex-board :is(button, [role='button']) { --rq-control-blue: transparent; --rq-fill-color: var(--hex-board-hover); }
+.hex-board button:focus-visible { outline: 2px solid var(--hex-hi); outline-offset: 2px; }
+
+.hex-board__label {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--hex-muted);
+}
+
+/* Top row --------------------------------------------------------------- */
+.hex-board__vitals {
+  display: grid; gap: 12px;
+  grid-template-columns: minmax(220px, 1.6fr) repeat(5, minmax(84px, 0.7fr)) minmax(200px, 1.4fr);
+}
+.hex-board__stat {
+  display: grid; align-content: center; justify-items: center; gap: 4px;
+  min-height: 84px; padding: 10px 8px; text-align: center;
+}
+.hex-board__stat strong { font-size: 1.6rem; font-weight: 800; line-height: 1.1; color: var(--hex-text); }
+button.hex-board__stat:hover { background: var(--hex-board-hover); }
+
+.hex-board__hp {
+  display: grid; gap: 6px; align-content: center;
+  min-height: 84px; padding: 10px 14px;
+}
+.hex-board__hp:hover { background: var(--hex-board-hover); }
+.hex-board__hp-value { font-size: 1rem; color: var(--hex-muted); }
+.hex-board__hp-value strong { font-size: 1.9rem; font-weight: 800; color: var(--hex-text); }
+.hex-board__hp-value em { font-style: normal; font-weight: 700; color: var(--hex-hi); }
+.hex-board__hp-bar { display: block; height: 6px; border-radius: 999px; background: rgba(var(--hex-muted-rgb), 0.16); overflow: hidden; }
+.hex-board__hp-bar i { display: block; height: 100%; border-radius: inherit; background: var(--hex-orange); }
+.hex-board__hp.is-mid .hex-board__hp-bar i { background: var(--rq-warning, #e0b341); }
+.hex-board__hp.is-low .hex-board__hp-bar i { background: var(--rq-danger, #e5484d); }
+.hex-board__hint { font-size: 0.75rem; color: var(--hex-muted); }
+
+.hex-board__conditions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  min-height: 84px; padding: 10px 12px;
+}
+.hex-board__conditions .hex-board__label { flex-basis: 100%; }
+.hex-board__death {
+  min-height: 44px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--rq-danger, #e5484d); background: transparent; color: var(--hex-text); font: inherit; font-weight: 700;
+}
+
+/* Columns --------------------------------------------------------------- */
+.hex-board__columns {
+  display: grid; gap: 16px; align-items: start;
+  grid-template-columns: minmax(260px, 0.9fr) minmax(260px, 0.9fr) minmax(420px, 1.6fr);
+}
+.hex-board__abilities, .hex-board__skills, .hex-board__panel { padding: 14px; min-width: 0; }
+
+.hex-board__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.hex-board__head--gap { margin-top: 18px; }
+.hex-board__head h2 {
+  margin: 0; font-family: var(--hex-title-font); font-size: 1rem; font-weight: 700; color: var(--hex-text);
+}
+
+.hex-board__ability-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hex-board__ability {
+  display: grid; justify-items: center; gap: 2px;
+  min-height: 84px; padding: 8px 4px;
+  border: 1px solid var(--hex-board-edge); border-radius: var(--hex-radius);
+  background: transparent; color: inherit; font: inherit;
+}
+.hex-board__ability:hover { background: var(--hex-board-hover); border-color: var(--hex-orange-soft); }
+.hex-board__ability strong { font-size: 1.5rem; font-weight: 800; line-height: 1.1; }
+.hex-board__ability span { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: var(--hex-muted); }
+.hex-board__ability em { font-style: normal; font-size: 0.8rem; color: var(--hex-muted); }
+
+.hex-board__rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.hex-board__rows button {
+  width: 100%; min-height: 44px; padding: 0 8px;
+  display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 10px;
+  border: 0; border-bottom: 1px solid var(--hex-board-edge); border-radius: 0;
+  background: transparent; color: inherit; font: inherit; text-align: left;
+}
+.hex-board__rows li:last-child button { border-bottom: 0; }
+.hex-board__rows button:hover { background: var(--hex-board-hover); }
+.hex-board__rows strong { font-weight: 800; min-width: 3ch; text-align: right; }
+.hex-board__skills .hex-board__rows button { min-height: 40px; }
+
+.hex-board__dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--hex-muted); }
+.hex-board__dot.is-on { background: var(--hex-orange); border-color: var(--hex-orange); }
+.hex-board__dot.is-expert { background: var(--hex-hi); border-color: var(--hex-hi); box-shadow: 0 0 0 2px rgba(var(--hex-glow-rgb), 0.3); }
+
+/* Panel with tabs -------------------------------------------------------- */
+.hex-board__panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; }
+.hex-board__tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--hex-board-edge); overflow-x: auto; }
+.hex-board__tabs button {
+  /* The app's shared tab style draws the fill and the accent underline. */
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px 8px 0 0;
+  color: var(--hex-muted); font: inherit; font-weight: 700; white-space: nowrap;
+}
+.hex-board__tabs button:hover { color: var(--hex-text); }
+.hex-board__tabs button.is-on { color: var(--hex-text); }
+
+.hex-board__tabpanel { min-height: 320px; max-height: calc(100dvh - 380px); overflow-y: auto; padding-right: 4px; }
+.hex-board__tabpanel .hex-combat-list,
+.hex-board__tabpanel .hex-equip,
+.hex-board__tabpanel .hex-magic,
+.hex-board__tabpanel .hex-traits { width: 100%; max-width: none; }
+.hex-board__tabpanel .clean-sheet-notes-textarea {
+  background: rgba(0, 0, 0, 0.28); color: var(--hex-text); border: 1px solid var(--hex-resting-edge);
+}
+.hex-board__actions { display: grid; gap: 14px; }
+
+.hex-board__dice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 10px; border-top: 1px solid var(--hex-board-edge); }
+.hex-board__dice button {
+  min-width: 48px; min-height: 44px; padding: 0 10px;
+  border: 1px solid var(--hex-board-edge); border-radius: 10px;
+  background: transparent; color: var(--hex-text); font: inherit; font-weight: 700;
+}
+.hex-board__dice button:hover { background: var(--hex-board-hover); }
+.hex-board__dice button.is-d20 { border-color: var(--hex-orange); background: var(--hex-orange); color: var(--hex-bg); }
+.hex-board__dice button.is-d20:hover { background: var(--hex-hi); }
+.hex-board__dice .hex-board__more-dice { color: var(--hex-muted); }
+.hex-board__last { margin-left: auto; font-size: 0.85rem; color: var(--hex-muted); }
+.hex-board__last strong { font-size: 1.05rem; color: var(--hex-text); }
+
+/* Tablets (720–1179px): two columns. Abilities and skills side by side,
+   the panel full width beneath them, and the top row wraps to two lines. */
+@media (max-width: 1179px) {
+  .hex-sheet.hex-sheet--board { padding-inline: 20px; }
+  /* Hit points and four stats on the first line; Hit Dice and conditions on the second. */
+  .hex-board__vitals { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .hex-board__hp { grid-column: span 2; }
+  .hex-board__conditions { grid-column: span 5; }
+  .hex-board__stat, .hex-board__hp, .hex-board__conditions { min-height: 76px; }
+  .hex-board__columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .hex-board__panel { grid-column: 1 / -1; }
+  /* Long lists scroll inside the panel so the dice row stays close by. */
+  .hex-board__tabpanel { min-height: 240px; max-height: max(360px, 62dvh); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hex-board button { transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; }
+}
+
+/* Notes tab: the classic notes editor without its own box. */
+.hex-board__tabpanel .clean-sheet-panel { display: grid; gap: 10px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.hex-board__tabpanel .clean-sheet-notes-textarea:focus { border-color: var(--hex-orange); box-shadow: 0 0 0 2px var(--hex-orange-soft); }
+.hex-board__tabpanel .clean-sheet-notes-textarea::placeholder { color: var(--hex-muted); }

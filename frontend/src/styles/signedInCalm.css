@@ -85,14 +85,14 @@ html body #root .rqk-app-rail-link:focus-visible {
 
 html body #root .rqk-app-rail-link.is-active {
   background: rgba(var(--guild-h3-rgb), 0.09) !important;
-  border-color: rgba(255, 45, 170, 0.34) !important;
+  border-color: rgba(224, 126, 46, 0.34) !important;
 }
 
 html body #root .rqk-app-rail-link.is-active::before {
   inset-block: 10px !important;
   left: 2px !important;
   width: 2px !important;
-  background: #ff2daa !important;
+  background: #f2994a !important;
   box-shadow: none !important;
 }
 
@@ -186,7 +186,7 @@ html body #root .rqk-app-rail-feedback:focus-visible {
     display: flex !important;
     align-items: center !important;
     padding: 7px 12px !important;
-    background: rgba(7, 21, 34, 0.97) !important;
+    background: rgba(20, 21, 23, 0.97) !important;
     border-bottom: 1px solid rgba(var(--guild-h3-rgb), 0.11) !important;
     backdrop-filter: blur(12px) !important;
   }
@@ -286,7 +286,7 @@ html body #root .rqk-app-rail-feedback:focus-visible {
   html body #root .rqk-app-shell[data-rq-device='mobile'] .rqk-app-rail-link.is-active,
   html body #root .rqk-app-shell[data-rq-device='mobile'] .rqk-app-mobile-more-trigger.is-active {
     background: rgba(var(--guild-h3-rgb), 0.09) !important;
-    border-color: rgba(255, 45, 170, 0.34) !important;
+    border-color: rgba(224, 126, 46, 0.34) !important;
   }
 
   html body #root .rqk-app-shell[data-rq-device='mobile'] .rqk-app-rail-link.is-active span,
@@ -381,7 +381,7 @@ html body #root .rqk-app-shell .campaigns-library-actions > * {
 html body #root .rqk-app-shell .characters-library-actions > :first-child,
 html body #root .rqk-app-shell .campaigns-library-actions > :first-child {
   background: #102b40 !important;
-  border-color: rgba(255, 45, 170, 0.5) !important;
+  border-color: rgba(224, 126, 46, 0.5) !important;
 }
 
 html body #root .rqk-app-shell .characters-card-grid,
@@ -459,7 +459,7 @@ html body #root .rqk-app-shell .campaigns-library-page--simple .campaign-card-ac
 html body #root .rqk-app-shell .characters-library-page--simple .character-card-open,
 html body #root .rqk-app-shell .campaigns-library-page--simple .campaign-card-open {
   background: #102b40 !important;
-  border-color: rgba(255, 45, 170, 0.46) !important;
+  border-color: rgba(224, 126, 46, 0.46) !important;
   border-radius: 9px !important;
 }
 

@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { ChevronDown, Compass } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { allTabs, tabGroups } from './campaignDashboardTabs';
 
 /**
@@ -13,13 +13,6 @@ export default function CampaignMobileNavigator({ activeTab, onOpenTab }) {
 
   return (
     <div className="rqk-campaign-mobile-navigator" data-testid="campaign-mobile-navigator">
-      <div className="rqk-campaign-mobile-navigator__context">
-        <Compass size={18} strokeWidth={1.8} aria-hidden="true" />
-        <div>
-          <span>GM workspace</span>
-          <strong>{active.label}</strong>
-        </div>
-      </div>
       <div className="rqk-campaign-mobile-navigator__control">
         <label htmlFor={selectId}>Jump to a tool</label>
         <div className="rqk-campaign-mobile-navigator__select-wrap">

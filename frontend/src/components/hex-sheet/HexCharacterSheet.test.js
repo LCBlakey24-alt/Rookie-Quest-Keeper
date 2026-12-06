@@ -460,11 +460,11 @@ describe('the Combat wheel', () => {
 describe('colour themes', () => {
   afterEach(() => window.localStorage.removeItem('rqk.hexSheet.theme'));
 
-  test('Midnight Magenta, the app theme, is the default', async () => {
+  test('Slate and Ember, the app theme, is the default', async () => {
     window.localStorage.removeItem('rqk.hexSheet.theme');
     await openSheet({ ...PUNCH, id: 'char-theme-1' });
     expect(screen.getByTestId('hex-sheet')).toHaveAttribute('data-theme', 'keeper');
-    expect(screen.getByTestId('hex-sheet').style.getPropertyValue('--hex-orange')).toBe('#ff1976');
+    expect(screen.getByTestId('hex-sheet').style.getPropertyValue('--hex-orange')).toBe('#f2994a');
   });
 
   test('choosing a theme recolours the sheet and is remembered on this device', async () => {
@@ -482,6 +482,29 @@ describe('colour themes', () => {
     await openSheet({ ...PUNCH, id: 'char-theme-3' });
     expect(screen.getByTestId('hex-sheet')).toHaveAttribute('data-theme', 'keeper');
   });
+});
+
+test('Send feedback in the settings menu opens the site feedback form and closes the menu', async () => {
+  await openSheet({ ...PUNCH, id: 'char-menu-feedback' });
+  const opened = jest.fn();
+  window.addEventListener('rook-feedback-open', opened);
+  fireEvent.click(screen.getByTestId('hex-settings'));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Send feedback' }));
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('menu', { name: 'Character settings' })).toBeNull();
+  window.removeEventListener('rook-feedback-open', opened);
+});
+
+test('How this sheet works opens the spotlight guide only when asked', async () => {
+  await openSheet({ ...PUNCH, id: 'char-menu-help' });
+  expect(screen.queryByTestId('page-help-tour')).toBeNull();
+  fireEvent.click(screen.getByTestId('hex-settings'));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'How this sheet works' }));
+  expect(screen.queryByRole('menu', { name: 'Character settings' })).toBeNull();
+  const guide = screen.getByRole('dialog', { name: /Hit points, initiative, AC|The wheel|Level up|Settings|Find your way/ });
+  expect(guide).toHaveTextContent('Character Sheet');
+  fireEvent.click(screen.getByRole('button', { name: 'Close help' }));
+  expect(screen.queryByTestId('page-help-tour')).toBeNull();
 });
 
 test('the settings menu closes on a tap elsewhere or Escape, but stays open while choosing a theme', async () => {

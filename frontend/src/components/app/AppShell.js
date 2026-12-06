@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { isDetailRoute, isInnerRoute } from '@/components/app/detailRoutes';
 import { requestDiceOpen } from '@/lib/diceOpenRequest';
-import { BookOpen, Dices, Home, MessageSquare, MoreHorizontal, ShieldCheck, Settings, Sparkles, UploadCloud, UsersRound, Wand2, X } from 'lucide-react';
+import { BookOpen, Dices, Home, MessageSquare, MoreHorizontal, ShieldCheck, Settings, Sparkles, UploadCloud, UsersRound, Wand2, X, HelpCircle } from 'lucide-react';
+import PageHelpTour from '@/components/onboarding/PageHelpTour';
+import { getPageHelpTour } from '@/components/onboarding/pageHelpTours';
 import apiClient from '@/lib/apiClient';
 import HexBackButton from '@/components/guild-motif/HexBackButton';
 import { getAuthToken, getStoredAuthUsername } from '@/lib/auth';
@@ -245,6 +247,13 @@ export default function AppShell({ children }) {
     : availableNavItems;
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const moreTriggerRef = useRef(null);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const helpTriggerRef = useRef(null);
+  const helpTour = useMemo(() => getPageHelpTour(location.pathname), [location.pathname]);
+  const closeHelp = useCallback(() => {
+    setIsHelpOpen(false);
+    helpTriggerRef.current?.focus();
+  }, []);
 
   const closeMore = useCallback((restoreFocus = true) => {
     setIsMoreOpen(false);
@@ -292,6 +301,7 @@ export default function AppShell({ children }) {
 
   useEffect(() => {
     setIsMoreOpen(false);
+    setIsHelpOpen(false);
   }, [location.pathname, deviceLayout]);
 
   useEffect(() => {
@@ -380,6 +390,20 @@ export default function AppShell({ children }) {
               <MessageSquare size={20} aria-hidden="true" />
               <span>Feedback</span>
             </button>
+            <button
+              ref={helpTriggerRef}
+              type="button"
+              className="rqk-app-rail-link rqk-app-rail-help rqk-app-rail-support-link"
+              onClick={() => setIsHelpOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={isHelpOpen}
+              aria-label={`Help: how ${helpTour.title} works`}
+              title="Help"
+              data-testid="page-help-button"
+            >
+              <HelpCircle size={20} aria-hidden="true" />
+              <span>Help</span>
+            </button>
 
           </>}
 
@@ -423,6 +447,20 @@ export default function AppShell({ children }) {
             <span>Rookie Quest Keeper</span>
             <strong>{sectionLabel(location.pathname)}</strong>
           </div>}
+          {isMobile && <button
+            ref={helpTriggerRef}
+            type="button"
+            className="rqk-app-topbar-help"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => { setIsMoreOpen(false); setIsHelpOpen(true); }}
+            aria-haspopup="dialog"
+            aria-expanded={isHelpOpen}
+            aria-label={`Help: how ${helpTour.title} works`}
+            title="Help"
+            data-testid="page-help-button"
+          >
+            <HelpCircle size={20} aria-hidden="true" />
+          </button>}
           {!isMobile && <Link to="/account" aria-label="Account settings" title="Account settings" className="rqk-app-topbar-settings" style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 44, minHeight: 44, color: "#cddce8" }}><Settings size={20} aria-hidden="true" /></Link>}
           {isMobile && (
             <button ref={moreTriggerRef} type="button" className="rqk-app-topbar-tools-toggle"
@@ -440,6 +478,7 @@ export default function AppShell({ children }) {
       </div>
       {/* GM-granted level ups: plays "Levelled up!" once per grant. */}
       <LevelUpGrantWatcher />
+      <PageHelpTour open={isHelpOpen} title={helpTour.title} steps={helpTour.steps} onClose={closeHelp} />
     </div>
   );
 }

@@ -80,7 +80,7 @@
   color: var(--guild-muted);
   border: 1px solid rgba(var(--guild-c3-rgb), .2);
   border-radius: 14px;
-  background: rgba(7, 26, 51, .45);
+  background: rgba(31, 32, 36, .45);
   padding: 12px;
 }
 #root .admin-mission-control-page__extra-metrics summary {
@@ -113,7 +113,7 @@
   min-height: 48px !important;
   border-radius: 12px !important;
   border: 1px solid rgba(var(--guild-c3-rgb), .24) !important;
-  background: rgba(7, 26, 51, .78) !important;
+  background: rgba(31, 32, 36, .78) !important;
   color: var(--guild-muted) !important;
   padding: 11px 15px !important;
   position: relative;

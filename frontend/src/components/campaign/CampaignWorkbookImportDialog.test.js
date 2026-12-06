@@ -51,6 +51,10 @@ describe('CampaignWorkbookImportDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
     expect(await screen.findByText('1 record found')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm import' }));
+    expect(await screen.findByTestId('workbook-result')).toHaveTextContent('Added: People 1');
+    expect(screen.queryByRole('button', { name: 'Confirm import' })).not.toBeInTheDocument();
+    expect(onImported).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(onImported).toHaveBeenCalledWith(
       expect.objectContaining({ campaign_id: 'camp-123' }),
     ));
@@ -80,8 +84,10 @@ describe('CampaignWorkbookImportDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
     expect(await screen.findByText('1 record found')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm import' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
 
-    expect(await screen.findByText('Import completed. The campaign has been updated.')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByTestId('workbook-result')).toHaveTextContent('Import complete');
     expect(screen.getByRole('alert')).toHaveTextContent(/Import completed.*could not refresh/i);
     expect(screen.getByRole('alert')).not.toHaveTextContent(/Could not import workbook/i);
   });
@@ -101,5 +107,23 @@ describe('CampaignWorkbookImportDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/\.docx workbook/);
     expect(screen.getByRole('button', { name: 'Preview contents' })).toBeDisabled();
     expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  test('the preview says what is already in the campaign, and the result says what was skipped', async () => {
+    apiClient.post.mockImplementation((url) => Promise.resolve(url === '/campaign-workbook/preview'
+      ? { data: { counts: { NPC: 2, QUEST: 1 }, total_records: 3, target: 'existing', warnings: [], already_in_campaign: { NPC: 2, QUEST: 1 } } }
+      : { data: { campaign_id: 'camp-123', created: {}, skipped: { NPC: 2, QUEST: 1 } } }));
+    render(<CampaignWorkbookImportDialog campaignId="camp-123" campaignName="The Sky Roads" onImported={jest.fn()} onClose={jest.fn()} />);
+    confirmRights();
+    fireEvent.change(screen.getByLabelText('Completed .docx workbook'), { target: { files: [uploadFile()] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
+
+    expect(await screen.findByText('People: 2 (2 already in this campaign)')).toBeInTheDocument();
+    expect(screen.getByTestId('workbook-already-there')).toHaveTextContent('Everything in this file is already in the campaign');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm import' }));
+    const result = await screen.findByTestId('workbook-result');
+    expect(result).toHaveTextContent('Nothing new to add');
+    expect(result).toHaveTextContent('Skipped, already in the campaign: People 2 · Quests 1');
   });
 });

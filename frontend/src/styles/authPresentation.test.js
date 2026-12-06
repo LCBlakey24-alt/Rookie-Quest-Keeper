@@ -26,10 +26,11 @@ describe('Guild Ledger authentication presentation', () => {
     const end = publicPolish.indexOf('/* ---------- Responsive behaviour ---------- */', start);
     const authSection = publicPolish.slice(start, end);
 
-    expect(authSection).toContain('background: #120d27 !important;');
-    expect(authSection).toContain('background: #120d27 !important;');
+    // Slate and Ember graphite and ember, so nothing flashes before the bundle loads.
+    expect(authSection).toContain('background: #1a1b1f !important;');
     expect(authSection).not.toContain('background: #f2892f !important;');
-    expect(authSection).toContain('outline: 3px solid #ff8fbf');
+    expect(authSection).toContain('outline: 3px solid #f7b77a');
+    expect(authSection).not.toMatch(/#120d27|#ff8fbf|#ff1976/i);
     expect(authSection).not.toMatch(/#ff2daa|#ff4f81|#d84df1|#7357ff|#ff9542/i);
     expect(authSection).not.toMatch(/linear-gradient|radial-gradient|conic-gradient/i);
   });

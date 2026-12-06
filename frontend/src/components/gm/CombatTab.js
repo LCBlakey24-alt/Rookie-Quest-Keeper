@@ -374,10 +374,10 @@ export default function CombatTab({ theme: incomingTheme, campaignId, scenarios 
           )}
         </section>
 
-        <section>
-          <h3 style={{ fontSize: '16px', color: theme.accent.gm, fontWeight: '800', marginBottom: '12px' }}>Launch Saved Encounter</h3>
+        {(scenarios.length > 0 || players.length > 0) && <section>
+          <h3 style={{ fontSize: '16px', color: theme.accent.gm, fontWeight: '800', marginBottom: '12px' }}>{scenarios.length > 0 ? 'Launch Saved Encounter' : 'Start Combat'}</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <Button onClick={() => launchSavedEncounter(true)} data-testid="start-combat-btn" disabled={!selectedScenario} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16, fontSize: 16, background: selectedScenario ? theme.gradient : theme.bg.card, border: 'none', borderRadius: 0, color: theme.text.primary, opacity: selectedScenario ? 1 : 0.5 }}><Play size={18} /> Start Saved Combat + Party <ArrowRight size={16} /></Button>
+            {scenarios.length > 0 && <Button onClick={() => launchSavedEncounter(true)} data-testid="start-combat-btn" disabled={!selectedScenario} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16, fontSize: 16, background: selectedScenario ? theme.gradient : theme.bg.card, border: 'none', borderRadius: 0, color: theme.text.primary, opacity: selectedScenario ? 1 : 0.5 }}><Play size={18} /> Start Saved Combat + Party <ArrowRight size={16} /></Button>}
             {selectedScenario && !selectedScenarioAlreadyHasPlayers && <Button onClick={() => launchSavedEncounter(false)} data-testid="start-combat-enemies-only-btn" style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12, background: theme.bg.card, border: `1px solid ${theme.border}`, borderRadius: 0, color: theme.text.secondary, fontSize: 14 }}><Skull size={15} /> Start Enemies Only</Button>}
             {players.length > 0 && <Button onClick={quickStartCombat} data-testid="quick-combat-btn" style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, background: theme.accent.subtle, border: `1px solid ${theme.border}`, borderRadius: 0, color: theme.text.secondary, fontSize: 15 }}><Users size={16} /> Start with All Players ({players.length})</Button>}
           </div>
@@ -390,7 +390,7 @@ export default function CombatTab({ theme: incomingTheme, campaignId, scenarios 
               onSaved={updated => { setSelectedScenario?.(updated); onScenarioSaved?.(updated); }}
             />
           )}
-        </section>
+        </section>}
       </div>
 
       <CombatLootDrop theme={theme} lootDraft={lootDraft} setLootDraft={setLootDraft} savingLoot={savingLoot} onSave={saveCombatLoot} />
@@ -404,6 +404,8 @@ export default function CombatTab({ theme: incomingTheme, campaignId, scenarios 
 
 function StoryCombatBeatsPanel({ theme, focus, scenarios, selectedScenario, onSelectScenario, onLaunch, onSaveBeat, onLinkBeat, onUpdateStatus }) {
   const beats = focus.beats || [];
+  // Beats are planned in Quests; with none planned there is nothing to act on here.
+  if (beats.length === 0) return null;
   const linkedScenario = (beat) => scenarios.find(scenario => scenario.id === beat.scenario_id || scenario.name === beat.scenario_id);
   return (
     <section style={{ background: theme.bg.card, border: `1px solid ${theme.border}`, borderLeft: `5px solid ${theme.accent.primary}`, borderRadius: 0, padding: 14, marginBottom: 18 }} data-testid="story-combat-beats-panel">
@@ -414,7 +416,7 @@ function StoryCombatBeatsPanel({ theme, focus, scenarios, selectedScenario, onSe
         </div>
         <span style={{ color: theme.text.secondary, background: theme.bg.panel, border: `1px solid ${theme.border}`, padding: '6px 9px', fontSize: 12, fontWeight: 900 }}>{beats.length} beat{beats.length === 1 ? '' : 's'}</span>
       </div>
-      {beats.length === 0 ? <p style={emptyTextStyle}>No combat beats planned for the current chapter yet.</p> : (
+      {(
         <div style={{ display: 'grid', gap: 8 }}>
           {beats.map(beat => {
             const scenario = linkedScenario(beat);
@@ -462,7 +464,7 @@ function CombatLootDrop({ theme, lootDraft, setLootDraft, savingLoot, onSave }) 
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
         <div>
           <h3 style={{ fontSize: 16, color: theme.accent.gm, fontWeight: 900, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Gift size={18} /> Combat Loot Drop</h3>
-          <p style={{ color: theme.text.muted, fontSize: 13, margin: '4px 0 0' }}>Add post-fight rewards into party inventory first, including weapon/armour fields needed for later auto-attune and equip handoff.</p>
+          <p style={{ color: theme.text.muted, fontSize: 13, margin: '4px 0 0' }}>Add rewards from this fight to the party inventory.</p>
         </div>
         <Button onClick={onSave} disabled={savingLoot || !lootDraft.name?.trim()} style={{ background: theme.accent.primary, color: '#fff', border: 'none', borderRadius: 0, fontWeight: 900 }}><Save size={15} /> {savingLoot ? 'Adding...' : 'Add to Party Loot'}</Button>
       </div>
@@ -491,11 +493,11 @@ function ReadinessWarnings({ warnings }) {
 }
 
 function PickList({ title, icon: Icon, loading, items, selectedMap, onToggle }) {
-  return <div style={listWrapStyle}><h4 style={listTitleStyle}><Icon size={16} /> {title}</h4>{loading ? <p style={emptyTextStyle}>Loading...</p> : items.length === 0 ? <p style={emptyTextStyle}>Nothing found.</p> : items.slice(0, 60).map(item => { const selected = !!selectedMap[item.id]; return <button key={item.id || item.name} type="button" onClick={() => onToggle(item.id)} style={pickButtonStyle(selected)}><span>{item.name || item.character_name || 'Unnamed'}</span><small>AC {item.ac || item.armor_class || '—'} · HP {item.hp || item.max_hp || item.max_hit_points || '—'}</small></button>; })}</div>;
+  return <div style={listWrapStyle}><h4 style={listTitleStyle}><Icon size={16} /> {title}</h4>{loading ? <p style={emptyTextStyle}>Loading...</p> : items.length === 0 ? <p style={emptyTextStyle}>None yet.</p> : items.slice(0, 60).map(item => { const selected = !!selectedMap[item.id]; return <button key={item.id || item.name} type="button" onClick={() => onToggle(item.id)} style={pickButtonStyle(selected)}><span>{item.name || item.character_name || 'Unnamed'}</span><small>AC {item.ac || item.armor_class || '—'} · HP {item.hp || item.max_hp || item.max_hit_points || '—'}</small></button>; })}</div>;
 }
 
 function CreaturePickList({ title, icon: Icon, loading, items, counts, onAdjust }) {
-  return <div style={listWrapStyle}><h4 style={listTitleStyle}><Icon size={16} /> {title}</h4>{loading ? <p style={emptyTextStyle}>Loading...</p> : items.length === 0 ? <p style={emptyTextStyle}>No custom or private playtest creatures found.</p> : items.slice(0, 60).map(item => { const count = counts[item.id] || 0; return <div key={item.id || item.name} style={creatureRowStyle(count > 0)}><div style={{ minWidth: 0 }}><strong>{item.name || 'Creature'}</strong><small>AC {item.ac || item.armor_class || '—'} · HP {item.hp || item.maxHp || item.hit_points || '—'}{item.is_playtest_import ? ' · Playtest' : ''}</small></div><div style={{ display: 'flex', gap: 4, alignItems: 'center' }}><button type="button" onClick={() => onAdjust(item.id, -1)} style={countButtonStyle}>−</button><span style={{ minWidth: 18, textAlign: 'center' }}>{count}</span><button type="button" onClick={() => onAdjust(item.id, 1)} style={countButtonStyle}>+</button></div></div>; })}</div>;
+  return <div style={listWrapStyle}><h4 style={listTitleStyle}><Icon size={16} /> {title}</h4>{loading ? <p style={emptyTextStyle}>Loading...</p> : items.length === 0 ? <p style={emptyTextStyle}>No creatures yet. Build one in Monster Builder.</p> : items.slice(0, 60).map(item => { const count = counts[item.id] || 0; return <div key={item.id || item.name} style={creatureRowStyle(count > 0)}><div style={{ minWidth: 0 }}><strong>{item.name || 'Creature'}</strong><small>AC {item.ac || item.armor_class || '—'} · HP {item.hp || item.maxHp || item.hit_points || '—'}{item.is_playtest_import ? ' · Playtest' : ''}</small></div><div style={{ display: 'flex', gap: 4, alignItems: 'center' }}><button type="button" onClick={() => onAdjust(item.id, -1)} style={countButtonStyle}>−</button><span style={{ minWidth: 18, textAlign: 'center' }}>{count}</span><button type="button" onClick={() => onAdjust(item.id, 1)} style={countButtonStyle}>+</button></div></div>; })}</div>;
 }
 
 const combatInputStyle = (theme) => ({ minHeight: 36, width: '100%', background: theme.bg.panel, border: `1px solid ${theme.border}`, color: theme.text.primary, padding: '0 9px', outline: 'none' });
@@ -503,7 +505,7 @@ const lootGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, 
 const lootCheckStyle = (theme) => ({ minHeight: 36, display: 'flex', alignItems: 'center', gap: 7, color: theme.text.secondary, fontSize: 13, fontWeight: 800, background: 'rgba(0,0,0,0.16)', border: `1px solid ${theme.border}`, padding: '0 9px' });
 const readinessWarningStyle = { display: 'flex', gap: 8, alignItems: 'flex-start', background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.35)', color: '#FDE68A', padding: 10, marginBottom: 12, fontSize: 12, lineHeight: 1.45 };
 const partyMergeNoticeStyle = { margin: '0 0 10px', color: '#D1D5DB', background: 'rgba(74,125,255,0.12)', border: '1px solid rgba(74,125,255,0.32)', padding: 9, fontSize: 12, lineHeight: 1.4 };
-const listWrapStyle = { background: 'rgba(0,0,0,0.16)', border: '1px solid rgba(239,68,68,0.28)', padding: 10, minHeight: 160 };
+const listWrapStyle = { background: 'rgba(0,0,0,0.16)', border: '1px solid var(--rq-border-default)', padding: 10 };
 const listTitleStyle = { color: '#FFFFFF', fontSize: 14, fontWeight: 900, margin: '0 0 8px', display: 'flex', gap: 7, alignItems: 'center' };
 const emptyTextStyle = { color: '#9CA3AF', fontSize: 12, margin: 0, lineHeight: 1.45 };
 const pickButtonStyle = (selected) => ({ width: '100%', display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left', background: selected ? '#EF4444' : '#27272B', border: `1px solid ${selected ? '#F87171' : 'rgba(239,68,68,0.28)'}`, color: '#FFFFFF', padding: 9, marginBottom: 6, cursor: 'pointer' });

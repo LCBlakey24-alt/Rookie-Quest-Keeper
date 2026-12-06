@@ -522,7 +522,7 @@
 }
 #root .campaign-dashboard-tab {
   background: var(--rqk-campaign-surface) !important;
-  border: 1px solid rgba(137,157,176,.22) !important;
+  border: 1px solid rgba(156, 156, 163,.22) !important;
 }
 #root .campaign-dashboard-tab.is-active {
   background: var(--rqk-campaign-wax) !important;
@@ -1240,7 +1240,7 @@
   }
   #root .campaign-dashboard-simple .rqk-campaign-mobile-navigator {
     display: grid !important;
-    grid-template-columns: minmax(0,.82fr) minmax(0,1.45fr) !important;
+    grid-template-columns: minmax(0,1fr) !important;
     align-items: end !important;
     gap: 10px !important;
     min-width: 0 !important;
@@ -1264,8 +1264,16 @@
     display: grid !important;
     gap: 2px !important;
   }
-  #root .rqk-campaign-mobile-navigator__context span,
+  /* The select already names the current tool, so its label is read aloud only. */
   #root .rqk-campaign-mobile-navigator__control > label {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0 0 0 0) !important;
+    white-space: nowrap !important;
+  }
+  #root .rqk-campaign-mobile-navigator__context span {
     color: var(--rqk-campaign-muted, rgba(255, 255, 255,.75)) !important;
     font-size: 10px !important;
     font-weight: 750 !important;

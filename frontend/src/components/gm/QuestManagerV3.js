@@ -45,7 +45,7 @@ function safeArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
-export default function QuestManagerV3({ campaignId, onOpenTab }) {
+export default function QuestManagerV3({ campaignId, onOpenTab, onQuestsChange }) {
   const [quests, setQuests] = useState([]);
   const [resources, setResources] = useState({ npcs: [], locations: [], encounters: [], maps: [], handouts: [], rewards: [] });
   const [loading, setLoading] = useState(true);
@@ -103,6 +103,7 @@ export default function QuestManagerV3({ campaignId, onOpenTab }) {
       setExpanded(prev => ({ ...prev, [response.data.id]: true }));
       setDraft(EMPTY_QUEST);
       setShowCreate(false);
+      onQuestsChange?.();
       toast.success('Quest created');
     } catch (error) {
       toast.error(error?.response?.data?.detail || 'Could not create quest');
@@ -128,6 +129,7 @@ export default function QuestManagerV3({ campaignId, onOpenTab }) {
     try {
       await apiClient.delete(`/campaigns/${campaignId}/quests/${quest.id}`);
       setQuests(prev => prev.filter(item => item.id !== quest.id));
+      onQuestsChange?.();
       toast.success('Quest deleted');
     } catch (error) {
       toast.error(error?.response?.data?.detail || 'Could not delete quest');

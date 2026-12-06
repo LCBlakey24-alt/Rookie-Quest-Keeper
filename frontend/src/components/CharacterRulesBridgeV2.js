@@ -34,6 +34,7 @@ import {
   buildClassSpecificChoicePlan,
   normaliseClassSpecificSelection,
 } from '@/data/classSpecificChoiceEngine';
+import { armorClassForPayload } from '@/data/fullBuilderEquipment';
 import { getFeatsForRuleset } from '@/data/rules/feats/featRegistry';
 import {
   applyStartingLevelChoicesToPayload,
@@ -44,6 +45,9 @@ import {
 } from '@/data/startingLevelChoiceEngine';
 import apiClient from '@/lib/apiClient';
 import usePlayerRulesOptions, { buildMergedCharacterRules } from '@/hooks/usePlayerRulesOptions';
+import StartingLevelWheel from '@/components/full-character-creator/StartingLevelWheel';
+import CreatorCampaignPicker from '@/components/full-character-creator/CreatorCampaignPicker';
+import { hitPointBonus } from '@/data/hitPointBonuses';
 import './FullCharacterCreatorV2.css';
 import './FullCharacterCreatorFlow.css';
 
@@ -94,7 +98,7 @@ function readBuilderDraft() {
 }
 
 function draftAbilityScore(draft = {}, ability) {
-  const raw = draft?.[ability] ?? draft?.abilityScores?.[ability] ?? draft?.abilities?.[ability] ?? draft?.scores?.[ability];
+  const raw = draft?.finalScores?.[ability] ?? draft?.[ability] ?? draft?.abilityScores?.[ability] ?? draft?.abilities?.[ability] ?? draft?.scores?.[ability];
   const value = typeof raw === 'object' && raw !== null ? raw.score : raw;
   const numeric = Number(value);
   return Number.isFinite(numeric) && numeric > 0 ? numeric : 10;
@@ -358,7 +362,7 @@ export function startingSubclassName(payload = {}, { selectedSubclass, level = 1
   return resolvePayloadSubclassName(source, subclasses, '');
 }
 
-function withStartingLevel(payload, { targetLevel, selectedSubclass, options, levelChoiceSelections, featOptions, detailSelections }) {
+export function withStartingLevel(payload, { targetLevel, selectedSubclass, options, levelChoiceSelections, featOptions, detailSelections }) {
   if (!payload || typeof payload !== 'object') return payload;
   const className = resolvePayloadClassName(payload, CLASSES);
   const classData = CLASSES[className] || {};
@@ -403,14 +407,28 @@ function withStartingLevel(payload, { targetLevel, selectedSubclass, options, le
   } else {
     delete enhanced.homebrew_spellcasting;
   }
-  enhanced.max_hit_points = averageHitPoints(level, hitDie, enhanced.constitution);
-  enhanced.current_hit_points = averageHitPoints(level, hitDie, enhanced.constitution);
+  // Scores (and so AC) can change with ASIs, and a subclass can grant an
+  // unarmoured AC (Draconic Resilience): work it out again from the gear.
+  if (enhanced.equipped && typeof enhanced.equipped === 'object') enhanced.armor_class = armorClassForPayload(enhanced);
+  const maxHitPoints = averageHitPoints(level, hitDie, enhanced.constitution) + hitPointBonus(enhanced, level);
+  enhanced.max_hit_points = maxHitPoints;
+  enhanced.current_hit_points = maxHitPoints;
 
   const spellcasting = SPELLCASTING_CLASSES[className];
   if (spellcasting) {
-    const slots = getSpellSlotsForCaster(spellcasting, level, enhanced.rules_edition || enhanced.edition || '2014');
+    // Fighters and Rogues cast only with Eldritch Knight / Arcane Trickster.
+    const casts = !spellcasting.subclassOnly
+      || String(subclassName || '').toLowerCase() === spellcasting.subclassOnly.toLowerCase();
+    const slots = casts ? getSpellSlotsForCaster(spellcasting, level, enhanced.rules_edition || enhanced.edition || '2014') : {};
     enhanced.spell_slots = slots;
     enhanced.spell_slots_remaining = slots;
+    if (casts) {
+      // Proficiency and the casting score both change with level and ASIs.
+      const castingMod = mod(enhanced[spellcasting.ability]);
+      enhanced.spellcasting_ability = spellcasting.ability;
+      enhanced.spell_save_dc = 8 + enhanced.proficiency_bonus + castingMod;
+      enhanced.spell_attack_bonus = enhanced.proficiency_bonus + castingMod;
+    }
   } else if (homebrewSpellcastingIsActive(classData, level)) {
     enhanced = {
       ...enhanced,
@@ -589,9 +607,17 @@ export default function CharacterRulesBridgeV2(props) {
     };
   }, [enhancePayload]);
 
+  const classChoicePlanShown = targetLevel > 1 ? classSpecificPlan : {
+    ...classSpecificPlan,
+    fightingStyleTarget: 0,
+    hasChoices: Boolean(classSpecificPlan.expertiseTarget || classSpecificPlan.metamagicTarget || classSpecificPlan.originLanguageTarget
+      || classSpecificPlan.languageTarget || classSpecificPlan.maneuverTarget || arr(classSpecificPlan.fixedOriginLanguages).length || arr(classSpecificPlan.fixedLanguages).length),
+  };
   const visibleUploadedCount = ['races', 'classes', 'subclasses', 'backgrounds', 'feats', 'spells'].reduce((sum, key) => sum + Number(counts?.[key] || 0), 0);
 
-  if (loading) {
+  // Only the first load replaces the page. Choosing a campaign reloads the
+  // options in place, so the builder keeps the player's progress.
+  if (loading && Object.keys(options || {}).length === 0) {
     return <main className="full-creator-page"><div className="full-creator-loading">Loading your character options…</div></main>;
   }
 
@@ -600,9 +626,7 @@ export default function CharacterRulesBridgeV2(props) {
   const levelPanels = (
     <>
       <section className="full-creator-progress-card full-creator-level-card" aria-label="Starting level">
-        <p>{targetLevel > 1
-          ? `Build a level 1 character below, then make the choices for levels 2 to ${targetLevel} here. Saving adds the hit points, features and spells for those levels.`
-          : 'Most characters start at level 1. Pick a higher level if your GM asks for an experienced character.'}</p>
+        {targetLevel > 1 && <p>{`Build a level 1 character below, then make the choices for levels 2 to ${targetLevel} here. Saving adds the hit points, features and spells for those levels.`}</p>}
         <div className="full-creator-form-grid">
           <label>
             <span>Starting level</span>
@@ -619,6 +643,7 @@ export default function CharacterRulesBridgeV2(props) {
             </label>
           )}
         </div>
+        <StartingLevelWheel defaultOpen level={targetLevel} onChange={(value) => setTargetLevel(clampLevel(value))} />
 
         {/* Level 1 choices (fighting style, skills, first spells) are made in
             the steps below; this panel only adds what higher levels need. */}
@@ -630,14 +655,18 @@ export default function CharacterRulesBridgeV2(props) {
 
         <SpellChoiceSection plan={choicePlan.spellPlan} selection={detailSelections.spells} onChange={(selection) => updateDetailSelection('spells', selection)} />
         <WarlockChoiceSection plan={choicePlan.warlockPlan} selection={detailSelections.warlock} onChange={(selection) => updateDetailSelection('warlock', selection)} />
-        <StartingLevelClassSpecificChoices plan={classSpecificPlan} selection={detailSelections.classSpecific} onChange={updateClassSpecificSelection} />
 
         {choicePlan.manualHooks.length > 0 && (
           <div className="full-creator-auto-box"><strong>Check on your sheet after saving</strong><span>{choicePlan.manualHooks.map((choice) => choice.label).join(' • ')}</span></div>
         )}
         </>)}
+        {/* Class choices that start at level 1 (Rogue Expertise, 2024 origin
+            languages) show at every level; a Fighter's level 1 fighting style
+            is chosen in the Class step, so it is left out here at level 1. */}
+        <StartingLevelClassSpecificChoices plan={classChoicePlanShown} selection={detailSelections.classSpecific} onChange={updateClassSpecificSelection} />
       </section>
 
+      <CreatorCampaignPicker campaignId={campaignId} />
       {hasCustomContent && (
         <section className="full-creator-progress-card" aria-label="Uploaded character options loaded">
           <div className="full-creator-progress-heading">
@@ -656,5 +685,5 @@ export default function CharacterRulesBridgeV2(props) {
     </>
   );
 
-  return <FullCharacterCreatorV2 {...props} beforeSteps={levelPanels} />;
+  return <FullCharacterCreatorV2 {...props} beforeSteps={levelPanels} levelSummary={`Level ${targetLevel}`} />;
 }

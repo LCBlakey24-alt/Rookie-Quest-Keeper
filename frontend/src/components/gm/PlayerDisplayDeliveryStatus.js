@@ -139,7 +139,8 @@ export default function PlayerDisplayDeliveryStatus({ campaignId, pollMs = 4000 
       <span style={copyStyle}>
         <strong>Player Display</strong>
         <span>{view.label}</span>
-        <small>{view.detail}</small>
+        {/* The 'no display yet' note lives in the Live Play help guide. */}
+        {view.state !== 'unacknowledged' && <small>{view.detail}</small>}
       </span>
       <button
         type="button"
