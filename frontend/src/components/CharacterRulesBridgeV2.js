@@ -601,6 +601,12 @@ export default function CharacterRulesBridgeV2(props) {
     };
   }, [enhancePayload]);
 
+  const classChoicePlanShown = targetLevel > 1 ? classSpecificPlan : {
+    ...classSpecificPlan,
+    fightingStyleTarget: 0,
+    hasChoices: Boolean(classSpecificPlan.expertiseTarget || classSpecificPlan.metamagicTarget || classSpecificPlan.originLanguageTarget
+      || classSpecificPlan.languageTarget || classSpecificPlan.maneuverTarget || arr(classSpecificPlan.fixedOriginLanguages).length || arr(classSpecificPlan.fixedLanguages).length),
+  };
   const visibleUploadedCount = ['races', 'classes', 'subclasses', 'backgrounds', 'feats', 'spells'].reduce((sum, key) => sum + Number(counts?.[key] || 0), 0);
 
   // Only the first load replaces the page. Choosing a campaign reloads the
@@ -645,12 +651,15 @@ export default function CharacterRulesBridgeV2(props) {
 
         <SpellChoiceSection plan={choicePlan.spellPlan} selection={detailSelections.spells} onChange={(selection) => updateDetailSelection('spells', selection)} />
         <WarlockChoiceSection plan={choicePlan.warlockPlan} selection={detailSelections.warlock} onChange={(selection) => updateDetailSelection('warlock', selection)} />
-        <StartingLevelClassSpecificChoices plan={classSpecificPlan} selection={detailSelections.classSpecific} onChange={updateClassSpecificSelection} />
 
         {choicePlan.manualHooks.length > 0 && (
           <div className="full-creator-auto-box"><strong>Check on your sheet after saving</strong><span>{choicePlan.manualHooks.map((choice) => choice.label).join(' • ')}</span></div>
         )}
         </>)}
+        {/* Class choices that start at level 1 (Rogue Expertise, 2024 origin
+            languages) show at every level; a Fighter's level 1 fighting style
+            is chosen in the Class step, so it is left out here at level 1. */}
+        <StartingLevelClassSpecificChoices plan={classChoicePlanShown} selection={detailSelections.classSpecific} onChange={updateClassSpecificSelection} />
       </section>
 
       <CreatorCampaignPicker campaignId={campaignId} />
