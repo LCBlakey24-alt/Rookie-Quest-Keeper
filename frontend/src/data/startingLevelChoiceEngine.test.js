@@ -363,3 +363,17 @@ describe('starting level choice engine', () => {
     expect(enhanced.preparedSpells).toBeUndefined();
   });
 });
+
+describe('2024 level 1 casters who prepare spells', () => {
+  test.each(['Bard', 'Sorcerer', 'Warlock'])('a level 1 %s keeps the spells chosen in the creator', (className) => {
+    const plan = buildStartingLevelChoicePlan({ className, startingLevel: 1, edition: '2024', abilities: { charisma: 16 } });
+    const payload = {
+      ...basePayload({ character_class: className, rules_edition: '2024', charisma: 16 }),
+      cantrips_known: [{ name: 'Minor Illusion', level: 0 }, { name: 'Light', level: 0 }],
+      spells_known: [{ name: 'Charm Person', level: 1 }, { name: 'Sleep', level: 1 }],
+    };
+    const saved = applyStartingLevelChoicesToPayload(payload, {}, [], { spells: {}, spellPlan: plan.spellPlan });
+    expect((saved.spells_prepared || []).map(spell => spell.name || spell)).toEqual(['Charm Person', 'Sleep']);
+    expect(saved.cantrips_known).toHaveLength(2);
+  });
+});
