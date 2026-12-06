@@ -165,13 +165,25 @@ def merge_npc_attack(attacks: List[Dict[str, Any]], new_attack: Optional[Dict[st
 
 @router.get("/campaigns/{campaign_id}/inventory")
 async def get_inventory(campaign_id: str, current_user: str = Depends(get_current_user)):
-    """Get all items in party inventory"""
-    await verify_campaign_membership(campaign_id, current_user)
+    """Get all items in party inventory.
+
+    Players see the party's loot but not the GM's notes on it: the app labels
+    `notes` "GM notes" (secret properties, origin, who wants it back), so the
+    field is left out of the database read for anyone but the GM.
+    """
+    campaign = await verify_campaign_membership(campaign_id, current_user)
+    projection = {'_id': 0}
+    if not _is_campaign_gm(campaign, current_user):
+        projection['notes'] = 0
     items = await db.inventory.find(
         {'campaign_id': campaign_id},
-        {'_id': 0}
+        projection
     ).sort('created_at', -1).to_list(500)
     return items
+
+
+def _is_campaign_gm(campaign, username: str) -> bool:
+    return bool(campaign) and campaign.get('dm_user_id') == username
 
 
 @router.get("/campaigns/{campaign_id}/inventory/grant-targets")

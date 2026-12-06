@@ -56,6 +56,7 @@ jobs:
             backend/tests/test_rook_generate_route.py \
             backend/tests/test_world_hierarchy_routes.py \
             backend/tests/test_inventory_claim_routes.py \
+            backend/tests/test_inventory_gm_notes_privacy.py \
             backend/tests/test_custom_creature_routes.py \
             backend/tests/test_npc_full_editor_contract.py \
             backend/tests/test_npc_statblock_response_models.py \
