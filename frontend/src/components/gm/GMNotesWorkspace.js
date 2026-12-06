@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, FileText, RefreshCw, Send, Trash2, X } from 'lucide-react';
+import { Check, Copy, FileText, RefreshCw, Send, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
 import { MENTION_KINDS, buildMentionIndex, splitMentions } from '@/lib/mentions';
 import MentionTextarea from '@/components/gm/MentionTextarea';
+import { groupNotesByDay, recapText } from '@/lib/noteDays';
 
 const rq = {
   bg: 'var(--rq-bg-main)', panel: 'var(--rq-bg-panel)', card: 'var(--rq-card)',
@@ -50,6 +51,18 @@ export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
     return () => { live = false; };
   }, [campaignId]);
   const mentionIndex = useMemo(() => buildMentionIndex(library), [library]);
+
+  const days = useMemo(() => groupNotesByDay(notes), [notes]);
+  const [copiedDay, setCopiedDay] = useState('');
+  const copyRecap = async (day) => {
+    try {
+      await navigator.clipboard.writeText(recapText(day, mentionIndex));
+      setCopiedDay(day.key);
+      window.setTimeout(() => setCopiedDay((current) => (current === day.key ? '' : current)), 2500);
+    } catch {
+      toast.error('Copy was blocked by the browser.');
+    }
+  };
 
   const renderNoteText = (content) => splitMentions(content, mentionIndex).map((part, position) => {
     if (!part.mention) return <React.Fragment key={position}>{part.text}</React.Fragment>;
@@ -174,15 +187,25 @@ export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
       ) : notes.length === 0 ? (
         <div style={emptyStyle}>No notes yet.</div>
       ) : (
-        <div style={notesStyle}>
-          {notes.map(note => (
-            <article key={note.id} style={noteStyle}>
-              <span style={{ minWidth: 0, flex: 1 }}>
-                <small style={dateStyle}>{note.created_at ? new Date(note.created_at).toLocaleString() : ''}</small>
-                <p style={noteTextStyle}>{renderNoteText(note.content)}</p>
-              </span>
-              <button type="button" onClick={() => removeNote(note.id)} style={deleteButtonStyle} title="Delete note"><Trash2 size={13} /></button>
-            </article>
+        <div style={notesStyle} data-testid="gm-notes-days">
+          {days.map(day => (
+            <section key={day.key} style={dayStyle} aria-label={`Notes from ${day.label}`} data-testid={`gm-notes-day-${day.key}`}>
+              <div style={dayHeaderStyle}>
+                <h3 style={dayTitleStyle}>{day.label} <small style={dayCountStyle}>{day.notes.length} note{day.notes.length === 1 ? '' : 's'}</small></h3>
+                <button type="button" onClick={() => copyRecap(day)} style={copyButtonStyle} aria-label={`Copy recap for ${day.label}`}>
+                  {copiedDay === day.key ? <Check size={14} /> : <Copy size={14} />} {copiedDay === day.key ? 'Copied' : 'Copy recap'}
+                </button>
+              </div>
+              {day.notes.map(note => (
+                <article key={note.id} style={noteStyle}>
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <small style={dateStyle}>{note.created_at ? new Date(note.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</small>
+                    <p style={noteTextStyle}>{renderNoteText(note.content)}</p>
+                  </span>
+                  <button type="button" onClick={() => removeNote(note.id)} style={deleteButtonStyle} title="Delete note"><Trash2 size={13} /></button>
+                </article>
+              ))}
+            </section>
           ))}
         </div>
       )}
@@ -206,7 +229,12 @@ const iconButtonStyle = { width: 30, height: 30, border: `1px solid ${rq.line}`,
 const listHeaderStyle = { minHeight: 40, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, background: rq.panel, border: `1px solid ${rq.line}`, padding: '0 8px' };
 const listTitleStyle = { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 950 };
 const smallButtonStyle = { minHeight: 28, border: `1px solid ${rq.line}`, background: rq.card, color: rq.soft, padding: '0 7px', display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 9, fontWeight: 850 };
-const notesStyle = { display: 'grid', gap: 4 };
+const notesStyle = { display: 'grid', gap: 10 };
+const dayStyle = { display: 'grid', gap: 4, minWidth: 0 };
+const dayHeaderStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' };
+const dayTitleStyle = { margin: 0, fontSize: 13, fontWeight: 800, color: rq.text };
+const dayCountStyle = { color: rq.muted, fontSize: 11, fontWeight: 600, marginLeft: 4 };
+const copyButtonStyle = { minHeight: 44, border: `1px solid ${rq.line}`, background: rq.card, color: rq.soft, padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, fontWeight: 800 };
 const noteStyle = { display: 'flex', alignItems: 'flex-start', gap: 7, background: rq.card, border: `1px solid ${rq.line}`, padding: 8 };
 const dateStyle = { display: 'block', color: rq.muted, fontSize: 8, marginBottom: 3 };
 const noteTextStyle = { margin: 0, color: rq.soft, fontSize: 11, lineHeight: 1.4, whiteSpace: 'pre-wrap' };

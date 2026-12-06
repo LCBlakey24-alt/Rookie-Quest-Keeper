@@ -64,3 +64,25 @@ test('notes still load when the library cannot be read', async () => {
   render(<GMNotesWorkspace campaignId="c1" />);
   expect(await screen.findByText(/The party trusted @Mara Quill/)).toBeInTheDocument();
 });
+
+test('notes are grouped by day and a day can be copied as a recap without saving anything', async () => {
+  const writeText = jest.fn().mockResolvedValue();
+  Object.assign(navigator, { clipboard: { writeText } });
+  apiClient.get.mockImplementation(async (url) => {
+    if (url === '/campaigns/c1/ingame-notes') {
+      return { data: [
+        { id: 'a', content: 'Day two: met @Mara Quill.', created_at: '2026-12-05T19:00:00' },
+        { id: 'b', content: 'Day one.', created_at: '2026-11-28T19:00:00' },
+      ] };
+    }
+    return { data: data[url] || [] };
+  });
+  render(<GMNotesWorkspace campaignId="c1" />);
+  expect(await screen.findByTestId('gm-notes-day-2026-12-05')).toHaveTextContent('Day two');
+  expect(screen.getByTestId('gm-notes-day-2026-11-28')).toHaveTextContent('Day one.');
+  await waitFor(() => expect(screen.getAllByText('@Mara Quill').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getAllByRole('button', { name: /Copy recap for/ })[0]);
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('- Day two: met Mara Quill.')));
+  expect(await screen.findByText('Copied')).toBeInTheDocument();
+  expect(apiClient.post).not.toHaveBeenCalled();
+});
