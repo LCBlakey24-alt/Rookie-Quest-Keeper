@@ -1,0 +1,77 @@
+/* Creator hub wheel (Slate and Ember), drawn as the site's standard wheel:
+   round graphite case, fine outer ring with ruler notches, hairline
+   dividers. A finished part takes a faint tint and a tick; an ember progress arc runs round the inside of the case. Only the
+   centre glows, and only once the character is ready. */
+.creator-hub { display: grid; justify-items: center; gap: 8px; width: 100%; }
+.creator-hub__svg { width: min(100%, 500px); height: auto; display: block; overflow: visible; user-select: none; -webkit-user-select: none; }
+
+.creator-hub__case { fill: var(--guild-bg, #1a1b1f); stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-width: 0.5; }
+.creator-hub__track { fill: none; stroke: rgba(255, 255, 255, 0.06); stroke-width: 1.4; }
+.creator-hub__progress { fill: none; stroke: var(--guild-accent, #f2994a); stroke-width: 1.4; stroke-linecap: round; transition: stroke-dasharray 500ms cubic-bezier(0.3, 0.7, 0.2, 1); }
+.creator-hub__inner-rim { fill: none; stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-width: 0.45; }
+.creator-hub__notches { transform-box: view-box; transform-origin: 0 0; }
+
+.creator-hub__wedge { cursor: pointer; outline: none; transform-box: view-box; transform-origin: 0 0; transition: transform 180ms ease; }
+.creator-hub__face { fill: transparent; transition: fill 160ms ease; }
+.creator-hub__divider { stroke: var(--guild-text, #ededef); stroke-opacity: 0.14; stroke-width: 0.45; stroke-linecap: round; }
+.creator-hub__icon { color: var(--guild-muted, #9c9ca3); }
+.creator-hub__label { fill: var(--guild-text, #ededef); font: 650 6.6px/1 var(--rq-font-sans, Inter, sans-serif); letter-spacing: 0.01em; pointer-events: none; }
+.creator-hub__summary { fill: var(--guild-muted, #9c9ca3); font: 500 5.2px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
+
+/* Hover and focus: the wedge lifts a touch outwards. */
+.creator-hub__wedge:hover .creator-hub__face { fill: rgba(255, 255, 255, 0.035); }
+.creator-hub__wedge:focus-visible .creator-hub__face { stroke: var(--guild-text, #fff); stroke-width: 1; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .creator-hub.is-idle .creator-hub__wedge:hover { transform: translate(var(--hub-hx), var(--hub-hy)); }
+}
+
+.creator-hub__wedge.is-todo .creator-hub__summary { fill: var(--guild-hi, #f5ad6b); font-weight: 650; }
+
+.creator-hub__wedge.is-done .creator-hub__face { fill: rgba(var(--guild-accent-rgb, 242, 153, 74), 0.07); }
+.creator-hub__wedge.is-done .creator-hub__icon { color: var(--guild-hi, #f5ad6b); }
+.creator-hub__wedge.is-done .creator-hub__summary { fill: var(--guild-text, #ededef); }
+.creator-hub__tick circle { fill: var(--guild-accent, #f2994a); }
+.creator-hub__tick svg { color: var(--guild-ink-on-accent, #1a1206); }
+
+.creator-hub__centre { cursor: pointer; outline: none; transform-box: view-box; transform-origin: 0 0; }
+.creator-hub__core { fill: var(--guild-panel, #1f2024); stroke: var(--guild-line, rgba(255, 255, 255, 0.14)); stroke-width: 0.6; transform-box: view-box; transform-origin: 0 0; transition: stroke 200ms ease; }
+.creator-hub__core-glow { fill: none; stroke: var(--guild-accent, #f2994a); stroke-width: 9; opacity: 0; pointer-events: none; transition: opacity 300ms ease; }
+.creator-hub__centre:hover .creator-hub__core { stroke: rgba(255, 255, 255, 0.3); }
+.creator-hub__centre:focus-visible .creator-hub__core { stroke: var(--guild-text, #fff); stroke-width: 1.4; }
+.creator-hub__core-kicker { fill: var(--guild-muted, #9c9ca3); font: 600 5.2px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
+.creator-hub__core-count { fill: var(--guild-text, #ededef); font: 700 15px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
+.creator-hub__core-of { fill: var(--guild-muted, #9c9ca3); font-size: 9px; font-weight: 600; }
+.creator-hub__core-hint { fill: var(--guild-hi, #f5ad6b); font: 600 5.2px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
+.creator-hub__core-title { fill: var(--guild-text, #ededef); font: 750 9px/1 var(--rq-font-sans, Inter, sans-serif); letter-spacing: -0.01em; pointer-events: none; }
+.creator-hub__lock { color: var(--guild-hi, #f5ad6b); }
+
+/* Ready: the centre takes the ember edge and a soft inner glow. */
+.creator-hub.is-ready .creator-hub__core { stroke: var(--guild-accent, #f2994a); stroke-width: 0.9; }
+.creator-hub.is-ready .creator-hub__core-glow { opacity: 0.3; }
+
+.creator-hub__status { margin: 0; font-size: 0.85rem; color: var(--guild-muted, #9c9ca3); text-align: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .creator-hub__wedge { animation: creator-hub-deal 320ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both; animation-delay: calc(var(--hub-order, 0) * 40ms); }
+  .creator-hub.is-ready.is-idle .creator-hub__core-glow { animation: creator-hub-breathe 2.4s ease-in-out infinite; }
+
+  /* Unlock: the notch ring clicks round a step, the hexagon turns like a
+     key and the lock opens. Labels never turn. */
+  .creator-hub.is-unlocking .creator-hub__notches,
+  .creator-hub.is-opening .creator-hub__notches { transform: rotate(30deg); transition: transform 420ms cubic-bezier(0.5, 0, 0.2, 1.4); }
+  .creator-hub.is-unlocking .creator-hub__core,
+  .creator-hub.is-opening .creator-hub__core { transform: rotate(30deg); transition: transform 420ms cubic-bezier(0.5, 0, 0.2, 1.4); }
+  .creator-hub.is-unlocking .creator-hub__core-glow { opacity: 0.55; }
+  .creator-hub.is-unlocking .creator-hub__lock { animation: creator-hub-lock-pop 360ms ease-out both; }
+
+  /* Open: each wedge slides straight out along its own direction, the
+     inner rim and dividers fade, and the centre swells onto the sheet. */
+  .creator-hub.is-opening .creator-hub__wedge { animation: creator-hub-open 620ms cubic-bezier(0.3, 0, 0.2, 1) both; animation-delay: calc(var(--hub-order, 0) * 18ms); }
+  .creator-hub.is-opening .creator-hub__inner-rim { opacity: 0; transition: opacity 300ms ease; }
+  .creator-hub.is-opening .creator-hub__centre { animation: creator-hub-swell 620ms ease-out both; }
+}
+@keyframes creator-hub-deal { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes creator-hub-breathe { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.42; } }
+@keyframes creator-hub-lock-pop { 0% { transform: translateY(0); } 40% { transform: translateY(-1.5px); } 100% { transform: translateY(0); } }
+@keyframes creator-hub-open { from { transform: translate(0, 0); opacity: 1; } to { transform: translate(var(--hub-dx), var(--hub-dy)); opacity: 0; } }
+@keyframes creator-hub-swell { from { transform: scale(1); } to { transform: scale(1.3); } }
