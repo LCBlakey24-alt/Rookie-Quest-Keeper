@@ -168,3 +168,18 @@
 .full-creator-page .full-creator-choice-block.is-interactive > div > button::after { border-radius: 999px; }
 .full-creator-page .full-creator-choice-block.is-interactive > div > button.active { color: var(--guild-hi); background: rgba(var(--guild-accent-rgb, 242, 153, 74), 0.1); }
 .full-creator-page .full-creator-choice-block.is-interactive > div > button.active::after { border-color: var(--guild-accent); }
+
+/* Hub wheel: the creator opens on a wheel of the character's parts; each
+   part opens its own page and returns here when done. The live preview sits
+   beside the wheel on wider screens and under it on phones. */
+.full-creator-page .full-creator-hub-layout { display: grid; gap: 14px; align-items: start; }
+.full-creator-page .full-creator-hub-stage {
+  display: grid; justify-items: center; gap: 12px; padding: 18px 12px 16px;
+  border-radius: 16px; background: var(--guild-panel); border: 1px solid var(--guild-line);
+  overflow: hidden; /* the wedges spread open inside the card */
+}
+.full-creator-page .full-creator-hub-review { min-height: 44px; padding: 0 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 650; }
+@media (min-width: 900px) {
+  .full-creator-page .full-creator-hub-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); }
+  .full-creator-page .full-creator-hub-layout .full-creator-preview { position: sticky; top: 16px; }
+}
