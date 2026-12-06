@@ -43,14 +43,29 @@ test('when the wheel is complete the centre creates the character', () => {
 test('while the completion animation runs, wedges and centre ignore presses', () => {
   const onOpen = jest.fn();
   const onComplete = jest.fn();
-  render(<CreatorHubWheel items={items(['done', 'done', 'done'])} onOpen={onOpen} onComplete={onComplete} ready phase="spinning" />);
+  render(<CreatorHubWheel items={items(['done', 'done', 'done'])} onOpen={onOpen} onComplete={onComplete} ready phase="unlocking" />);
   fireEvent.click(screen.getByTestId('creator-hub-setup'));
   fireEvent.click(screen.getByTestId('creator-hub-centre'));
   expect(onOpen).not.toHaveBeenCalled();
   expect(onComplete).not.toHaveBeenCalled();
-  expect(screen.getByTestId('creator-hub')).toHaveClass('is-spinning');
+  expect(screen.getByTestId('creator-hub')).toHaveClass('is-unlocking');
 });
 
 test('wedge paths are closed ring segments', () => {
-  expect(wedgePath(0, 7)).toMatch(/^M [-\d.]+ [-\d.]+ A 98 98 0 0 1 .* A 52 52 0 0 0 .* Z$/);
+  expect(wedgePath(0, 7)).toMatch(/^M [-\d.]+ [-\d.]+ A 84 84 0 0 1 .* A 45 45 0 0 0 .* Z$/);
+});
+
+test('it is the site wheel: notch ring outside the case, and a progress arc for parts done', () => {
+  render(<CreatorHubWheel items={items(['done', 'todo', 'todo'])} onOpen={jest.fn()} ready={false} />);
+  expect(screen.getByTestId('wheel-notches')).toBeInTheDocument();
+  const arc = screen.getByTestId('creator-hub-progress');
+  const [filled, total] = arc.getAttribute('stroke-dasharray').split(' ').map(Number);
+  expect(filled / total).toBeCloseTo(1 / 3, 2);
+});
+
+test('the centre names the next part to do and shows a lock once the wheel is complete', () => {
+  const { rerender, container } = render(<CreatorHubWheel items={items(['done', 'todo', 'todo'])} onOpen={jest.fn()} ready={false} />);
+  expect(container.textContent).toContain('Next: Race');
+  rerender(<CreatorHubWheel items={items(['done', 'done', 'done'])} onOpen={jest.fn()} ready />);
+  expect(container.querySelector('.creator-hub__lock')).not.toBeNull();
 });

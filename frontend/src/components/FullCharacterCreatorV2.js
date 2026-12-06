@@ -487,8 +487,9 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     backToHub();
   }
 
-  // Centre of a finished wheel: spin up, spread the wedges open, then save
-  // and open the sheet. Reduced motion saves straight away.
+  // Centre of a finished wheel: it unlocks (the notch ring clicks round and
+  // the lock opens), the wedges slide open, then the character is saved and
+  // the sheet opens. Reduced motion saves straight away.
   async function completeCharacter() {
     if (hubPhase !== 'idle' || saving) return;
     if (prefersReducedMotion()) {
@@ -496,8 +497,8 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
       return;
     }
     const wait = (ms) => new Promise((resolve) => { hubTimers.current.push(window.setTimeout(resolve, ms)); });
-    setHubPhase('spinning');
-    await wait(HUB_SPIN_MS);
+    setHubPhase('unlocking');
+    await wait(HUB_UNLOCK_MS);
     setHubPhase('opening');
     await wait(HUB_OPEN_MS);
     const saved = await saveCharacter();
@@ -834,9 +835,9 @@ function Setup({ draft, update }) {
   </>;
 }
 
-// The completion animation: the ring spins up, then the wedges spread open.
-const HUB_SPIN_MS = 1100;
-const HUB_OPEN_MS = 520;
+// The completion animation: unlock, then the wedges slide open.
+const HUB_UNLOCK_MS = 480;
+const HUB_OPEN_MS = 600;
 const CHOICE_VIEW_KEY = 'rqk.creator.choiceView';
 function loadChoiceView() {
   try { return window.localStorage.getItem(CHOICE_VIEW_KEY) === 'list' ? 'list' : 'wheel'; } catch { return 'wheel'; }
