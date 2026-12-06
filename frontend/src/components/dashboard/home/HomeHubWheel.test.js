@@ -34,12 +34,13 @@ describe('Home hub wheel', () => {
   test('scroll and arrow keys turn the ring while labels and numbers stay attached', () => {
     const { svg, ring } = setup();
     const wedge = screen.getByRole('button', { name: 'Characters: 4' });
-    expect(wedge.querySelector('textPath')).toHaveTextContent('CHARACTERS');
-    expect(wedge.querySelector('textPath').getAttribute('href')).toMatch(/^#hex-label-/);
-    expect(wedge.querySelector('.hex-wheel__value')).toHaveAttribute('transform', expect.stringContaining('rotate(330'));
+    expect(wedge.querySelector('.hex-wheel__edge-label')).toHaveTextContent('CHARACTERS');
+    const content = wedge.querySelector('.hex-wheel__content');
     fireEvent.wheel(wedge, { deltaY: 100, cancelable: true });
     expect(ring.style.transform).toBe('rotate(30deg)');
-    expect(ring).toContainElement(wedge.querySelector('textPath'));
+    // Labels turn back by the same amount, so they stay upright.
+    expect(content.style.transform).toBe('rotate(-30deg)');
+    expect(ring).toContainElement(wedge.querySelector('.hex-wheel__edge-label'));
     expect(ring).toContainElement(wedge.querySelector('.hex-wheel__value'));
     fireEvent.keyDown(wedge, { key: 'ArrowRight' });
     expect(ring.style.transform).toBe('rotate(90deg)');

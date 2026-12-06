@@ -2,7 +2,7 @@ import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { requestDiceOpen } from '@/lib/diceOpenRequest';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, Settings, TrendingUp, NotebookPen } from 'lucide-react';
+import { ArrowLeft, Award, Backpack, ChevronLeft, Dumbbell, NotebookPen, Settings, Sparkles, Swords, Target, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 
 import apiClient from '@/lib/apiClient';
@@ -51,12 +51,12 @@ import './hexSheet.css';
 
 /** Main wheel, laid out as in the hand-drawn reference. */
 export const MAIN_SECTIONS = [
-  { id: 'core', label: 'Core Abilities', slot: SLOT.UPPER_LEFT },
-  { id: 'skills', label: 'Skills', slot: SLOT.UPPER_RIGHT },
-  { id: 'equipment', label: 'Equipment', slot: SLOT.LEFT },
-  { id: 'magic', label: 'Magic', slot: SLOT.RIGHT },
-  { id: 'traits', label: 'Traits & Feats', slot: SLOT.LOWER_LEFT },
-  { id: 'combat', label: 'Combat', slot: SLOT.LOWER_RIGHT },
+  { id: 'core', label: 'Core Abilities', icon: Dumbbell, slot: SLOT.UPPER_LEFT },
+  { id: 'skills', label: 'Skills', icon: Target, slot: SLOT.UPPER_RIGHT },
+  { id: 'equipment', label: 'Equipment', icon: Backpack, slot: SLOT.LEFT },
+  { id: 'magic', label: 'Magic', icon: Sparkles, slot: SLOT.RIGHT },
+  { id: 'traits', label: 'Traits & Feats', icon: Award, slot: SLOT.LOWER_LEFT },
+  { id: 'combat', label: 'Combat', icon: Swords, slot: SLOT.LOWER_RIGHT },
 ];
 
 /** Abilities read clockwise from the upper-left edge. */
