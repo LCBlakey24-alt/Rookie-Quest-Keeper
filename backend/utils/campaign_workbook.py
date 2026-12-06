@@ -190,7 +190,11 @@ def parse_workbook(data: bytes) -> dict:
 
     if not seen_sections:
         raise WorkbookError("No recognised workbook sections. Keep Heading 1 section labels from the official template.")
+    return _finish(buckets)
 
+
+def _finish(buckets: dict) -> dict:
+    """Validate parsed sections the same way for Word and Markdown."""
     # Reject partially populated named records instead of silently discarding
     # user-supplied data that an AI may have put in the wrong field.
     result = {}
@@ -220,6 +224,156 @@ def parse_workbook(data: bytes) -> dict:
         "total_records": count,
         "warnings": [],
     }
+
+
+# Markdown: the same sections and labels as the Word template, written as
+#   # NPC
+#   Name: Mara Quill
+#   Role: Innkeeper
+#   ## Backstory
+#   Several lines of text...
+# A Rookie Quest Keeper export ("# NPCs" then "## Mara Quill" with
+# "- **Role:** Innkeeper" facts) reads too, so an exported campaign can be
+# brought into another one.
+EXPORT_SECTIONS = {
+    "quests": "QUEST", "npcs": "NPC", "locations": "LOCATION",
+    "story arcs": "STORY ARC", "handouts": "HANDOUT", "loot and rewards": "LOOT",
+    "factions and powers": "GOD", "gm notes": "SESSION NOTE",
+    "calendar events": "CALENDAR EVENT", "timeline": "TIMELINE EVENT",
+}
+PLACEHOLDERS = {"—", "-", "N/A", "[blank]"}
+
+
+def _key_label(key: str) -> str:
+    return _label(key.replace("_", " "))
+
+
+def _markdown_heading(line: str) -> tuple[int, str] | None:
+    match = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", line)
+    return (len(match.group(1)), match.group(2).strip()) if match else None
+
+
+def _markdown_fact(line: str) -> tuple[str, str] | None:
+    """"Label: value", "- Label: value" or "- **Label:** value"."""
+    text = re.sub(r"^\s*[-*+]\s+", "", line).strip()
+    bold = re.match(r"^\*\*(.+?)\*\*\s*(.*)$", text)
+    if bold:
+        label, rest = bold.group(1).strip(), bold.group(2).strip()
+        if label.endswith(":"):
+            return label[:-1].strip(), rest
+        if rest.startswith(":"):
+            return label, rest[1:].strip()
+        return None
+    plain = re.match(r"^([^:]{1,60}?)\s*:\s*(.*)$", text)
+    if plain and not re.match(r"^https?$", plain.group(1).strip(), re.I):
+        return plain.group(1).strip(), plain.group(2).strip()
+    return None
+
+
+def parse_markdown_workbook(data: bytes) -> dict:
+    """Read a Markdown workbook (or a Rookie export) into workbook records.
+
+    Only known section headings and field labels are imported, exactly as for
+    the Word template; anything else is ignored. Nothing is fetched or run.
+    """
+    if not data or len(data) > MAX_FILE_BYTES:
+        raise WorkbookError("Use a Markdown file smaller than 2 MB.")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise WorkbookError("This Markdown file is not UTF-8 text.") from exc
+    if len(text) > MAX_TEXT_CHARS:
+        raise WorkbookError("Too much text in the workbook (250,000-character limit).")
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if lines and lines[0].strip() == "---":
+        closing = next((index for index, line in enumerate(lines[1:], 1) if line.strip() == "---"), None)
+        if closing is not None:
+            lines = lines[closing + 1:]
+
+    labels = {}
+    for section, mapping in FIELDS.items():
+        known = {_key_label(key): key for key in mapping}
+        known.update({_label(label): key for key, label in mapping.items()})
+        labels[section] = known
+
+    buckets = defaultdict(list)
+    seen_sections = set()
+    current = None
+    export_section = None
+    export_label = ""
+    entry = None
+    open_key = None
+    open_is_block = False
+
+    def add(key: str, value: str, append: bool = False) -> None:
+        if entry is None:
+            return
+        if append and entry.get(key):
+            entry[key] = f"{entry[key]}\n{value}"
+        elif value and value not in PLACEHOLDERS:
+            entry[key] = value
+
+    for raw in lines:
+        heading = _markdown_heading(raw)
+        if heading:
+            level, title = heading
+            open_key = None
+            if level == 1:
+                upper = title.upper()
+                export_section = EXPORT_SECTIONS.get(_label(title))
+                export_label = title
+                current = upper if upper in FIELDS else None
+                entry = None
+                if current:
+                    export_section = None
+                    seen_sections.add(current)
+                    if current in SINGLETONS and buckets[current]:
+                        raise WorkbookError(f"Only one {current} section is allowed.")
+                    entry = {}
+                    buckets[current].append(entry)
+                continue
+            if export_section and level == 2:
+                current = export_section
+                seen_sections.add(current)
+                entry = {}
+                buckets[current].append(entry)
+                identity = IDENTITY.get(current)
+                # An export names untitled records "GM notes 3": not a real title.
+                if identity and not re.fullmatch(rf"{re.escape(export_label)} \d+", title, re.I):
+                    entry[identity] = title
+                continue
+            if current and entry is not None:
+                open_key = labels[current].get(_label(title))
+                open_is_block = bool(open_key)
+            continue
+        if current is None or entry is None:
+            continue
+        fact = _markdown_fact(raw)
+        if fact and labels[current].get(_label(fact[0])):
+            open_key = labels[current][_label(fact[0])]
+            open_is_block = False
+            add(open_key, fact[1])
+            continue
+        if fact and not open_is_block:
+            # An unknown "Label: value" line is skipped, as in Word, and ends
+            # the field above it rather than being appended to it.
+            open_key = None
+            continue
+        if open_key:
+            line = raw.rstrip()
+            if line.strip() or entry.get(open_key):
+                item = re.sub(r"^\s*[-*+]\s+", "", line) if open_key in {"objectives", "attacks", "abilities"} else line
+                add(open_key, item, append=True)
+
+    for bucket in buckets.values():
+        for item in bucket:
+            for key, value in list(item.items()):
+                item[key] = value.strip()
+                if not item[key] or item[key] in PLACEHOLDERS:
+                    del item[key]
+    if not seen_sections:
+        raise WorkbookError("No recognised sections. Start each record with a heading such as \"# NPC\", \"# LOCATION\" or \"# QUEST\".")
+    return {**_finish(buckets), "format": "RQK-WORKBOOK-MARKDOWN-V1"}
 
 
 def generate_template() -> bytes:

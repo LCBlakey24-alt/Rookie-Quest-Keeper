@@ -44,3 +44,11 @@
 .rqk-workbook-foot { margin-top:15px; font-size:12px; color:var(--guild-muted,#c9d2e6); line-height:1.5; }
 @media(max-width:600px) { .rqk-workbook-backdrop{padding:6px;} .rqk-workbook-dialog{max-height:96dvh;padding:15px;border-radius:13px;} .rqk-workbook-steps section{padding:12px;} }
 @media(prefers-reduced-motion:reduce){.rqk-workbook-dialog *{scroll-behavior:auto;}}
+.rqk-workbook-markdown { margin: 4px 0 10px; }
+.rqk-workbook-markdown summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 13px; color: var(--guild-muted, #c9d2e6); }
+.rqk-workbook-markdown p { font-size: 12px; line-height: 1.55; color: var(--guild-muted, #c9d2e6); }
+.rqk-workbook-markdown pre {
+  margin: 6px 0 0; padding: 10px 12px; overflow-x: auto; white-space: pre;
+  border: 1px solid var(--guild-edge, rgba(255, 255, 255, 0.16)); border-radius: 8px;
+  font-size: 12px; line-height: 1.5; user-select: all;
+}

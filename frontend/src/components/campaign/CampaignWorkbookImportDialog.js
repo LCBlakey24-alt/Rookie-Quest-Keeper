@@ -5,6 +5,7 @@ import UploadRightsConfirmation from '@/components/licensing/UploadRightsConfirm
 import './CampaignWorkbookImportDialog.css';
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const WORKBOOK_FILE = /\.(docx|md|markdown|txt)$/i;
 
 // The workbook's section names, as a GM would say them.
 const SECTION_NAMES = {
@@ -104,9 +105,9 @@ export default function CampaignWorkbookImportDialog({
       setFile(null);
       return;
     }
-    if (!nextFile.name.toLowerCase().endsWith('.docx') || nextFile.size > MAX_FILE_BYTES || !nextFile.size) {
+    if (!WORKBOOK_FILE.test(nextFile.name) || nextFile.size > MAX_FILE_BYTES || !nextFile.size) {
       setFile(null);
-      setError('Choose a Microsoft Word .docx workbook smaller than 2 MB.');
+      setError('Choose a Word .docx or Markdown .md workbook smaller than 2 MB.');
       if (fileInput.current) fileInput.current.value = '';
       return;
     }
@@ -190,10 +191,10 @@ export default function CampaignWorkbookImportDialog({
         <header className="rqk-workbook-head">
           <div>
             <p className="rqk-workbook-eyebrow">Campaign tools</p>
-            <h2 id="rqk-workbook-title">Import a Word campaign</h2>
-            <p>Build a campaign in Word, with ChatGPT, or both. Preview everything before adding it.</p>
+            <h2 id="rqk-workbook-title">Import a campaign document</h2>
+            <p>Build a campaign in Word or Markdown, with ChatGPT, or both. Preview everything before adding it.</p>
           </div>
-          <button type="button" className="rqk-workbook-close" aria-label="Close Word campaign import" disabled={working} onClick={finish}>
+          <button type="button" className="rqk-workbook-close" aria-label="Close campaign import" disabled={working} onClick={finish}>
             <X size={20} />
           </button>
         </header>
@@ -206,6 +207,11 @@ export default function CampaignWorkbookImportDialog({
             <button type="button" className="rqk-workbook-secondary" disabled={working} onClick={downloadTemplate}>
               <Download size={16} /> {busy === 'downloading' ? 'Downloading…' : 'Download Word template'}
             </button>
+            <details className="rqk-workbook-markdown" data-testid="workbook-markdown-help">
+              <summary>Using Markdown, Obsidian or a Rookie export?</summary>
+              <p>Use the same section headings and labels as the Word template, one record per heading. A Rookie Quest Keeper export file (such as <code>03-npcs.md</code>) also works, one file at a time.</p>
+              <pre>{'# NPC\nName: Mara Quill\nRole: Innkeeper\n## Backstory\nRan the Lantern Inn for twenty years.\n\n# LOCATION\nName: Balderin\nLocation type: City'}</pre>
+            </details>
           </section>
 
           <section>
@@ -228,12 +234,12 @@ export default function CampaignWorkbookImportDialog({
             </>)}
             <p className="rqk-workbook-hint">Existing campaigns are never replaced. Matching record names will be skipped, and existing calendar settings are kept.</p>
             <UploadRightsConfirmation checked={rightsConfirmed} onChange={setRightsConfirmed} disabled={working} />
-            <label htmlFor="rqk-workbook-file">Completed .docx workbook</label>
+            <label htmlFor="rqk-workbook-file">Completed workbook (.docx or .md)</label>
             <input
               id="rqk-workbook-file"
               ref={fileInput}
               type="file"
-              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              accept=".docx,.md,.markdown,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain"
               disabled={working || !rightsConfirmed}
               onChange={(event) => selectFile(event.target.files?.[0])}
             />
