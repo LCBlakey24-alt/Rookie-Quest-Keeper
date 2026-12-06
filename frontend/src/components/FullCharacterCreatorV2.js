@@ -19,6 +19,7 @@ import {
 } from '@/data/homebrewClassSpellcasting';
 import { offerableBackgrounds, offerableSpecies, offerableSubclasses, offerableSpellLists } from '@/data/licensing/builtInContentPolicy';
 import { getFeatsForRuleset } from '@/data/rules/feats/featRegistry';
+import { hitPointBonus } from '@/data/hitPointBonuses';
 import { buildInitialClassResources } from '@/data/classResourceRules';
 import { mergeToolProficiencies, normaliseBackgroundFeatureForSheet, normaliseClassFeatureForSheet, normaliseTraitForSheet } from '@/data/characterCreationPayload';
 import { classSkillsForEdit } from '@/data/characterEditSkillHelpers';
@@ -237,7 +238,6 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const finalScores = Object.fromEntries(ABILITIES.map((ability) => [ability, clamp(draft.scores[ability]) + (bonus[ability] || 0)]));
   const finalScoresKey = ABILITIES.map((ability) => finalScores[ability]).join('|');
   const proficiencyBonus = getProficiencyBonus(startingLevel);
-  const hp = Math.max(1, (classData.hitDie || 8) + mod(finalScores.constitution));
   const equipmentGroups = getStartingEquipmentGroups(draft.characterClass);
   const selectedEquipmentState = buildFullBuilderEquipmentState({
     className: draft.characterClass,
@@ -307,6 +307,10 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const hasSpells = spellReq.cantrips > 0 || spellReq.spells > 0 || isHomebrewSpellcaster;
   const chosenFeat = draft.extraFeat !== 'None' ? draft.extraFeat : (draft.edition === '2024' ? backgroundData.originFeat2024 || '' : '');
   const featRequired = draft.edition === '2024';
+  const hp = Math.max(1, (classData.hitDie || 8) + mod(finalScores.constitution)) + hitPointBonus({
+    rules_edition: draft.edition, race: draft.race, subrace: draft.subrace, character_class: draft.characterClass,
+    subclass: classChoicesRequired ? draft.subclass : '', feats: chosenFeat ? [chosenFeat] : [],
+  }, 1);
   const classEquipmentComplete = startingEquipmentChoicesComplete(
     draft.characterClass,
     draft.startingEquipmentChoices,
