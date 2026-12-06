@@ -323,6 +323,9 @@ export default function GuildChoiceWheel({
                 onClick={() => commit(index)}
               >
                 <path className="guild-wheel__face" d={segmentPath(index, step)} />
+                {/* A short arc along the rim of the option under the pointer;
+                    hidden unless a page's styles show it. */}
+                <path className="guild-wheel__mark" d={(() => { const [mx, my] = polar(index * step - step / 2 + 1.5, RING_OUTER - 1.5); const [nx, ny] = polar(index * step + step / 2 - 1.5, RING_OUTER - 1.5); return `M ${mx} ${my} A ${RING_OUTER - 1.5} ${RING_OUTER - 1.5} 0 0 1 ${nx} ${ny}`; })()} aria-hidden="true" />
                 {(() => {
                   // No wedges and no ring (owner decision, 18 Nov 2026): a
                   // single line after each option, glowing on both sides.

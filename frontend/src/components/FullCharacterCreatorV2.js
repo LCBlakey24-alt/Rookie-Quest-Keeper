@@ -745,7 +745,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
         <div className="full-creator-progress-track" aria-hidden="true">
           <span style={{ width: `${journeyPercent}%` }} />
         </div>
-        <p>{canSave ? 'All required choices are complete. Review and save when ready.' : 'Move through each section to complete the character.'}</p>
+        {canSave && <p>All required choices are complete. Review and save when ready.</p>}
       </section>
 
       <section className="full-creator-workspace">

@@ -614,9 +614,7 @@ export default function CharacterRulesBridgeV2(props) {
   const levelPanels = (
     <>
       <section className="full-creator-progress-card full-creator-level-card" aria-label="Starting level">
-        <p>{targetLevel > 1
-          ? `Build a level 1 character below, then make the choices for levels 2 to ${targetLevel} here. Saving adds the hit points, features and spells for those levels.`
-          : 'Most start at level 1 unless your GM says otherwise.'}</p>
+        {targetLevel > 1 && <p>{`Build a level 1 character below, then make the choices for levels 2 to ${targetLevel} here. Saving adds the hit points, features and spells for those levels.`}</p>}
         <div className="full-creator-form-grid">
           <label>
             <span>Starting level</span>

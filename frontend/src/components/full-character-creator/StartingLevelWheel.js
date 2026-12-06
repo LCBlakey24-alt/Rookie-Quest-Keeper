@@ -38,9 +38,10 @@ export default function StartingLevelWheel({ level, onChange }) {
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         data-testid="starting-level-wheel-toggle"
+        aria-label={open ? 'Hide the starting level wheel' : 'Choose the starting level on the wheel'}
       >
         {open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
-        {open ? 'Hide the wheel' : 'Choose on the wheel'}
+        {open ? 'Hide wheel' : 'Wheel'}
       </button>
       {open && (
         <div className="starting-level-wheel__stage">
