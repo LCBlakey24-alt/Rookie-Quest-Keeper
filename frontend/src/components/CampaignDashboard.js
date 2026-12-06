@@ -54,6 +54,7 @@ import '@/styles/guildTokens.css';
 import '@/styles/campaignGuild.css';
 import HexLoader from '@/components/guild-motif/HexLoader';
 import CampaignDocumentCard from '@/components/campaign/CampaignDocumentCard';
+import CampaignExportCard from '@/components/campaign/CampaignExportCard';
 import CampaignFirstSteps from '@/components/gm/dashboard/CampaignFirstSteps';
 
 const uploadTheme = {
@@ -867,6 +868,7 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
       </section>
 
       {!campaignIsEmpty && documentCard(false)}
+      {!campaignIsEmpty && <CampaignExportCard campaignId={campaignId} />}
 
       <section className="campaign-home-section" aria-labelledby="campaign-quick-start-title">
         <div className="campaign-home-section-heading">
