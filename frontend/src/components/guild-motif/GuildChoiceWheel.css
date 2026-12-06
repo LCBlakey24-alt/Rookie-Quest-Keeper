@@ -155,3 +155,6 @@ html body #root .guild-wheel.has-inner-ring button.guild-wheel__confirm,
 .guild-wheel__inner-mode.is-selected text { fill: var(--_hi); }
 .guild-wheel__inner-mode .guild-wheel__divider-glow { stroke-width: 2.4; }
 .guild-wheel__inner-mode:focus-visible path { stroke: #fff; stroke-width: 1.2; }
+
+/* The rim mark is off by default; pages that want it (the creator) show it. */
+.guild-wheel__mark { fill: none; stroke: none; pointer-events: none; }
