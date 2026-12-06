@@ -246,11 +246,21 @@
     font-size: .68rem !important;
   }
 
-  [data-rq-device='mobile'] .full-creator-choice-block > div:not(:has(.full-creator-spell-chip)) {
-    grid-template-columns: 1fr;
-  }
-
   [data-rq-device='mobile'] .full-creator-footer {
     gap: 5px;
   }
+}
+
+/* Only the narrowest phones stack choices one per row; at 360-390px two
+   fit comfortably and halve the length of the class and skill lists. */
+@media (max-width: 339px) {
+  [data-rq-device='mobile'] .full-creator-choice-block > div:not(:has(.full-creator-spell-chip)) {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Short facts (hit die, primary ability, skills count, saves, armour,
+   weapons) sit two to a row instead of one long column. */
+[data-rq-device='mobile'] .full-creator-panel .full-creator-review-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }

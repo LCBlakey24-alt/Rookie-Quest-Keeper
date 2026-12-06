@@ -24,9 +24,10 @@ export function levelTierNote(level) {
  * @param {object} props
  * @param {number} props.level
  * @param {(level: number) => void} props.onChange
+ * @param {boolean} [props.defaultOpen]  show the wheel straight away (the creator's own Level page)
  */
-export default function StartingLevelWheel({ level, onChange }) {
-  const [open, setOpen] = useState(false);
+export default function StartingLevelWheel({ level, onChange, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen);
   const options = useMemo(() => LEVELS.map((value) => ({ id: String(value), label: String(value) })), []);
   const current = Math.min(20, Math.max(1, Number(level) || 1));
 
@@ -38,9 +39,10 @@ export default function StartingLevelWheel({ level, onChange }) {
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         data-testid="starting-level-wheel-toggle"
+        aria-label={open ? 'Hide the starting level wheel' : 'Choose the starting level on the wheel'}
       >
         {open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
-        {open ? 'Hide the wheel' : 'Choose on the wheel'}
+        {open ? 'Hide wheel' : 'Wheel'}
       </button>
       {open && (
         <div className="starting-level-wheel__stage">
