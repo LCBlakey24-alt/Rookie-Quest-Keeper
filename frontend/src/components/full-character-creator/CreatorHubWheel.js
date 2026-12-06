@@ -19,7 +19,6 @@ const RING_OUTER = 84;
 const RING_INNER = 41;
 const CORE = 35;
 const PROGRESS_RADIUS = CASE_RADIUS - 2.2;
-const MARK_RADIUS = RING_OUTER - 2;
 
 const polar = (degrees, radius) => {
   const radians = ((degrees - 90) * Math.PI) / 180;
@@ -41,14 +40,6 @@ export function wedgePath(index, count, outer = RING_OUTER, inner = RING_INNER) 
   const [cx, cy] = polar(end, inner).map(fixed);
   const [dx, dy] = polar(start, inner).map(fixed);
   return `M ${ax} ${ay} A ${outer} ${outer} 0 ${large} 1 ${bx} ${by} L ${cx} ${cy} A ${inner} ${inner} 0 ${large} 0 ${dx} ${dy} Z`;
-}
-
-/** A short arc along the rim of a wedge (its "lit" mark). */
-function rimArc(index, count, radius = MARK_RADIUS, inset = 3) {
-  const step = 360 / count;
-  const [ax, ay] = polar(index * step - step / 2 + inset, radius).map(fixed);
-  const [bx, by] = polar(index * step + step / 2 - inset, radius).map(fixed);
-  return `M ${ax} ${ay} A ${radius} ${radius} 0 0 1 ${bx} ${by}`;
 }
 
 const STATE_WORDS = { done: 'done', default: 'ready to check', todo: 'to do' };
@@ -118,7 +109,7 @@ export default function CreatorHubWheel({ items, onOpen, ready, onComplete, phas
           {items.map((item, index) => {
             const step = 360 / count;
             const angle = step * index;
-            const [lx, ly] = polar(angle, (RING_OUTER + RING_INNER) / 2 + 0.5).map(fixed);
+            const [lx, ly] = polar(angle, (RING_OUTER + RING_INNER) / 2).map(fixed);
             const [ox, oy] = polar(angle, 40).map(fixed);
             const [hx, hy] = polar(angle, 1.6).map(fixed);
             const [ax, ay] = polar(angle + step / 2, RING_INNER).map(fixed);
@@ -139,16 +130,15 @@ export default function CreatorHubWheel({ items, onOpen, ready, onComplete, phas
               >
                 <path className="creator-hub__face" d={wedgePath(index, count)} />
                 <line className="creator-hub__divider" x1={ax} y1={ay} x2={bx} y2={by} aria-hidden="true" />
-                <path className="creator-hub__mark" d={rimArc(index, count)} aria-hidden="true" />
-                {Icon && <Icon className="creator-hub__icon" x={lx - 5} y={ly - 20} width={10} height={10} aria-hidden="true" />}
-                <text className="creator-hub__label" x={lx} y={ly + 1.5} textAnchor="middle" aria-hidden="true">{item.label}</text>
-                <text className="creator-hub__summary" x={lx} y={ly + 12} textAnchor="middle" aria-hidden="true">
+                {Icon && <Icon className="creator-hub__icon" x={lx - 4.5} y={ly - 15} width={9} height={9} aria-hidden="true" />}
+                <text className="creator-hub__label" x={lx} y={ly + 3.5} textAnchor="middle" aria-hidden="true">{item.label}</text>
+                <text className="creator-hub__summary" x={lx} y={ly + 11.5} textAnchor="middle" aria-hidden="true">
                   {item.state === 'todo' ? 'To do' : shorten(item.summary || 'Done')}
                 </text>
                 {item.state === 'done' && (
-                  <g className="creator-hub__tick" transform={`translate(${fixed(lx + 9)} ${fixed(ly - 17)})`} aria-hidden="true">
-                    <circle r="3.2" />
-                    <Check x={-2.2} y={-2.2} width={4.4} height={4.4} strokeWidth={3.4} />
+                  <g className="creator-hub__tick" transform={`translate(${fixed(lx + 8.5)} ${fixed(ly - 10.5)})`} aria-hidden="true">
+                    <circle r="2.9" />
+                    <Check x={-2} y={-2} width={4} height={4} strokeWidth={3.4} />
                   </g>
                 )}
               </g>
@@ -178,9 +168,9 @@ export default function CreatorHubWheel({ items, onOpen, ready, onComplete, phas
             </>
           ) : (
             <>
-              <text className="creator-hub__core-kicker" x="0" y="-14" textAnchor="middle" aria-hidden="true">{shorten(name || 'New hero', 16)}</text>
-              <text className="creator-hub__core-count" x="0" y="5" textAnchor="middle" aria-hidden="true">{doneCount}<tspan className="creator-hub__core-of">/{count}</tspan></text>
-              <text className="creator-hub__core-hint" x="0" y="19" textAnchor="middle" aria-hidden="true">{nextPart ? `Next: ${nextPart.label}` : 'Tap a part'}</text>
+              <text className="creator-hub__core-kicker" x="0" y="-11" textAnchor="middle" aria-hidden="true">{shorten(name || 'New hero', 16)}</text>
+              <text className="creator-hub__core-count" x="0" y="4.5" textAnchor="middle" aria-hidden="true">{doneCount}<tspan className="creator-hub__core-of">/{count}</tspan></text>
+              <text className="creator-hub__core-hint" x="0" y="15.5" textAnchor="middle" aria-hidden="true">{nextPart ? `Next: ${shorten(nextPart.label, 11)}` : 'Tap a part'}</text>
             </>
           )}
         </g>

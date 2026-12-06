@@ -1,7 +1,6 @@
 /* Creator hub wheel (Slate and Ember), drawn as the site's standard wheel:
    round graphite case, fine outer ring with ruler notches, hairline
-   dividers. A finished part takes an ember rim arc, a faint tint and a
-   tick; an ember progress arc runs round the inside of the case. Only the
+   dividers. A finished part takes a faint tint and a tick; an ember progress arc runs round the inside of the case. Only the
    centre glows, and only once the character is ready. */
 .creator-hub { display: grid; justify-items: center; gap: 8px; width: 100%; }
 .creator-hub__svg { width: min(100%, 500px); height: auto; display: block; overflow: visible; user-select: none; -webkit-user-select: none; }
@@ -15,7 +14,6 @@
 .creator-hub__wedge { cursor: pointer; outline: none; transform-box: view-box; transform-origin: 0 0; transition: transform 180ms ease; }
 .creator-hub__face { fill: transparent; transition: fill 160ms ease; }
 .creator-hub__divider { stroke: var(--guild-text, #ededef); stroke-opacity: 0.14; stroke-width: 0.45; stroke-linecap: round; }
-.creator-hub__mark { fill: none; stroke: none; stroke-width: 2; stroke-linecap: round; }
 .creator-hub__icon { color: var(--guild-muted, #9c9ca3); }
 .creator-hub__label { fill: var(--guild-text, #ededef); font: 650 6.6px/1 var(--rq-font-sans, Inter, sans-serif); letter-spacing: 0.01em; pointer-events: none; }
 .creator-hub__summary { fill: var(--guild-muted, #9c9ca3); font: 500 5.2px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
@@ -28,10 +26,8 @@
 }
 
 .creator-hub__wedge.is-todo .creator-hub__summary { fill: var(--guild-hi, #f5ad6b); font-weight: 650; }
-.creator-hub__wedge.is-default .creator-hub__mark { stroke: var(--guild-muted, #9c9ca3); stroke-opacity: 0.45; stroke-width: 1; stroke-dasharray: 1.6 2.2; }
 
 .creator-hub__wedge.is-done .creator-hub__face { fill: rgba(var(--guild-accent-rgb, 242, 153, 74), 0.07); }
-.creator-hub__wedge.is-done .creator-hub__mark { stroke: var(--guild-accent, #f2994a); }
 .creator-hub__wedge.is-done .creator-hub__icon { color: var(--guild-hi, #f5ad6b); }
 .creator-hub__wedge.is-done .creator-hub__summary { fill: var(--guild-text, #ededef); }
 .creator-hub__tick circle { fill: var(--guild-accent, #f2994a); }
