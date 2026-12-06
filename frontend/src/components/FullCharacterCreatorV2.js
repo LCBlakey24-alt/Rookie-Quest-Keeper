@@ -9,7 +9,8 @@ import GuildChoiceWheel from '@/components/guild-motif/GuildChoiceWheel';
 import CreatorHubWheel from '@/components/full-character-creator/CreatorHubWheel';
 import { loadDiceDyeId } from '@/lib/diceDyePreference';
 import { BACKGROUNDS, CLASSES, EDITIONS, RACES, getProficiencyBonus } from '@/data/characterRules5e';
-import { CANTRIPS_KNOWN, SPELLCASTING_CLASSES, SPELLS_KNOWN, getSpellSlotsForCaster, getSpellsForClass } from '@/data/spellDatabase';
+import { SPELLCASTING_CLASSES, getSpellSlotsForCaster, getSpellsForClass } from '@/data/spellDatabase';
+import { coreLevelOneSpellRequirements } from '@/data/levelOneSpellRequirements';
 import {
   buildHomebrewPactMagicTracker,
   buildHomebrewSpellcastingState,
@@ -54,7 +55,6 @@ const STANDARD = { strength: 15, dexterity: 14, constitution: 13, intelligence: 
 const LEVEL_ONE_SUBCLASS = new Set(['Cleric', 'Sorcerer', 'Warlock']);
 const SUBCLASS_LEVEL_2014 = { Barbarian: 3, Bard: 3, Cleric: 1, Druid: 2, Fighter: 3, Monk: 3, Paladin: 3, Ranger: 3, Rogue: 3, Sorcerer: 1, Warlock: 1, Wizard: 2 };
 const FIGHTER_FIGHTING_STYLES = ['Archery', 'Defense', 'Dueling', 'Great Weapon Fighting', 'Protection', 'Two-Weapon Fighting'];
-const CORE_LEVEL_ONE_SPELL_CLASSES = new Set(['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Wizard']);
 const DRAFT_KEY = 'rqk.full_character_creator_v2.safe';
 
 const STARTING_GOLD_2014_BY_CLASS = {
@@ -159,15 +159,11 @@ function classSkillOptions(classData) {
   return arr(classData.skillChoices);
 }
 
-function spellRequirements(characterClass, classData, scores) {
-  if (!CORE_LEVEL_ONE_SPELL_CLASSES.has(characterClass)) {
-    if (SPELLCASTING_CLASSES[characterClass]) return { cantrips: 0, spells: 0, type: 'none' };
-    return getHomebrewLevelOneSpellRequirements(classData);
-  }
-  if (characterClass === 'Wizard') return { cantrips: 3, spells: 6, type: 'spellbook' };
-  if (characterClass === 'Cleric') return { cantrips: 3, spells: Math.max(1, mod(scores.wisdom) + 1), type: 'prepared' };
-  if (characterClass === 'Druid') return { cantrips: 2, spells: Math.max(1, mod(scores.wisdom) + 1), type: 'prepared' };
-  return { cantrips: CANTRIPS_KNOWN[characterClass]?.[1] || 0, spells: SPELLS_KNOWN[characterClass]?.[1] || 0, type: 'known' };
+function spellRequirements(characterClass, classData, scores, edition = '2014') {
+  const core = coreLevelOneSpellRequirements(characterClass, edition, scores);
+  if (core) return core;
+  if (SPELLCASTING_CLASSES[characterClass]) return { cantrips: 0, spells: 0, type: 'none' };
+  return getHomebrewLevelOneSpellRequirements(classData);
 }
 
 function toSpellEntry(spell, fallbackLevel) {
@@ -296,7 +292,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const startingCurrency = equipmentMode === 'equipment'
     ? equipmentState.currency
     : { copper: 0, silver: 0, electrum: 0, gold: startingGold, platinum: 0 };
-  const spellReq = spellRequirements(draft.characterClass, classData, finalScores);
+  const spellReq = spellRequirements(draft.characterClass, classData, finalScores, draft.edition);
   // Only SRD spells are offered; anything already chosen stays visible.
   const spellLists = offerableSpellLists(getSpellsForClass(draft.characterClass) || {}, [...draft.selectedCantrips, ...draft.selectedSpells]);
   const cantripPool = arr(spellLists.cantrips || spellLists[0]);
@@ -538,7 +534,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
       });
     const cantrips = draft.selectedCantrips.map((name) => toSpellEntry(cantripPool.find((spell) => spellName(spell) === name) || { name }, 0));
     const spells = draft.selectedSpells.map((name) => toSpellEntry(levelOnePool.find((spell) => spellName(spell) === name) || { name }, 1));
-    const preparedLimit = Math.max(1, abilityMod + 1);
+    const preparedLimit = spellReq.prepared || Math.max(1, abilityMod + 1);
     return {
       ...spellState,
       cantrips_known: cantrips,
