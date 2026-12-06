@@ -29,7 +29,7 @@ from routes.inventory import add_inventory_item
 from routes.handouts import create_handout
 from utils.auth import get_current_user, verify_campaign_ownership
 from utils.campaign_workbook import (
-    MAX_FILE_BYTES, WorkbookError, generate_template, parse_workbook,
+    MAX_FILE_BYTES, WorkbookError, generate_template, parse_markdown_workbook, parse_workbook,
 )
 from utils.custom_calendar_rules import check_calendar, validate_day
 
@@ -326,14 +326,24 @@ def _prepare(parsed: dict, campaign_id: str, calendar_baseline: dict | None = No
     return {"campaign": campaign_raw, "calendar": calendar, "entries": dict(prepared), "quest_links": links}
 
 
+MARKDOWN_SUFFIXES = (".md", ".markdown", ".txt")
+
+
 async def _file_payload(file: UploadFile) -> bytes:
     filename = (file.filename or "").lower().strip()
-    if not filename.endswith(".docx"):
-        raise HTTPException(status_code=422, detail="Choose a Microsoft Word .docx file.")
+    if not filename.endswith((".docx", *MARKDOWN_SUFFIXES)):
+        raise HTTPException(status_code=422, detail="Choose a Word .docx or Markdown .md file.")
     data = await file.read(MAX_FILE_BYTES + 1)
     if len(data) > MAX_FILE_BYTES:
         raise HTTPException(status_code=413, detail="The workbook must be smaller than 2 MB.")
     return data
+
+
+def _parse_upload(file: UploadFile, data: bytes) -> dict:
+    """Word or Markdown, by file name; both give the same records."""
+    if (file.filename or "").lower().strip().endswith(MARKDOWN_SUFFIXES):
+        return parse_markdown_workbook(data)
+    return parse_workbook(data)
 
 
 async def _existing_names(campaign_id: str, section: str) -> set[str]:
@@ -433,7 +443,7 @@ async def preview_campaign_workbook(
     if campaign_id:
         await verify_campaign_ownership(campaign_id, username)
     try:
-        parsed = parse_workbook(await _file_payload(file))
+        parsed = _parse_upload(file, await _file_payload(file))
         stored_calendar = await db.calendars.find_one({"campaign_id": campaign_id}, {"_id": 0}) if campaign_id else None
         prepared = _prepare(parsed, campaign_id or "preview", stored_calendar)
         if not campaign_id and not (parsed["records"].get("CAMPAIGN") or [{}])[0].get("name"):
@@ -466,7 +476,7 @@ async def import_campaign_workbook(
     if campaign_id:
         await verify_campaign_ownership(campaign_id, username)
     try:
-        parsed = parse_workbook(await _file_payload(file))
+        parsed = _parse_upload(file, await _file_payload(file))
         stored_calendar = await db.calendars.find_one({"campaign_id": campaign_id}, {"_id": 0}) if campaign_id else None
         prepared = _prepare(parsed, campaign_id or "preview", stored_calendar)
         if not campaign_id and not prepared["campaign"].get("name"):

@@ -47,7 +47,7 @@ describe('CampaignWorkbookImportDialog', () => {
     const destination = screen.getByLabelText('Import destination');
     fireEvent.change(destination, { target: { value: 'camp-123' } });
     confirmRights();
-    fireEvent.change(screen.getByLabelText('Completed .docx workbook'), { target: { files: [uploadFile()] } });
+    fireEvent.change(screen.getByLabelText('Completed workbook (.docx or .md)'), { target: { files: [uploadFile()] } });
     fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
     expect(await screen.findByText('1 record found')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm import' }));
@@ -69,7 +69,7 @@ describe('CampaignWorkbookImportDialog', () => {
       onClose={jest.fn()}
     />);
     confirmRights();
-    fireEvent.change(screen.getByLabelText('Completed .docx workbook'), { target: { files: [uploadFile()] } });
+    fireEvent.change(screen.getByLabelText('Completed workbook (.docx or .md)'), { target: { files: [uploadFile()] } });
     fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
     expect(await screen.findByText('1 record found')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Import destination'), { target: { value: 'camp-123' } });
@@ -80,7 +80,7 @@ describe('CampaignWorkbookImportDialog', () => {
     const onImported = jest.fn().mockRejectedValue(new Error('Refresh failed'));
     render(<CampaignWorkbookImportDialog campaigns={[]} onImported={onImported} onClose={jest.fn()} />);
     confirmRights();
-    fireEvent.change(screen.getByLabelText('Completed .docx workbook'), { target: { files: [uploadFile()] } });
+    fireEvent.change(screen.getByLabelText('Completed workbook (.docx or .md)'), { target: { files: [uploadFile()] } });
     fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
     expect(await screen.findByText('1 record found')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm import' }));
@@ -94,17 +94,30 @@ describe('CampaignWorkbookImportDialog', () => {
 
   test('asks for the rights confirmation before a workbook can be chosen or imported', () => {
     render(<CampaignWorkbookImportDialog campaigns={[]} onImported={jest.fn()} onClose={jest.fn()} />);
-    expect(screen.getByLabelText('Completed .docx workbook')).toBeDisabled();
+    expect(screen.getByLabelText('Completed workbook (.docx or .md)')).toBeDisabled();
     confirmRights();
-    expect(screen.getByLabelText('Completed .docx workbook')).toBeEnabled();
+    expect(screen.getByLabelText('Completed workbook (.docx or .md)')).toBeEnabled();
+  });
+
+  test('a Markdown workbook is accepted and sent for the same preview', async () => {
+    render(<CampaignWorkbookImportDialog campaignId="camp-123" campaignName="The Sky Roads" onImported={jest.fn()} onClose={jest.fn()} />);
+    confirmRights();
+    const markdown = new File(['# NPC\nName: Mara Quill\n'], 'campaign.md', { type: 'text/markdown' });
+    fireEvent.change(screen.getByLabelText('Completed workbook (.docx or .md)'), { target: { files: [markdown] } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/campaign-workbook/preview', expect.any(FormData), expect.anything()));
+    const sent = apiClient.post.mock.calls[0][1];
+    expect(sent.get('file').name).toBe('campaign.md');
+    expect(screen.getByTestId('workbook-markdown-help')).toHaveTextContent('# NPC');
   });
 
   test('rejects the wrong extension before making any requests', () => {
     render(<CampaignWorkbookImportDialog campaigns={[]} onClose={jest.fn()} />);
-    const bad = new File(['bad'], 'notes.txt', { type: 'text/plain' });
+    const bad = new File(['bad'], 'notes.pdf', { type: 'application/pdf' });
     confirmRights();
-    fireEvent.change(screen.getByLabelText('Completed .docx workbook'), { target: { files: [bad] } });
-    expect(screen.getByRole('alert')).toHaveTextContent(/\.docx workbook/);
+    fireEvent.change(screen.getByLabelText('Completed workbook (.docx or .md)'), { target: { files: [bad] } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/\.docx or Markdown \.md workbook/);
     expect(screen.getByRole('button', { name: 'Preview contents' })).toBeDisabled();
     expect(apiClient.post).not.toHaveBeenCalled();
   });
@@ -115,7 +128,7 @@ describe('CampaignWorkbookImportDialog', () => {
       : { data: { campaign_id: 'camp-123', created: {}, skipped: { NPC: 2, QUEST: 1 } } }));
     render(<CampaignWorkbookImportDialog campaignId="camp-123" campaignName="The Sky Roads" onImported={jest.fn()} onClose={jest.fn()} />);
     confirmRights();
-    fireEvent.change(screen.getByLabelText('Completed .docx workbook'), { target: { files: [uploadFile()] } });
+    fireEvent.change(screen.getByLabelText('Completed workbook (.docx or .md)'), { target: { files: [uploadFile()] } });
     fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
 
     expect(await screen.findByText('People: 2 (2 already in this campaign)')).toBeInTheDocument();
