@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, FileText, RefreshCw, Send, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
+import { MENTION_KINDS, buildMentionIndex, splitMentions } from '@/lib/mentions';
+import MentionTextarea from '@/components/gm/MentionTextarea';
 
 const rq = {
   bg: 'var(--rq-bg-main)', panel: 'var(--rq-bg-panel)', card: 'var(--rq-card)',
@@ -10,7 +12,7 @@ const rq = {
 };
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 
-export default function GMNotesWorkspace({ campaignId }) {
+export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
   const [notes, setNotes] = useState([]);
   const [draft, setDraft] = useState('');
   const [suggestions, setSuggestions] = useState([]);
@@ -32,6 +34,33 @@ export default function GMNotesWorkspace({ campaignId }) {
   }, [campaignId]);
 
   useEffect(() => { load(); }, [load]);
+
+  // NPCs, places and quests for @mentions. A section that fails to load just
+  // has no suggestions; notes still work.
+  const [library, setLibrary] = useState({ npcs: [], locations: [], quests: [] });
+  useEffect(() => {
+    if (!campaignId) return undefined;
+    let live = true;
+    const read = (path) => apiClient.get(`/campaigns/${campaignId}/${path}`)
+      .then((response) => (Array.isArray(response.data) ? response.data : []))
+      .catch(() => []);
+    Promise.all([read('npcs'), read('locations'), read('quests')]).then(([npcs, locations, quests]) => {
+      if (live) setLibrary({ npcs, locations, quests });
+    });
+    return () => { live = false; };
+  }, [campaignId]);
+  const mentionIndex = useMemo(() => buildMentionIndex(library), [library]);
+
+  const renderNoteText = (content) => splitMentions(content, mentionIndex).map((part, position) => {
+    if (!part.mention) return <React.Fragment key={position}>{part.text}</React.Fragment>;
+    const kind = MENTION_KINDS[part.mention.kind];
+    if (typeof onOpenTab !== 'function') return <strong key={position} className="rq-mention-link" title={kind.label}>{part.text}</strong>;
+    return (
+      <button key={position} type="button" className="rq-mention-link" onClick={() => onOpenTab(kind.tab)} aria-label={`Open ${kind.label}: ${part.mention.name}`}>
+        {part.text}
+      </button>
+    );
+  });
 
   const checkSuggestions = async content => {
     try {
@@ -94,20 +123,23 @@ export default function GMNotesWorkspace({ campaignId }) {
   return (
     <section data-testid="gm-notes-workspace" style={shellStyle}>
       <div style={composerStyle}>
-        <textarea
+        <MentionTextarea
           value={draft}
-          onChange={event => setDraft(event.target.value)}
+          onChange={setDraft}
+          index={mentionIndex}
+          aria-label="New note"
+          data-testid="gm-note-input"
           onKeyDown={event => {
             if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
               event.preventDefault();
               saveNote();
             }
           }}
-          placeholder="What happened? Decisions, clues, NPC changes, rulings, loose ideas…"
+          placeholder="What happened? Decisions, clues, NPC changes, rulings, loose ideas… Type @ to link an NPC, place or quest."
           style={textareaStyle}
         />
         <div style={composerFooterStyle}>
-          <span style={hintStyle}>Ctrl/Cmd + Enter to save</span>
+          <span style={hintStyle}>Type @ to link · Ctrl/Cmd + Enter to save</span>
           <button type="button" onClick={saveNote} disabled={saving || !draft.trim()} style={primaryButtonStyle}><Send size={14} /> {saving ? 'Saving…' : 'Save Note'}</button>
         </div>
       </div>
@@ -147,7 +179,7 @@ export default function GMNotesWorkspace({ campaignId }) {
             <article key={note.id} style={noteStyle}>
               <span style={{ minWidth: 0, flex: 1 }}>
                 <small style={dateStyle}>{note.created_at ? new Date(note.created_at).toLocaleString() : ''}</small>
-                <p style={noteTextStyle}>{note.content}</p>
+                <p style={noteTextStyle}>{renderNoteText(note.content)}</p>
               </span>
               <button type="button" onClick={() => removeNote(note.id)} style={deleteButtonStyle} title="Delete note"><Trash2 size={13} /></button>
             </article>
