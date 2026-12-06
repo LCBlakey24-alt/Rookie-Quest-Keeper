@@ -300,7 +300,7 @@ export default function CampaignDashboard() {
       case 'chronicle': return <ChronicleConsolidatedTab campaignId={campaignId} />;
       case 'combat': return <CombatConsolidatedTab campaignId={campaignId} />;
       case 'inventory': return <InventoryConsolidatedTab campaignId={campaignId} />;
-      case 'ingame-notes': return <InGameNotesTab campaignId={campaignId} />;
+      case 'ingame-notes': return <InGameNotesTab campaignId={campaignId} onOpenTab={handleTabClick} />;
       case 'handouts': return <GMHandoutsWorkspace campaignId={campaignId} />;
       case 'tools': return <ToolsConsolidatedTab campaignId={campaignId} />;
       case 'campaign-rules': return <CampaignRulesTab campaignId={campaignId} />;
