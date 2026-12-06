@@ -35,7 +35,7 @@
 
 .creator-hub__centre { cursor: pointer; outline: none; transform-box: view-box; transform-origin: 0 0; }
 .creator-hub__core { fill: var(--guild-panel, #1f2024); stroke: var(--guild-line, rgba(255, 255, 255, 0.14)); stroke-width: 0.6; transform-box: view-box; transform-origin: 0 0; transition: stroke 200ms ease; }
-.creator-hub__core-glow { fill: none; stroke: var(--guild-accent, #f2994a); stroke-width: 9; opacity: 0; pointer-events: none; transition: opacity 300ms ease; }
+.creator-hub__core-glow { fill: none; stroke: var(--guild-accent, #f2994a); stroke-width: 4; opacity: 0; pointer-events: none; transition: opacity 300ms ease; }
 .creator-hub__centre:hover .creator-hub__core { stroke: rgba(255, 255, 255, 0.3); }
 .creator-hub__centre:focus-visible .creator-hub__core { stroke: var(--guild-text, #fff); stroke-width: 1.4; }
 .creator-hub__core-kicker { fill: var(--guild-muted, #9c9ca3); font: 600 5.2px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
@@ -47,7 +47,7 @@
 
 /* Ready: the centre takes the ember edge and a soft inner glow. */
 .creator-hub.is-ready .creator-hub__core { stroke: var(--guild-accent, #f2994a); stroke-width: 0.9; }
-.creator-hub.is-ready .creator-hub__core-glow { opacity: 0.3; }
+.creator-hub.is-ready .creator-hub__core-glow { opacity: 0.45; }
 
 .creator-hub__status { margin: 0; font-size: 0.85rem; color: var(--guild-muted, #9c9ca3); text-align: center; }
 
@@ -61,7 +61,7 @@
   .creator-hub.is-opening .creator-hub__notches { transform: rotate(30deg); transition: transform 420ms cubic-bezier(0.5, 0, 0.2, 1.4); }
   .creator-hub.is-unlocking .creator-hub__core,
   .creator-hub.is-opening .creator-hub__core { transform: rotate(30deg); transition: transform 420ms cubic-bezier(0.5, 0, 0.2, 1.4); }
-  .creator-hub.is-unlocking .creator-hub__core-glow { opacity: 0.55; }
+  .creator-hub.is-unlocking .creator-hub__core-glow { opacity: 0.75; }
   .creator-hub.is-unlocking .creator-hub__lock { animation: creator-hub-lock-pop 360ms ease-out both; }
 
   /* Open: each wedge slides straight out along its own direction, the
@@ -71,7 +71,7 @@
   .creator-hub.is-opening .creator-hub__centre { animation: creator-hub-swell 620ms ease-out both; }
 }
 @keyframes creator-hub-deal { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes creator-hub-breathe { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.42; } }
+@keyframes creator-hub-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
 @keyframes creator-hub-lock-pop { 0% { transform: translateY(0); } 40% { transform: translateY(-1.5px); } 100% { transform: translateY(0); } }
 @keyframes creator-hub-open { from { transform: translate(0, 0); opacity: 1; } to { transform: translate(var(--hub-dx), var(--hub-dy)); opacity: 0; } }
 @keyframes creator-hub-swell { from { transform: scale(1); } to { transform: scale(1.3); } }

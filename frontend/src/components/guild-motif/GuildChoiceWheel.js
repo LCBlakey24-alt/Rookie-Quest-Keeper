@@ -76,8 +76,9 @@ export default function GuildChoiceWheel({
 }) {
   const count = options.length;
   const step = 360 / Math.max(1, count);
-  // Few options, short names: labels stay upright (see the ring below).
-  const uprightLabels = count <= 9;
+  // Few options, or very short labels (levels, scores): labels stay upright
+  // (see the ring below).
+  const uprightLabels = count <= 9 || options.every((option) => String(option.short || option.label || '').length <= 3);
   // Ring labels: a wheel's own short label where it gives one (dice sizes,
   // spell levels), otherwise the full name sized to fit its wedge.
   const ringLabels = useMemo(() => fitRingLabels(
