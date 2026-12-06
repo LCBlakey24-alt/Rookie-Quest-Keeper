@@ -829,7 +829,7 @@ const styles = {
   },
   ghostButton: {
     justifySelf: 'start',
-    minHeight: 38,
+    minHeight: 44,
     display: 'inline-flex',
     alignItems: 'center',
     gap: 7,

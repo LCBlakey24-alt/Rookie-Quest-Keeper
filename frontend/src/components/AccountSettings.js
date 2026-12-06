@@ -313,7 +313,7 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
           )}
         </section>
         <p style={{ ...helpTextStyle, margin: '8px 0 0', textAlign: 'center' }}>
-          <a href="/credits" onClick={(event) => { event.preventDefault(); navigate('/credits'); }} style={{ color: 'var(--guild-hi)' }} data-testid="account-credits-link">Credits &amp; licences</a>
+          <a href="/credits" onClick={(event) => { event.preventDefault(); navigate('/credits'); }} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 8px', color: 'var(--guild-hi)' }} data-testid="account-credits-link">Credits &amp; licences</a>
         </p>
       </div>
       <style>{accountSettingsCss}</style>
