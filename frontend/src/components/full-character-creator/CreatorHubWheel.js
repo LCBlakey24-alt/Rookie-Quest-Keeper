@@ -86,7 +86,7 @@ export default function CreatorHubWheel({ items, onOpen, ready, onComplete, phas
     <div className={`creator-hub${ready ? ' is-ready' : ''} is-${phase}`} data-testid="creator-hub">
       <svg className="creator-hub__svg" viewBox="-97 -97 194 194" role="group" aria-label="Character parts">
         <defs>
-          <filter id="creator-hub-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6" /></filter>
+          <filter id="creator-hub-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.3" /></filter>
           <clipPath id="creator-hub-core-clip"><polygon points={hexPoints(CORE)} /></clipPath>
         </defs>
 

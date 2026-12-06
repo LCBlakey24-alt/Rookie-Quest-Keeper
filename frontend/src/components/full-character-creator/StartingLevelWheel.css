@@ -10,3 +10,7 @@
 .starting-level-wheel__toggle:focus-visible { outline: 3px solid var(--guild-h3); outline-offset: 2px; }
 .starting-level-wheel__stage { width: 100%; display: grid; justify-items: center; }
 .starting-level-wheel__stage > * { width: min(100%, 300px); }
+
+/* Keep the caption and tier note inside the centre hexagon. */
+.starting-level-wheel .guild-wheel.is-compact .guild-wheel__caption { font-size: 6.4px; letter-spacing: 0.14em; }
+.starting-level-wheel .guild-wheel__note { font-size: 6.4px; font-weight: 700; }

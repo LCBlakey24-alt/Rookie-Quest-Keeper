@@ -631,7 +631,7 @@ export default function CharacterRulesBridgeV2(props) {
             </label>
           )}
         </div>
-        <StartingLevelWheel level={targetLevel} onChange={(value) => setTargetLevel(clampLevel(value))} />
+        <StartingLevelWheel defaultOpen level={targetLevel} onChange={(value) => setTargetLevel(clampLevel(value))} />
 
         {/* Level 1 choices (fighting style, skills, first spells) are made in
             the steps below; this panel only adds what higher levels need. */}
