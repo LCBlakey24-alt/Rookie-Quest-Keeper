@@ -37,9 +37,10 @@ describe('Character Creator presentation ownership', () => {
     expect(css).not.toContain('--rqk-creator-pink');
     expect(css).not.toMatch(/255\s*,\s*45\s*,\s*170|#FF2DAA/i);
     expect(component).toContain('Draft saves automatically on this device.');
-    expect(component).toContain("const stateLabel = isCurrent ? 'Current' : !isComplete ? 'To do' : seen || item.id === 'review' ? 'Done' : 'Default';");
-    expect(component).toContain("aria-current={isCurrent ? 'step' : undefined}");
-    expect(flow).toContain('.full-creator-step-state');
+    // The hub wheel replaced the step strip: a part with sensible defaults is
+    // not "done" until opened, and editing starts with every part done.
+    expect(component).toContain("state: !complete ? 'todo' : editMode || visitedSteps.has(item.id) ? 'done' : 'default',");
+    expect(component).toContain("hubItems.every((item) => item.state === 'done') && report.priority.length === 0");
   });
 
   test('interactive creator choices expose and visibly reinforce selected state', () => {

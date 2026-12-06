@@ -538,9 +538,22 @@ export function applyStartingLevelChoicesToPayload(payload, selections = {}, fea
     clearFields(next, ['spells_known', 'known_spells']);
     if (!(permanentTarget || spellSelection.spells.length)) clearFields(next, ['spellbook']);
   } else if (!(permanentTarget || spellSelection.spells.length)) {
+    // 2024 Bards, Sorcerers and Warlocks prepare spells. The creator saves its
+    // level 1 picks as spells_known, so carry them over rather than drop them
+    // when the starting-level panel made no prepared selection of its own.
+    if (selectionMode === 'prepared' && !spellSelection.prepared.length
+      && !arr(next.spells_prepared || next.prepared_spells).length) {
+      const carried = arr(next.spells_known || next.known_spells);
+      if (carried.length) {
+        next.prepared_spells = carried;
+        next.spells_prepared = carried;
+        next.preparedSpells = carried;
+      }
+    }
     clearFields(next, ['spells_known', 'known_spells']);
   }
-  if (!(spellPlan.preparedTarget || spellSelection.prepared.length)) {
+  const hasPreparedSpells = arr(next.spells_prepared || next.prepared_spells).length > 0;
+  if (!(spellPlan.preparedTarget || spellSelection.prepared.length || (selectionMode === 'prepared' && hasPreparedSpells))) {
     clearFields(next, ['prepared_spells', 'spells_prepared', 'preparedSpells']);
   }
   if (!arr(spellPlan.arcanumLevels).length || !Object.keys(spellSelection.arcanum || {}).length) {

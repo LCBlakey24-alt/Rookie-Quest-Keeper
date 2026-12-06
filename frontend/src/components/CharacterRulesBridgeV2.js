@@ -34,6 +34,7 @@ import {
   buildClassSpecificChoicePlan,
   normaliseClassSpecificSelection,
 } from '@/data/classSpecificChoiceEngine';
+import { armorClassForPayload } from '@/data/fullBuilderEquipment';
 import { getFeatsForRuleset } from '@/data/rules/feats/featRegistry';
 import {
   applyStartingLevelChoicesToPayload,
@@ -46,6 +47,7 @@ import apiClient from '@/lib/apiClient';
 import usePlayerRulesOptions, { buildMergedCharacterRules } from '@/hooks/usePlayerRulesOptions';
 import StartingLevelWheel from '@/components/full-character-creator/StartingLevelWheel';
 import CreatorCampaignPicker from '@/components/full-character-creator/CreatorCampaignPicker';
+import { hitPointBonus } from '@/data/hitPointBonuses';
 import './FullCharacterCreatorV2.css';
 import './FullCharacterCreatorFlow.css';
 
@@ -405,8 +407,12 @@ export function withStartingLevel(payload, { targetLevel, selectedSubclass, opti
   } else {
     delete enhanced.homebrew_spellcasting;
   }
-  enhanced.max_hit_points = averageHitPoints(level, hitDie, enhanced.constitution);
-  enhanced.current_hit_points = averageHitPoints(level, hitDie, enhanced.constitution);
+  // Scores (and so AC) can change with ASIs, and a subclass can grant an
+  // unarmoured AC (Draconic Resilience): work it out again from the gear.
+  if (enhanced.equipped && typeof enhanced.equipped === 'object') enhanced.armor_class = armorClassForPayload(enhanced);
+  const maxHitPoints = averageHitPoints(level, hitDie, enhanced.constitution) + hitPointBonus(enhanced, level);
+  enhanced.max_hit_points = maxHitPoints;
+  enhanced.current_hit_points = maxHitPoints;
 
   const spellcasting = SPELLCASTING_CLASSES[className];
   if (spellcasting) {
@@ -620,9 +626,7 @@ export default function CharacterRulesBridgeV2(props) {
   const levelPanels = (
     <>
       <section className="full-creator-progress-card full-creator-level-card" aria-label="Starting level">
-        <p>{targetLevel > 1
-          ? `Build a level 1 character below, then make the choices for levels 2 to ${targetLevel} here. Saving adds the hit points, features and spells for those levels.`
-          : 'Most start at level 1 unless your GM says otherwise.'}</p>
+        {targetLevel > 1 && <p>{`Build a level 1 character below, then make the choices for levels 2 to ${targetLevel} here. Saving adds the hit points, features and spells for those levels.`}</p>}
         <div className="full-creator-form-grid">
           <label>
             <span>Starting level</span>
@@ -639,7 +643,7 @@ export default function CharacterRulesBridgeV2(props) {
             </label>
           )}
         </div>
-        <StartingLevelWheel level={targetLevel} onChange={(value) => setTargetLevel(clampLevel(value))} />
+        <StartingLevelWheel defaultOpen level={targetLevel} onChange={(value) => setTargetLevel(clampLevel(value))} />
 
         {/* Level 1 choices (fighting style, skills, first spells) are made in
             the steps below; this panel only adds what higher levels need. */}
@@ -681,5 +685,5 @@ export default function CharacterRulesBridgeV2(props) {
     </>
   );
 
-  return <FullCharacterCreatorV2 {...props} beforeSteps={levelPanels} />;
+  return <FullCharacterCreatorV2 {...props} beforeSteps={levelPanels} levelSummary={`Level ${targetLevel}`} />;
 }
