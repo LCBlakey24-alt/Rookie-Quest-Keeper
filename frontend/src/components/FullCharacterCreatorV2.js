@@ -132,7 +132,7 @@ function spellRequirements(characterClass, classData, scores, edition = '2014') 
   return getHomebrewLevelOneSpellRequirements(classData);
 }
 
-export default function FullCharacterCreatorV2({ editMode = false, beforeSteps = null, levelSummary = '' }) {
+export default function FullCharacterCreatorV2({ editMode = false, beforeSteps = null, levelSummary = '', previewPayload = null }) {
   const navigate = useNavigate();
   const { characterId } = useParams();
   const [draft, setDraft] = useState(loadDraft);
@@ -678,13 +678,25 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   }));
   const hubReady = hubItems.every((item) => item.state === 'done') && report.priority.length === 0;
 
+  // Above level 1 the bridge adds the later levels when the character is
+  // saved; run the same step here so the preview and Review show the HP, AC
+  // and scores that will be saved, not the level 1 base.
+  const shown = (() => {
+    if (typeof previewPayload !== 'function') return null;
+    try { return previewPayload(buildPayload()); } catch { return null; }
+  })();
+  const shownLevel = Number(shown?.level) || 1;
+  const shownHp = Number(shown?.max_hit_points) || hp;
+  const shownAc = Number(shown?.armor_class) || ac;
+  const shownScores = Object.fromEntries(ABILITIES.map((ability) => [ability, Number(shown?.[ability]) || finalScores[ability]]));
+
   const previewAside = (
     <aside className="full-creator-preview">
       <p>Live sheet preview</p>
       <h2>{draft.name || 'Unnamed Character'}</h2>
-      <span>{draft.edition} rules • {draft.race}{draft.subrace ? ` (${draft.subrace})` : ''} • {draft.characterClass} • Lv 1</span>
-      <div className="full-creator-mini-grid">{[['HP', hp], ['AC', ac], ['Init', fmt(mod(finalScores.dexterity))]].map(([label, value]) => <div key={label} data-testid={`creator-preview-${label.toLowerCase()}`}><span>{label}</span><strong>{value}</strong></div>)}</div>
-      <div className="full-creator-score-grid">{ABILITIES.map((ability) => <div key={ability}><span>{LABELS[ability]}</span><strong>{finalScores[ability]}</strong><em>{fmt(mod(finalScores[ability]))}</em></div>)}</div>
+      <span>{draft.edition} rules • {draft.race}{draft.subrace ? ` (${draft.subrace})` : ''} • {draft.characterClass} • Lv {shownLevel}</span>
+      <div className="full-creator-mini-grid">{[['HP', shownHp], ['AC', shownAc], ['Init', fmt(mod(shownScores.dexterity))]].map(([label, value]) => <div key={label} data-testid={`creator-preview-${label.toLowerCase()}`}><span>{label}</span><strong>{value}</strong></div>)}</div>
+      <div className="full-creator-score-grid">{ABILITIES.map((ability) => <div key={ability}><span>{LABELS[ability]}</span><strong>{shownScores[ability]}</strong><em>{fmt(mod(shownScores[ability]))}</em></div>)}</div>
       <small>Skills: {allSkills.length ? allSkills.join(', ') : 'choose skills'}</small>
       <small>Languages: {finalLanguages.length ? finalLanguages.join(', ') : 'none selected'}</small>
       {draft.characterClass === 'Fighter' && <small>Fighting Style: {draft.fighterFightingStyle || 'choose style'}</small>}
@@ -746,7 +758,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
                   update({ floatingAsi: next });
                 }} />}
                 {stepId === 'equipment' && <Equipment draft={draft} update={update} equipment={equipmentList} equipmentGroups={equipmentGroups} equipmentCurrency={equipmentState.currency} startingGoldRule={startingGoldRule} startingGold={startingGold} />}
-                {stepId === 'review' && <Review draft={draft} update={update} hp={hp} ac={ac} skills={allSkills} feat={chosenFeat} spellCount={draft.selectedCantrips.length + draft.selectedSpells.length} hasSpells={hasSpells} report={report} journeyPercent={journeyPercent} />}
+                {stepId === 'review' && <Review draft={draft} update={update} hp={shownHp} ac={shownAc} skills={allSkills} feat={chosenFeat} spellCount={draft.selectedCantrips.length + draft.selectedSpells.length} hasSpells={hasSpells} report={report} journeyPercent={journeyPercent} />}
               </>}
             </article>
             {previewAside}
