@@ -52,7 +52,7 @@ test('while the completion animation runs, wedges and centre ignore presses', ()
 });
 
 test('wedge paths are closed ring segments', () => {
-  expect(wedgePath(0, 7)).toMatch(/^M [-\d.]+ [-\d.]+ A 84 84 0 0 1 .* A 45 45 0 0 0 .* Z$/);
+  expect(wedgePath(0, 7)).toMatch(/^M [-\d.]+ [-\d.]+ A 84 84 0 0 1 .* A 41 41 0 0 0 .* Z$/);
 });
 
 test('it is the site wheel: notch ring outside the case, and a progress arc for parts done', () => {

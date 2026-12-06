@@ -16,8 +16,8 @@ import './CreatorHubWheel.css';
  */
 
 const RING_OUTER = 84;
-const RING_INNER = 45;
-const CORE = 39;
+const RING_INNER = 41;
+const CORE = 35;
 const PROGRESS_RADIUS = CASE_RADIUS - 2.2;
 const MARK_RADIUS = RING_OUTER - 2;
 
@@ -118,7 +118,7 @@ export default function CreatorHubWheel({ items, onOpen, ready, onComplete, phas
           {items.map((item, index) => {
             const step = 360 / count;
             const angle = step * index;
-            const [lx, ly] = polar(angle, (RING_OUTER + RING_INNER) / 2 + 1).map(fixed);
+            const [lx, ly] = polar(angle, (RING_OUTER + RING_INNER) / 2 + 0.5).map(fixed);
             const [ox, oy] = polar(angle, 40).map(fixed);
             const [hx, hy] = polar(angle, 1.6).map(fixed);
             const [ax, ay] = polar(angle + step / 2, RING_INNER).map(fixed);
@@ -140,15 +140,15 @@ export default function CreatorHubWheel({ items, onOpen, ready, onComplete, phas
                 <path className="creator-hub__face" d={wedgePath(index, count)} />
                 <line className="creator-hub__divider" x1={ax} y1={ay} x2={bx} y2={by} aria-hidden="true" />
                 <path className="creator-hub__mark" d={rimArc(index, count)} aria-hidden="true" />
-                {Icon && <Icon className="creator-hub__icon" x={lx - 6} y={ly - 17} width={12} height={12} aria-hidden="true" />}
-                <text className="creator-hub__label" x={lx} y={ly + 2.5} textAnchor="middle" aria-hidden="true">{item.label}</text>
-                <text className="creator-hub__summary" x={lx} y={ly + 11} textAnchor="middle" aria-hidden="true">
+                {Icon && <Icon className="creator-hub__icon" x={lx - 5} y={ly - 20} width={10} height={10} aria-hidden="true" />}
+                <text className="creator-hub__label" x={lx} y={ly + 1.5} textAnchor="middle" aria-hidden="true">{item.label}</text>
+                <text className="creator-hub__summary" x={lx} y={ly + 12} textAnchor="middle" aria-hidden="true">
                   {item.state === 'todo' ? 'To do' : shorten(item.summary || 'Done')}
                 </text>
                 {item.state === 'done' && (
-                  <g className="creator-hub__tick" transform={`translate(${fixed(lx + 11)} ${fixed(ly - 12)})`} aria-hidden="true">
-                    <circle r="3.6" />
-                    <Check x={-2.5} y={-2.5} width={5} height={5} strokeWidth={3.4} />
+                  <g className="creator-hub__tick" transform={`translate(${fixed(lx + 9)} ${fixed(ly - 17)})`} aria-hidden="true">
+                    <circle r="3.2" />
+                    <Check x={-2.2} y={-2.2} width={4.4} height={4.4} strokeWidth={3.4} />
                   </g>
                 )}
               </g>
@@ -170,17 +170,17 @@ export default function CreatorHubWheel({ items, onOpen, ready, onComplete, phas
           {ready ? (
             <>
               {phase === 'idle'
-                ? <Lock className="creator-hub__lock" x={-5.5} y={-25} width={11} height={11} aria-hidden="true" />
-                : <LockOpen className="creator-hub__lock is-open" x={-5.5} y={-25} width={11} height={11} aria-hidden="true" />}
-              <text className="creator-hub__core-title" x="0" y="-3" textAnchor="middle" aria-hidden="true">{phase === 'opening' ? 'Opening' : firstWord}</text>
-              <text className="creator-hub__core-title" x="0" y="9" textAnchor="middle" aria-hidden="true">{phase === 'opening' ? 'sheet…' : restWords.join(' ')}</text>
-              <text className="creator-hub__core-kicker" x="0" y="22" textAnchor="middle" aria-hidden="true">{shorten(name || 'Your hero', 16)}</text>
+                ? <Lock className="creator-hub__lock" x={-5} y={-25} width={10} height={10} aria-hidden="true" />
+                : <LockOpen className="creator-hub__lock is-open" x={-5} y={-25} width={10} height={10} aria-hidden="true" />}
+              <text className="creator-hub__core-title" x="0" y="-4" textAnchor="middle" aria-hidden="true">{phase === 'opening' ? 'Opening' : firstWord}</text>
+              <text className="creator-hub__core-title" x="0" y="8" textAnchor="middle" aria-hidden="true">{phase === 'opening' ? 'sheet…' : restWords.join(' ')}</text>
+              <text className="creator-hub__core-kicker" x="0" y="21" textAnchor="middle" aria-hidden="true">{shorten(name || 'Your hero', 16)}</text>
             </>
           ) : (
             <>
-              <text className="creator-hub__core-kicker" x="0" y="-12" textAnchor="middle" aria-hidden="true">{shorten(name || 'New hero', 16)}</text>
+              <text className="creator-hub__core-kicker" x="0" y="-14" textAnchor="middle" aria-hidden="true">{shorten(name || 'New hero', 16)}</text>
               <text className="creator-hub__core-count" x="0" y="5" textAnchor="middle" aria-hidden="true">{doneCount}<tspan className="creator-hub__core-of">/{count}</tspan></text>
-              <text className="creator-hub__core-hint" x="0" y="18" textAnchor="middle" aria-hidden="true">{nextPart ? `Next: ${nextPart.label}` : 'Tap a part'}</text>
+              <text className="creator-hub__core-hint" x="0" y="19" textAnchor="middle" aria-hidden="true">{nextPart ? `Next: ${nextPart.label}` : 'Tap a part'}</text>
             </>
           )}
         </g>

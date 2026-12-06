@@ -17,8 +17,8 @@
 .creator-hub__divider { stroke: var(--guild-text, #ededef); stroke-opacity: 0.14; stroke-width: 0.45; stroke-linecap: round; }
 .creator-hub__mark { fill: none; stroke: none; stroke-width: 2; stroke-linecap: round; }
 .creator-hub__icon { color: var(--guild-muted, #9c9ca3); }
-.creator-hub__label { fill: var(--guild-text, #ededef); font: 650 7px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
-.creator-hub__summary { fill: var(--guild-muted, #9c9ca3); font: 500 5.6px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
+.creator-hub__label { fill: var(--guild-text, #ededef); font: 650 6.6px/1 var(--rq-font-sans, Inter, sans-serif); letter-spacing: 0.01em; pointer-events: none; }
+.creator-hub__summary { fill: var(--guild-muted, #9c9ca3); font: 500 5.2px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
 
 /* Hover and focus: the wedge lifts a touch outwards. */
 .creator-hub__wedge:hover .creator-hub__face { fill: rgba(255, 255, 255, 0.035); }
@@ -42,11 +42,11 @@
 .creator-hub__core-glow { fill: none; stroke: var(--guild-accent, #f2994a); stroke-width: 9; opacity: 0; pointer-events: none; transition: opacity 300ms ease; }
 .creator-hub__centre:hover .creator-hub__core { stroke: rgba(255, 255, 255, 0.3); }
 .creator-hub__centre:focus-visible .creator-hub__core { stroke: var(--guild-text, #fff); stroke-width: 1.4; }
-.creator-hub__core-kicker { fill: var(--guild-muted, #9c9ca3); font: 600 5.6px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
-.creator-hub__core-count { fill: var(--guild-text, #ededef); font: 700 16px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
+.creator-hub__core-kicker { fill: var(--guild-muted, #9c9ca3); font: 600 5.2px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
+.creator-hub__core-count { fill: var(--guild-text, #ededef); font: 700 15px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
 .creator-hub__core-of { fill: var(--guild-muted, #9c9ca3); font-size: 9px; font-weight: 600; }
-.creator-hub__core-hint { fill: var(--guild-hi, #f5ad6b); font: 600 5.4px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
-.creator-hub__core-title { fill: var(--guild-text, #ededef); font: 750 9.6px/1 var(--rq-font-sans, Inter, sans-serif); letter-spacing: -0.01em; pointer-events: none; }
+.creator-hub__core-hint { fill: var(--guild-hi, #f5ad6b); font: 600 5.2px/1 var(--rq-font-sans, Inter, sans-serif); pointer-events: none; }
+.creator-hub__core-title { fill: var(--guild-text, #ededef); font: 750 9px/1 var(--rq-font-sans, Inter, sans-serif); letter-spacing: -0.01em; pointer-events: none; }
 .creator-hub__lock { color: var(--guild-hi, #f5ad6b); }
 
 /* Ready: the centre takes the ember edge and a soft inner glow. */
