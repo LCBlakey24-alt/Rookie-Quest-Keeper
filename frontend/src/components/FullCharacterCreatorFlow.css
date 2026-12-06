@@ -64,6 +64,13 @@
   align-items: start;
 }
 
+/* The profile editor has no step menu, so its one child takes the full
+   width. Without this it fell into the 96px menu column on tablet and desktop. */
+[data-rq-device] .full-creator-workspace.full-creator-workspace--single,
+.full-creator-workspace.full-creator-workspace--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .full-creator-workspace .full-creator-steps {
   width: 100% !important;
   margin: 0 !important;
