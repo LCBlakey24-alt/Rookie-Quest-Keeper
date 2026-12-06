@@ -685,5 +685,5 @@ export default function CharacterRulesBridgeV2(props) {
     </>
   );
 
-  return <FullCharacterCreatorV2 {...props} beforeSteps={levelPanels} levelSummary={`Level ${targetLevel}`} />;
+  return <FullCharacterCreatorV2 {...props} beforeSteps={levelPanels} levelSummary={`Level ${targetLevel}`} previewPayload={enhancePayload} />;
 }
