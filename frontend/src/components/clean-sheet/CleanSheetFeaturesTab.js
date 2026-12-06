@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 
 import { deriveCharacterSnapshot } from '@/data/deriveCharacterSnapshot';
 import { featureTypeLabel, fmt } from './cleanSheetUtils';
+import { dedupeFeatures } from './sheetFeatureSummary';
 import {
   buildResourcePatch,
   canPatchResource,
@@ -21,19 +22,9 @@ const GENERIC_SOURCES = new Set(['class', 'class feature', 'class features', 'fe
 const isBlankValue = (value) => value === null || value === undefined || value === '' || value === false;
 
 export function mergeFeatures(snapshotFeatures = [], legacyFeatures = []) {
-  const seen = new Set();
-  return [...snapshotFeatures, ...legacyFeatures]
-    .filter(feature => feature?.name && !feature.isChoice)
-    .filter(feature => {
-      // One card per feature and level. The derived snapshot and the legacy
-      // list describe the same feature with different `source` values, so
-      // keying on source showed "Sneak Attack (2d6)" and "Cunning Action" twice.
-      const key = `${String(feature.name).trim().toLowerCase()}-${feature.level || ''}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .sort((a, b) => Number(a.level || 999) - Number(b.level || 999));
+  // The derived snapshot and the legacy list describe the same features with
+  // different `source` values; dedupeFeatures keeps one card per feature.
+  return dedupeFeatures([...snapshotFeatures, ...legacyFeatures]);
 }
 
 export function featureFilterBucket(feature = {}) {

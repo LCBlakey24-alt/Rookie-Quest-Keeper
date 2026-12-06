@@ -21,12 +21,25 @@ export function buildClassFeatureSummary(character, rulesEdition = rulesEditionO
       ? { name: feature, description: 'Saved on this character sheet.', type: 'passive', level: null, source: 'sheet' }
       : { ...feature, name: feature?.name || `Feature ${index + 1}`, source: 'sheet' }
   ));
-  const merged = [...tableFeatures, ...characterFeatures];
+  return dedupeFeatures([...tableFeatures, ...characterFeatures]);
+}
+
+/**
+ * One entry per feature and level, in level order. A feature saved without a
+ * level (an imported or older sheet stores just "Second Wind") is the same
+ * feature as the class-table entry of that name, so it is dropped rather than
+ * listed a second time. Features at several levels (Ability Score Improvement
+ * at 4 and 8) stay separate.
+ */
+export function dedupeFeatures(features = []) {
+  const nameOf = (feature) => String(feature.name).trim().toLowerCase();
+  const usable = features.filter((feature) => feature?.name && !feature.isChoice);
+  const levelled = new Set(usable.filter((feature) => feature.level).map(nameOf));
   const seen = new Set();
-  return merged
-    .filter((feature) => feature?.name && !feature.isChoice)
+  return usable
     .filter((feature) => {
-      const key = `${feature.name}-${feature.level || ''}`.toLowerCase();
+      if (!feature.level && levelled.has(nameOf(feature))) return false;
+      const key = `${nameOf(feature)}-${feature.level || ''}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

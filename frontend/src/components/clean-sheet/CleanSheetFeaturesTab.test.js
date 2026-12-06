@@ -124,4 +124,23 @@ describe('class feature list', () => {
     const merged = mergeFeatures([{ name: 'Extra Attack', level: 5 }], [{ name: 'Extra Attack', level: 11 }]);
     expect(merged).toHaveLength(2);
   });
+
+  test('a feature saved without a level is not listed again beside its class-table entry', () => {
+    const merged = mergeFeatures(
+      [{ name: 'Second Wind', level: 1 }, { name: 'Action Surge', level: 2 }],
+      [{ name: 'Second Wind' }, { name: 'action surge', level: null }, { name: 'Lucky Charm' }],
+    );
+    expect(merged.map((feature) => `${feature.name}@${feature.level || '-'}`)).toEqual(['Second Wind@1', 'Action Surge@2', 'Lucky Charm@-']);
+  });
+});
+
+describe('buildClassFeatureSummary', () => {
+  test('a Fighter sheet that saved its features as plain names lists each class feature once', () => {
+    // eslint-disable-next-line global-require
+    const { buildClassFeatureSummary } = require('./sheetFeatureSummary');
+    const summary = buildClassFeatureSummary({ character_class: 'Fighter', level: 3, features: ['Second Wind', 'Action Surge'] }, '2014');
+    const names = summary.map((feature) => feature.name.toLowerCase());
+    expect(names.filter((name) => name === 'second wind')).toHaveLength(1);
+    expect(names.filter((name) => name === 'action surge')).toHaveLength(1);
+  });
 });
