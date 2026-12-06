@@ -34,6 +34,7 @@ import {
   buildClassSpecificChoicePlan,
   normaliseClassSpecificSelection,
 } from '@/data/classSpecificChoiceEngine';
+import { armorClassForPayload } from '@/data/fullBuilderEquipment';
 import { getFeatsForRuleset } from '@/data/rules/feats/featRegistry';
 import {
   applyStartingLevelChoicesToPayload,
@@ -405,6 +406,9 @@ export function withStartingLevel(payload, { targetLevel, selectedSubclass, opti
   } else {
     delete enhanced.homebrew_spellcasting;
   }
+  // Scores (and so AC) can change with ASIs, and a subclass can grant an
+  // unarmoured AC (Draconic Resilience): work it out again from the gear.
+  if (enhanced.equipped && typeof enhanced.equipped === 'object') enhanced.armor_class = armorClassForPayload(enhanced);
   enhanced.max_hit_points = averageHitPoints(level, hitDie, enhanced.constitution);
   enhanced.current_hit_points = averageHitPoints(level, hitDie, enhanced.constitution);
 

@@ -24,6 +24,7 @@ import { mergeToolProficiencies, normaliseBackgroundFeatureForSheet, normaliseCl
 import { classSkillsForEdit } from '@/data/characterEditSkillHelpers';
 import { buildFullBuilderLanguages, getBackgroundLanguageBudget, splitExistingLanguagesForBuilder } from '@/data/languageFullBuilderHelpers';
 import { countChoiceLanguages, getFixedLanguages } from '@/data/languageChoiceUtils';
+import { speciesSpeed } from '@/data/speciesSpeed';
 import {
   buildFullBuilderEquipmentState,
   defaultStartingEquipmentChoices,
@@ -244,6 +245,8 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     backgroundEquipment: arr(backgroundData.equipment),
     abilities: finalScores,
     fightingStyle: draft.fighterFightingStyle,
+    subclass: classChoicesRequired ? draft.subclass : '',
+    edition: draft.edition,
   });
   const unarmedEquipmentState = buildFullBuilderEquipmentState({
     className: draft.characterClass,
@@ -252,6 +255,8 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
     backgroundEquipment: [],
     abilities: finalScores,
     fightingStyle: draft.fighterFightingStyle,
+    subclass: classChoicesRequired ? draft.subclass : '',
+    edition: draft.edition,
   });
   const equipmentState = equipmentMode === 'equipment' ? selectedEquipmentState : unarmedEquipmentState;
   const equipmentList = equipmentState.labels;
@@ -636,7 +641,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
       hit_dice: `1d${classData.hitDie || 8}`,
       hit_dice_remaining: 1,
       armor_class: ac,
-      speed: raceData.subraces?.[draft.subrace]?.speed || raceData.speed || 30,
+      speed: speciesSpeed(draft.race, raceData, draft.subrace, draft.edition),
       proficiency_bonus: proficiencyBonus,
       skill_proficiencies: allSkills,
       saving_throw_proficiencies: arr(classData.savingThrows),
@@ -860,7 +865,7 @@ function ChoicePicker({ label, caption, options, value, onChoose, onConfirm, chi
 }
 
 function Species({ onConfirm, draft, update, subraces, raceData, racialTraits, baseLanguages, languageChoices, bonus, speciesLabel, selectedLanguages, unavailableLanguages, toggleLanguage }) {
-  const speed = raceData.subraces?.[draft.subrace]?.speed || raceData.speed || 30;
+  const speed = speciesSpeed(draft.race, raceData, draft.subrace, draft.edition);
   const chooseRace = (name) => update({ race: name, subrace: '', floatingAsi: {}, raceChosenLanguages: [], backgroundChosenLanguages: [] });
   return <>
     <Title icon={Shield} title={`Choose ${speciesLabel.toLowerCase()}`} text={`Pick your character's ${speciesLabel.toLowerCase()} and review what it gives them.`} />
