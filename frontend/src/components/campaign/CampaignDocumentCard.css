@@ -26,6 +26,7 @@
   margin: 6px 0 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--guild-edge, rgba(255, 255, 255, 0.16));
   font-size: 13px; line-height: 1.5; user-select: all; color: var(--guild-text, #ffffff);
 }
+.rq-campaign-doc__note { margin: 0; color: var(--guild-text-muted, #c9c3e6); font-size: 13px; overflow-wrap: anywhere; }
 .rq-campaign-doc__error { margin: 0; color: var(--rq-danger, #ff8b8b); font-size: 13px; }
 @media (max-width: 560px) {
   .rq-campaign-doc { padding: 14px; }
