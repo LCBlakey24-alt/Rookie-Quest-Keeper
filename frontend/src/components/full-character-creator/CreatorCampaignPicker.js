@@ -58,7 +58,7 @@ export default function CreatorCampaignPicker({ campaignId }) {
           </select>
         </label>
       </div>
-      <p>Building for a campaign? Choose it to add your GM's homebrew options to the lists below.</p>
+      <p>Adds your GM's homebrew to the lists below.</p>
     </section>
   );
 }
