@@ -8,14 +8,20 @@ import { setAuthToken } from '@/lib/auth';
 import '@/styles/guildTokens.css';
 import {
   User, Mail, Lock, ArrowLeft, Save, Trash2, Shield,
-  AlertTriangle, CheckCircle, Eye, EyeOff, RefreshCw
+  AlertTriangle, CheckCircle, Eye, EyeOff, RefreshCw, Dices, LogOut,
 } from 'lucide-react';
-import HexLoader from '@/components/guild-motif/HexLoader';
+import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import PrivacyRightsPanel from '@/components/privacy/PrivacyRightsPanel';
+import DiceRollerStylePicker from '@/components/dice3d/DiceRollerStylePicker';
+import DiceRollFlicker from '@/components/DiceRollFlicker';
 
 function AccountSettings({ username, onLogout, onUsernameChange }) {
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
+  // A practice roll to see the chosen dice animation. Settings is not a
+  // character page, so it is never sent to a campaign's roll log.
+  const [testRoll, setTestRoll] = useState(null);
+  const rollTestDie = () => setTestRoll({ id: `settings-test-${Date.now()}`, value: 1 + Math.floor(Math.random() * 20) });
   const [loading, setLoading] = useState(true);
   const [savingAction, setSavingAction] = useState('');
 
@@ -168,13 +174,17 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
     <div className="account-settings-page" style={pageStyle} aria-busy={saving ? 'true' : 'false'}>
       <div className="account-settings-container" style={containerStyle}>
         <div className="account-settings-header" style={headerStyle}>
-          <Button onClick={() => navigate('/home')} className="btn-outline account-settings-back" style={backButtonStyle} data-testid="back-btn" disabled={saving}>
-            <ArrowLeft size={18} />
+          <Button onClick={() => navigate('/home')} className="btn-outline account-settings-back" style={backButtonStyle} data-testid="back-btn" disabled={saving} aria-label="Back to Home">
+            <ArrowLeft size={18} aria-hidden="true" />
           </Button>
           <div>
             <h1 style={pageTitleStyle}>Account Settings</h1>
-            <p style={pageSubtitleStyle}>Manage your profile, password, and account safety.</p>
           </div>
+          {onLogout && (
+            <Button onClick={onLogout} className="btn-outline account-settings-logout" style={logoutButtonStyle} disabled={saving} data-testid="account-logout-btn">
+              <LogOut size={16} aria-hidden="true" /> Log out
+            </Button>
+          )}
         </div>
 
         <section className="account-settings-panel" style={panelStyle} aria-busy={profileSaving ? 'true' : 'false'}>
@@ -183,11 +193,11 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
             <div style={{ display: 'grid', gap: '20px' }}>
               <FieldLabel icon={User} text="Username" />
               <Input type="text" value={newUsername} disabled readOnly placeholder="Username" data-testid="profile-username" />
-              <p style={helpTextStyle}>Username changes are paused for now so campaign, character, handout, and private playtest records stay safely linked to the account.</p>
+              <p style={helpTextStyle}>Usernames can’t be changed yet.</p>
 
               <FieldLabel icon={Mail} text="Recovery Email (optional)" />
               <Input type="email" value={newEmail} disabled={saving} onChange={(e) => setNewEmail(e.target.value)} placeholder="parent-or-guardian@email.com" data-testid="profile-email" />
-              <p style={helpTextStyle}>Your email lets you recover your account. If your older account has no email, add one here to enable password resets.</p>
+              <p style={helpTextStyle}>Used to reset your password if you forget it.</p>
 
               <Button type="submit" disabled={saving || !profileChanged} className="btn-primary account-settings-primary" style={busyButtonStyle(profileSaving, !profileChanged)} data-testid="save-profile-btn">
                 {profileSaving ? <RefreshCw size={16} style={spinStyle} /> : <Save size={16} />}
@@ -195,6 +205,24 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
               </Button>
             </div>
           </form>
+        </section>
+
+        <section className="account-settings-panel" style={panelStyle} data-testid="dice-roller-settings">
+          <SectionHeader icon={Dices} title="Dice roller" />
+          <p style={{ ...helpTextStyle, margin: '0 0 16px' }}>Changes the look only. Saved on this device.</p>
+          <DiceRollerStylePicker onTestRoll={rollTestDie} />
+          {testRoll && (
+            <DiceRollFlicker
+              show
+              rollId={testRoll.id}
+              rolls={[{ sides: 20, result: testRoll.value }]}
+              total={testRoll.value}
+              label="Test roll"
+              isCrit={testRoll.value === 20}
+              isFumble={testRoll.value === 1}
+              onComplete={() => setTestRoll(null)}
+            />
+          )}
         </section>
 
         <section className="account-settings-panel" style={panelStyle} aria-busy={passwordSaving || passwordSetupSaving ? 'true' : 'false'}>
@@ -251,6 +279,10 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
 
         <PrivacyRightsPanel key={profile?.username || username} username={profile?.username || username} />
 
+        {/* Privacy & Data controls are placed here, above the Danger Zone,
+            so account deletion is always the last thing on the page. */}
+        <div className="account-settings-privacy-slot" data-testid="account-privacy-slot" />
+
         <section className="account-settings-panel account-settings-danger" style={dangerPanelStyle} aria-busy={deleteSaving ? 'true' : 'false'}>
           <SectionHeader icon={AlertTriangle} title="Danger Zone" danger />
           <p style={dangerTextStyle}>
@@ -291,15 +323,11 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
 
 function AccountSettingsLoading() {
   return (
-    <main className="loading-screen account-settings-loading" role="status" aria-live="polite" aria-busy="true">
-      <section className="loading-card" aria-label="Account settings are loading">
-        <div className="loading-brand-mark" aria-hidden="true">AC</div>
-        <HexLoader />
-        <p className="loading-kicker">Account settings</p>
-        <h1 className="loading-title">Opening your account vault…</h1>
-        <p className="loading-tip">Checking profile details, recovery email, and account safety controls.</p>
-      </section>
-    </main>
+    <RouteLoadingScreen
+      label="Account settings are loading"
+      status="Opening your account settings…"
+      description="Checking profile details, recovery email and account security controls."
+    />
   );
 }
 
@@ -338,8 +366,8 @@ const pageStyle = { minHeight: '100vh', background: 'transparent', padding: '20p
 const containerStyle = { maxWidth: '800px', margin: '0 auto' };
 const headerStyle = { display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '28px' };
 const backButtonStyle = { padding: '8px 16px', borderRadius: '12px' };
+const logoutButtonStyle = { marginLeft: 'auto', minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '8px' };
 const pageTitleStyle = { fontSize: '28px', fontWeight: 700, color: 'var(--guild-text)', fontFamily: 'var(--guild-font-display)', margin: 0 };
-const pageSubtitleStyle = { color: 'var(--guild-muted)', fontSize: '14px', margin: '6px 0 0' };
 const panelStyle = { background: 'var(--guild-box)', border: '1px solid transparent', borderRadius: '16px', padding: '24px', marginBottom: '24px', boxShadow: 'var(--guild-box-glow)' };
 const sectionHeaderStyle = { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' };
 const sectionTitleStyle = { fontSize: '20px', fontWeight: 700, fontFamily: 'var(--guild-font-display)', margin: 0 };

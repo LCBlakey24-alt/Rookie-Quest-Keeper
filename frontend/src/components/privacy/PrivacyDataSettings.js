@@ -34,7 +34,9 @@ export default function PrivacyDataSettings() {
         setMountNode(null);
         return;
       }
-      const target = document.querySelector('.account-settings-container');
+      // Its own slot above the Danger Zone; the page end as a fallback.
+      const target = document.querySelector('.account-settings-privacy-slot')
+        || document.querySelector('.account-settings-container');
       if (target) setMountNode(target);
     };
 
@@ -128,7 +130,7 @@ export default function PrivacyDataSettings() {
       </div>
 
       <p className="rqk-privacy-settings__note">
-        These controls are stored on this device. Account deletion remains available below in the Danger Zone.
+        These controls are stored on this device.
       </p>
     </section>,
     mountNode

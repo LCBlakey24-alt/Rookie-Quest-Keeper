@@ -10,11 +10,11 @@ describe('Guild Ledger authentication presentation', () => {
     const auth = read('../components/AuthPage.css');
     const polish = read('./authExperiencePolish.css');
 
-    expect(auth).toContain('background: #0a2342 !important;');
-    expect(auth).toContain('background: #0a2342 !important;');
-    expect(auth).toContain('background: #0a2342 !important;');
+    expect(auth).toContain('background: var(--guild-bg) !important;');
+    expect(auth).toContain('background: var(--guild-bg) !important;');
+    expect(auth).toContain('background: var(--guild-bg) !important;');
     expect(auth).not.toContain('background: #f2892f !important;');
-    expect(auth).toContain('outline: 3px solid #3C92E0');
+    expect(auth).toContain('outline: 3px solid var(--guild-hi)');
     expect(auth).toContain('background: #7F2D2D !important;');
     expect(`${auth}\n${polish}`).not.toMatch(/linear-gradient|radial-gradient|conic-gradient/i);
     expect(`${auth}\n${polish}`).not.toMatch(/#ff2daa|#ff4f81|#d84df1|#7357ff|#ff9542/i);
@@ -26,12 +26,20 @@ describe('Guild Ledger authentication presentation', () => {
     const end = publicPolish.indexOf('/* ---------- Responsive behaviour ---------- */', start);
     const authSection = publicPolish.slice(start, end);
 
-    expect(authSection).toContain('background: #0a2342 !important;');
-    expect(authSection).toContain('background: #0a2342 !important;');
+    // Slate and Ember graphite and ember, so nothing flashes before the bundle loads.
+    expect(authSection).toContain('background: #1a1b1f !important;');
     expect(authSection).not.toContain('background: #f2892f !important;');
-    expect(authSection).toContain('outline: 3px solid #3C92E0');
+    expect(authSection).toContain('outline: 3px solid #f7b77a');
+    expect(authSection).not.toMatch(/#120d27|#ff8fbf|#ff1976/i);
     expect(authSection).not.toMatch(/#ff2daa|#ff4f81|#d84df1|#7357ff|#ff9542/i);
     expect(authSection).not.toMatch(/linear-gradient|radial-gradient|conic-gradient/i);
+  });
+
+  test('the primary sign-in action is readable and headings use the current brand font', () => {
+    const auth = read('../components/AuthPage.css');
+    expect(auth).toContain('color: #ffffff !important;');
+    expect(auth).toContain("font-family: var(--guild-font-display, 'Cinzel', Georgia, serif) !important;");
+    expect(auth).toContain('var(--guild-box-glow-hot');
   });
 
   test('the sign-in page carries the hexagon badge, which spells out the name', () => {

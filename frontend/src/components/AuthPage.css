@@ -16,7 +16,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   padding: clamp(14px, 2vw, 28px);
-  background: #0a2342 !important;
+  background: var(--guild-bg) !important;
   background-image: none !important;
   color: #ffffff !important;
   font-family: var(--rq-font-sans, Inter, ui-sans-serif, system-ui, sans-serif) !important;
@@ -27,8 +27,8 @@
   position: fixed;
   inset: 0 max(12px, calc((100vw - 1180px) / 2));
   pointer-events: none;
-  border-left: 1px solid rgba(60,146,224, 0.08);
-  border-right: 1px solid rgba(60,146,224, 0.08);
+  border-left: 1px solid rgba(var(--guild-c2-rgb), 0.08);
+  border-right: 1px solid rgba(var(--guild-c2-rgb), 0.08);
   z-index: -1;
 }
 
@@ -56,7 +56,7 @@
 }
 
 #root .rqk-auth-page :where(button, input):focus-visible {
-  outline: 3px solid #3C92E0 !important;
+  outline: 3px solid var(--guild-hi) !important;
   outline-offset: 3px;
   box-shadow: none !important;
 }
@@ -72,9 +72,9 @@
   align-items: center;
   gap: 10px;
   padding: 5px 11px 5px 6px;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 7px !important;
-  background: #0a2342 !important;
+  background: var(--guild-bg) !important;
   background-image: none !important;
   color: #ffffff !important;
   box-shadow: none !important;
@@ -82,8 +82,8 @@
 }
 
 #root .rqk-auth-page .rqk-auth-brand:hover {
-  background: #0a2342 !important;
-  border-color: rgba(60,146,224, 0.30) !important;
+  background: var(--guild-bg) !important;
+  border-color: rgba(var(--guild-c2-rgb), 0.30) !important;
   transform: none !important;
   filter: none !important;
 }
@@ -140,9 +140,9 @@
 .rqk-auth-hero,
 .rqk-auth-card {
   position: relative;
-  background: #0a2342 !important;
+  background: var(--guild-bg) !important;
   background-image: none !important;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 7px !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
@@ -160,7 +160,7 @@
 
 .rqk-auth-hero {
   padding: clamp(28px, 4vw, 42px);
-  border-left: 2px solid #3C92E0 !important;
+  border-left: 2px solid var(--guild-hi) !important;
 }
 
 .rqk-auth-kicker,
@@ -168,7 +168,7 @@
 .rqk-auth-assurance > span,
 .rqk-auth-next-steps > span {
   margin: 0 0 8px;
-  color: #ffb066 !important;
+  color: var(--guild-hi) !important;
   font-size: 0.68rem;
   font-weight: 850;
   letter-spacing: 0.16em;
@@ -203,7 +203,7 @@
   display: grid;
   gap: 0;
   margin-top: 24px;
-  border-top: 1px solid rgba(137, 157, 176, 0.14);
+  border-top: 1px solid rgba(156, 156, 163, 0.14);
 }
 
 .rqk-auth-feature-card {
@@ -213,7 +213,7 @@
   align-items: start;
   padding: 13px 0;
   border: 0 !important;
-  border-bottom: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border-bottom: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 0 !important;
   background: transparent !important;
   background-image: none !important;
@@ -224,9 +224,9 @@
   height: 32px;
   display: grid;
   place-items: center;
-  color: #f2892f !important;
-  background: rgba(60,146,224, 0.12) !important;
-  border: 1px solid rgba(60,146,224, 0.30);
+  color: var(--guild-c1) !important;
+  background: rgba(var(--guild-c2-rgb), 0.12) !important;
+  border: 1px solid rgba(var(--guild-c2-rgb), 0.30);
   border-radius: 5px;
 }
 
@@ -253,8 +253,8 @@
   gap: 6px;
   margin-top: 18px;
   padding: 12px 13px;
-  background: #0a2342 !important;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  background: var(--guild-bg) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 5px !important;
 }
 
@@ -290,7 +290,7 @@
   width: 100%;
   justify-self: end;
   padding: clamp(21px, 3vw, 28px);
-  border-top: 2px solid #3C92E0 !important;
+  border-top: 2px solid var(--guild-hi) !important;
 }
 
 .rqk-auth-heading {
@@ -303,7 +303,7 @@
   width: 56px;
   height: 1px;
   margin-top: 14px;
-  background: #0a2342 !important;
+  background: var(--guild-bg) !important;
 }
 
 .rqk-auth-heading h1 {
@@ -326,8 +326,8 @@
   gap: 4px;
   padding: 4px;
   margin-bottom: 12px;
-  background: #0a2342 !important;
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  background: var(--guild-bg) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
 }
 
@@ -337,9 +337,9 @@
 #root .rqk-auth-page .rqk-auth-icon-button,
 #root .rqk-auth-page .rqk-auth-secondary {
   color: #ffffff !important;
-  background: #0a2342 !important;
+  background: var(--guild-bg) !important;
   background-image: none !important;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   box-shadow: none !important;
 }
 
@@ -352,13 +352,13 @@
 
 #root .rqk-auth-page .rqk-auth-mode-toggle button.is-active {
   color: #ffffff !important;
-  background: rgba(60,146,224, 0.12) !important;
-  border-color: #3C92E0 !important;
+  background: rgba(var(--guild-c2-rgb), 0.12) !important;
+  border-color: var(--guild-hi) !important;
 }
 
 #root .rqk-auth-page :where(.rqk-auth-mode-toggle button, .rqk-auth-switch-button, .rqk-auth-link-button, .rqk-auth-icon-button, .rqk-auth-secondary):hover:not(:disabled) {
-  background: #0a2342 !important;
-  border-color: rgba(60,146,224, 0.30) !important;
+  background: var(--guild-bg) !important;
+  border-color: rgba(var(--guild-c2-rgb), 0.30) !important;
   transform: none !important;
   filter: none !important;
 }
@@ -375,8 +375,8 @@
   margin: 0 0 12px;
   padding: 10px 11px;
   color: rgba(255, 255, 255, 0.78) !important;
-  background: #0a2342 !important;
-  border: 1px solid rgba(137, 157, 176, 0.14) !important;
+  background: var(--guild-bg) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14) !important;
   border-radius: 5px !important;
 }
 
@@ -387,8 +387,8 @@
 
 .rqk-auth-note svg,
 .rqk-auth-input-icon {
-  color: #f2892f !important;
-  stroke: #f2892f !important;
+  color: var(--guild-c1) !important;
+  stroke: var(--guild-c1) !important;
 }
 
 .rqk-auth-assurance {
@@ -401,7 +401,7 @@
   position: absolute;
   inset: 8px auto 8px 0;
   width: 2px;
-  background: #0a2342;
+  background: var(--guild-bg);
 }
 
 .rqk-auth-assurance strong {
@@ -440,7 +440,7 @@
 }
 
 .rqk-auth-required-mark {
-  color: #f2892f;
+  color: var(--guild-c1);
 }
 
 .rqk-auth-input-shell {
@@ -449,15 +449,15 @@
   align-items: center;
   gap: 9px;
   padding: 0 11px;
-  background: #0a2342 !important;
-  border: 1px solid rgba(137, 157, 176, 0.18);
+  background: var(--guild-bg) !important;
+  border: 1px solid rgba(156, 156, 163, 0.18);
   border-radius: 5px;
 }
 
 .rqk-auth-input-shell:focus-within {
-  background: #0a2342 !important;
-  border-color: #3C92E0 !important;
-  outline: 3px solid rgba(60, 146, 224, 0.18);
+  background: var(--guild-bg) !important;
+  border-color: var(--guild-hi) !important;
+  outline: 3px solid rgba(var(--guild-c2-rgb), 0.18);
   outline-offset: 1px;
 }
 
@@ -488,7 +488,7 @@
 #root .rqk-auth-page .rqk-auth-field:-webkit-autofill:focus {
   -webkit-text-fill-color: #ffffff !important;
   caret-color: #ffffff !important;
-  -webkit-box-shadow: 0 0 0 1000px #0a2342 inset !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--guild-bg) inset !important;
   border-radius: 5px !important;
 }
 
@@ -534,9 +534,9 @@
   justify-content: center;
   gap: 9px;
   padding: 0 16px;
-  background: #0a2342 !important;
+  background: var(--guild-bg) !important;
   background-image: none !important;
-  border: 1px solid #3C92E0 !important;
+  border: 1px solid var(--guild-hi) !important;
   border-radius: 5px !important;
   color: #F8F0E5 !important;
   box-shadow: none !important;
@@ -546,8 +546,8 @@
 }
 
 #root .rqk-auth-page .rqk-auth-primary:hover:not(:disabled) {
-  background: #0a2342 !important;
-  border-color: #3C92E0 !important;
+  background: var(--guild-bg) !important;
+  border-color: var(--guild-hi) !important;
 }
 
 #root .rqk-auth-page .rqk-auth-primary:disabled,
@@ -562,7 +562,7 @@
   height: 16px;
   border-radius: 50%;
   border: 2px solid rgba(10, 35, 66, 0.24);
-  border-top-color: #0a2342;
+  border-top-color: var(--guild-bg);
   animation: rqkAuthSpin 800ms linear infinite;
 }
 
@@ -609,8 +609,8 @@
   display: grid;
   gap: 9px;
   padding: 11px;
-  background: #0a2342 !important;
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  background: var(--guild-bg) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
 }
 
@@ -640,7 +640,7 @@
 }
 
 .rqk-auth-strength-meter span.is-filled {
-  background: #0a2342 !important;
+  background: var(--guild-bg) !important;
 }
 
 .rqk-auth-password-readiness ul {
@@ -664,8 +664,8 @@
 .rqk-auth-password-readiness li {
   min-height: 27px;
   padding: 4px 7px;
-  background: #0a2342;
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  background: var(--guild-bg);
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
 }
 
@@ -718,8 +718,8 @@
   gap: 3px;
   padding: 8px;
   color: #ffffff;
-  background: #0a2342;
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  background: var(--guild-bg);
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
   font-size: 0.72rem;
   font-weight: 800;
@@ -727,7 +727,7 @@
 
 .rqk-auth-next-steps li::before {
   content: counter(auth-step, decimal-leading-zero);
-  color: #f2892f;
+  color: var(--guild-c1);
   font-size: 0.64rem;
   letter-spacing: 0.08em;
 }
@@ -739,7 +739,7 @@
   gap: 6px;
   margin-top: 11px;
   padding-top: 12px;
-  border-top: 1px solid rgba(137, 157, 176, 0.14);
+  border-top: 1px solid rgba(156, 156, 163, 0.14);
 }
 
 .rqk-auth-trust-row span {
@@ -748,8 +748,8 @@
   align-items: center;
   padding: 4px 8px;
   color: rgba(255, 255, 255, 0.60);
-  background: #0a2342;
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  background: var(--guild-bg);
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
   font-size: 0.7rem;
   font-weight: 750;
@@ -768,8 +768,8 @@
   gap: 10px;
   margin-bottom: 12px;
   padding: 11px;
-  background: #0a2342 !important;
-  border: 1px solid rgba(137, 157, 176, 0.14);
+  background: var(--guild-bg) !important;
+  border: 1px solid rgba(156, 156, 163, 0.14);
   border-radius: 5px;
 }
 
@@ -778,7 +778,7 @@
 }
 
 .rqk-staging-access span {
-  color: #ffb066 !important;
+  color: var(--guild-hi) !important;
   font-size: 0.66rem;
   font-weight: 850;
   letter-spacing: 0.12em;
@@ -802,7 +802,7 @@
   grid-template-columns: 82px minmax(0, 1fr);
   gap: 9px;
   padding-top: 6px;
-  border-top: 1px solid rgba(137, 157, 176, 0.14);
+  border-top: 1px solid rgba(156, 156, 163, 0.14);
 }
 
 .rqk-staging-access dt,
@@ -818,8 +818,8 @@
 
 #root .rqk-staging-access__button {
   min-height: 42px;
-  background: #0a2342 !important;
-  border: 1px solid rgba(60,146,224, 0.30) !important;
+  background: var(--guild-bg) !important;
+  border: 1px solid rgba(var(--guild-c2-rgb), 0.30) !important;
   border-radius: 5px !important;
   color: #ffffff !important;
   cursor: pointer;
@@ -902,7 +902,7 @@
     max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)) !important;
   overflow-x: clip !important;
   overflow-y: auto !important;
-  background: #0a2342 !important;
+  background: var(--guild-bg) !important;
 }
 #root .rqk-auth-page::before,
 #root .rqk-auth-page::after {
@@ -937,9 +937,9 @@
   max-width: none !important;
   min-height: 0 !important;
   padding: clamp(18px, 4vw, 26px) !important;
-  background: #0a2342 !important;
-  border: 1px solid rgba(60,146,224,.28) !important;
-  border-top: 2px solid #3C92E0 !important;
+  background: var(--guild-bg) !important;
+  border: 1px solid rgba(var(--guild-c2-rgb),.28) !important;
+  border-top: 2px solid var(--guild-hi) !important;
   border-radius: 8px !important;
   box-shadow: none !important;
 }
@@ -948,12 +948,12 @@
 }
 #root .rqk-auth-page .rqk-auth-heading p {
   margin: 0 0 7px !important;
-  color: #f2892f !important;
+  color: var(--guild-c1) !important;
   letter-spacing: .13em !important;
   font-size: .66rem !important;
 }
 #root .rqk-auth-page .rqk-auth-heading h1 {
-  font-family: var(--rq-font-display, 'Fraunces', Georgia, serif) !important;
+  font-family: var(--guild-font-display, 'Cinzel', Georgia, serif) !important;
   font-size: clamp(1.7rem, 5vw, 2.05rem) !important;
   line-height: 1.15 !important;
   color: #ffffff !important;
@@ -978,9 +978,9 @@
 }
 #root .rqk-auth-page .rqk-auth-primary {
   min-height: 48px !important;
-  background: #0a2342 !important;
-  color: #0a2342 !important;
-  border-color: #3C92E0 !important;
+  background: var(--guild-bg) !important;
+  color: #ffffff !important;
+  border-color: var(--guild-hi) !important;
 }
 #root .rqk-auth-page .rqk-auth-submit-status:empty {
   display: none !important;
@@ -994,7 +994,7 @@
 #root .rqk-auth-page .rqk-auth-more-options {
   margin-top: 14px;
   min-width: 0;
-  border-top: 1px solid rgba(60,146,224,.20);
+  border-top: 1px solid rgba(var(--guild-c2-rgb),.20);
 }
 #root .rqk-auth-page .rqk-auth-more-options > summary {
   width: 100%;
@@ -1007,13 +1007,13 @@
 }
 #root .rqk-auth-page .rqk-auth-more-options[open] > summary {
   margin-bottom: 12px;
-  color: #ffb066 !important;
+  color: var(--guild-hi) !important;
 }
 #root .rqk-auth-page .rqk-google-access,
 #root .rqk-auth-page .rqk-demo-access {
   border-radius: 6px !important;
-  border-color: rgba(60,146,224,.21) !important;
-  background: #0a2342 !important;
+  border-color: rgba(var(--guild-c2-rgb),.21) !important;
+  background: var(--guild-bg) !important;
   padding: 12px !important;
   margin-bottom: 10px !important;
 }
@@ -1023,22 +1023,22 @@
 }
 #root .rqk-auth-page .rqk-demo-access__button,
 #root .rqk-auth-page .rqk-google-access__nickname button {
-  background: #0a2342 !important;
+  background: var(--guild-bg) !important;
   color: #ffffff !important;
-  border-color: rgba(60,146,224,.30) !important;
+  border-color: rgba(var(--guild-c2-rgb),.30) !important;
   border-radius: 5px !important;
 }
 #root .rqk-auth-page .rqk-auth-staging-details {
-  border: 1px solid rgba(60,146,224,.22);
+  border: 1px solid rgba(var(--guild-c2-rgb),.22);
   padding: 8px;
   margin-bottom: 12px;
   border-radius: 6px;
-  background: #0a2342;
+  background: var(--guild-bg);
 }
 #root .rqk-auth-page .rqk-auth-staging-details > summary {
   padding: 4px;
   cursor: pointer;
-  color: #ffb066;
+  color: var(--guild-hi);
   font-size: .79rem;
 }
 @media (max-height: 670px) {
@@ -1059,4 +1059,43 @@ html body #root .rqk-auth-brand .rqk-auth-brand__sigil {
   border: 0 !important;
   box-shadow: none !important;
   object-fit: contain;
+}
+
+/* Entry refinement: current Neon Coast typography and accessible actions. */
+#root .rqk-auth-page .rqk-auth-heading h1 {
+  font-family: var(--guild-font-display, 'Cinzel', Georgia, serif) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  text-wrap: balance;
+}
+#root .rqk-auth-page .rqk-auth-heading > span {
+  color: var(--guild-muted, #c9d2e6) !important;
+  font-size: 0.9rem !important;
+  line-height: 1.55 !important;
+}
+#root .rqk-auth-page .rqk-auth-primary {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-weight: 750 !important;
+  letter-spacing: .02em;
+  border: 1px solid var(--guild-line-hot, var(--guild-hi)) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--guild-box-glow-hot, none) !important;
+}
+#root .rqk-auth-page .rqk-auth-primary:is(:hover, :focus-visible):not(:disabled) {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+#root .rqk-auth-page .rqk-auth-card {
+  border: 1px solid var(--guild-line, rgba(201, 210, 230, .25)) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--guild-box-glow, none) !important;
+}
+#root .rqk-auth-page .rqk-auth-brand {
+  border-radius: 14px !important;
+}
+@media (max-width: 620px) {
+  #root .rqk-auth-page { padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)) !important; }
+  #root .rqk-auth-page .rqk-auth-shell { width: min(420px, 100%) !important; }
+  #root .rqk-auth-page .rqk-auth-card { padding: clamp(16px, 5vw, 22px) !important; }
 }

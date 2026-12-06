@@ -205,7 +205,7 @@ function SetupSelect({ label, value, onChange, options }) {
   return <label style={labelStyle}>{label}<select value={value} onChange={event => onChange(event.target.value)} style={inputStyle}>{Object.entries(options).map(([optionValue, optionLabel]) => <option key={optionValue} value={optionValue}>{optionLabel}</option>)}</select></label>;
 }
 
-const panelBackground = 'linear-gradient(var(--rq-card, #1b0b2d), var(--rq-card, #1b0b2d)) padding-box, var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542)) border-box';
+const panelBackground = 'linear-gradient(var(--rq-card, #1b0b2d), var(--rq-card, #1b0b2d)) padding-box, var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542)) border-box';
 const pageStyle = { display: 'grid', gap: 12 };
 const headerStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap', background: panelBackground, border: '1px solid transparent', borderRadius: 10, padding: 16, color: '#ffffff' };
 const eyebrowStyle = { margin: '0 0 5px', color: '#ffffff', opacity: 0.84, fontSize: 11, fontWeight: 900, letterSpacing: 1.2, textTransform: 'uppercase' };
@@ -219,9 +219,9 @@ const toggleStyle = { display: 'flex', alignItems: 'center', gap: 10, background
 const cardStyle = { display: 'grid', gap: 12, background: panelBackground, border: '1px solid transparent', borderRadius: 10, padding: 14, color: '#ffffff' };
 const sectionHeaderStyle = { display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' };
 const sectionTitleStyle = { color: '#ffffff', margin: 0, fontFamily: 'var(--rq-heading-font, Cinzel, Georgia, serif)', fontSize: 21, fontWeight: 700 };
-const primaryButtonStyle = { background: 'var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542))', color: '#ffffff', border: '1px solid transparent', borderRadius: 8, fontWeight: 900 };
+const primaryButtonStyle = { background: 'var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542))', color: '#ffffff', border: '1px solid transparent', borderRadius: 8, fontWeight: 900 };
 const presetGridStyle = { display: 'flex', flexWrap: 'wrap', gap: 8 };
-const presetButtonStyle = (active) => ({ minHeight: 36, background: active ? 'var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542))' : '#13081f', color: '#ffffff', border: active ? '1px solid transparent' : '1px solid rgba(255,255,255,0.16)', borderRadius: 8, padding: '0 11px', fontWeight: 900, cursor: 'pointer' });
+const presetButtonStyle = (active) => ({ minHeight: 36, background: active ? 'var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542))' : '#13081f', color: '#ffffff', border: active ? '1px solid transparent' : '1px solid rgba(255,255,255,0.16)', borderRadius: 8, padding: '0 11px', fontWeight: 900, cursor: 'pointer' });
 const sliderGridStyle = { display: 'grid', gap: 9 };
 const sliderStyle = { display: 'grid', gap: 6, padding: 10, background: 'rgba(255,255,255,0.045)', border: '1px solid rgba(255,255,255,0.11)', borderRadius: 8 };
 const sliderLabelsStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', gap: 8, alignItems: 'center', color: '#ffffff' };

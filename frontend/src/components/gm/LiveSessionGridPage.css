@@ -21,6 +21,16 @@
   justify-content: flex-end;
 }
 
+/* Wider screens show every control in one row; phones fold the less frequent
+   ones behind More (see the phone block below). */
+.rqk-live-page__secondary {
+  display: contents;
+}
+
+.rqk-live-page__more-toggle {
+  display: none !important;
+}
+
 .rqk-live-page__workspace {
   width: 100%;
   min-width: 0;
@@ -50,7 +60,7 @@
 }
 
 .rqk-live-page__utility > summary::marker {
-  color: var(--rq-secondary, #79bce8);
+  color: var(--rq-secondary, var(--guild-h3));
 }
 
 .rqk-live-page__utility > summary span:last-child {
@@ -68,11 +78,17 @@
 }
 
 .rqk-live-page__utility > summary:focus-visible {
-  outline: 3px solid var(--rq-secondary, #79bce8);
+  outline: 3px solid var(--rq-secondary, var(--guild-h3));
   outline-offset: 2px;
 }
 
 @media (max-width: 719px) {
+  /* Room at the end so the last control scrolls above the floating dice
+     button that sits over the bottom-left corner on phones. */
+  .rqk-live-page {
+    padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
   .rqk-live-page__header {
     align-items: stretch !important;
     padding: 9px !important;
@@ -106,6 +122,28 @@
 
   .rqk-live-page__actions > button {
     flex: 1 1 auto;
+  }
+
+  .rqk-live-page__more-toggle {
+    display: inline-flex !important;
+  }
+
+  .rqk-live-page__secondary {
+    display: none;
+  }
+
+  .rqk-live-page__secondary.is-open {
+    order: 2;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .rqk-live-page__secondary > button,
+  .rqk-live-page__secondary > label {
+    flex: 1 1 auto;
+    min-height: 44px !important;
   }
 
   .rqk-live-page__utility > summary {

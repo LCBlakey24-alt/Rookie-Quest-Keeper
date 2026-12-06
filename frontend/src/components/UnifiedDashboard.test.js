@@ -24,7 +24,7 @@ function fixture(overrides = {}) {
   };
 }
 function renderHome(props = {}) {
-  return render(<MemoryRouter><UnifiedDashboard username="Demo" onLogout={jest.fn()} {...props}/></MemoryRouter>);
+  return render(<MemoryRouter><UnifiedDashboard username="Demo" {...props}/></MemoryRouter>);
 }
 
 describe('home beta notice', () => {
@@ -37,6 +37,29 @@ describe('home beta notice', () => {
     fireEvent.click(screen.getByTestId('beta-notice-feedback'));
     expect(spy).toHaveBeenCalledTimes(1);
     window.removeEventListener('rook-feedback-open', spy);
+  });
+});
+
+describe('jump back in', () => {
+  beforeEach(() => { jest.clearAllMocks(); window.localStorage.clear(); });
+  test('links straight to the latest character sheet and campaign', () => {
+    useDashboardData.mockReturnValue(fixture({
+      recentCharacters: [
+        { id: 'char-old', name: 'Older Hero', level: 2, updated_at: '2026-08-01T12:00:00Z' },
+        { id: 'char-1', name: 'Sample Hero', level: 5, race: 'Human', updated_at: '2026-08-24T12:00:00Z' },
+      ],
+    }));
+    renderHome();
+    const character = screen.getByTestId('home-jump-character');
+    expect(character).toHaveAttribute('href', '/characters/char-1');
+    expect(character).toHaveTextContent('Sample Hero');
+    expect(character).toHaveTextContent('Open Sheet');
+    expect(screen.getByTestId('home-jump-campaign')).toHaveAttribute('href', '/campaign/camp-1');
+  });
+  test('is left out when there is nothing to return to', () => {
+    useDashboardData.mockReturnValue(fixture({ characters: [], campaigns: [], homebrewItems: [], recentCharacters: [], recentCampaigns: [] }));
+    renderHome();
+    expect(screen.queryByTestId('home-jump-back-in')).not.toBeInTheDocument();
   });
 });
 
@@ -63,7 +86,10 @@ describe('Home Dashboard v5', () => {
     window.localStorage.setItem('rqk.home.hubView', 'list');
     renderHome();
     expect(screen.getByRole('heading', { name: 'Your Adventure Hub' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Announcements' })).toBeInTheDocument();
+    // No news yet, so the empty news boxes stay hidden.
+    expect(screen.queryByRole('heading', { name: 'Announcements' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Latest Keeper updates' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Quick Actions' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'My Dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Characters: 1/ })).toHaveAttribute('href', '/characters');
     expect(screen.getByRole('link', { name: /Campaigns: 1/ })).toHaveAttribute('href', '/campaigns');
@@ -99,14 +125,10 @@ describe('Home Dashboard v5', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry dashboard' }));
     expect(loadDashboard).toHaveBeenCalledWith({ notifyFailure: false });
   });
-  test('preserves refresh and logout controls', () => {
-    const loadDashboard = jest.fn(); const onLogout = jest.fn();
-    useDashboardData.mockReturnValue(fixture({ loadDashboard }));
-    renderHome({ onLogout });
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
-    expect(loadDashboard).toHaveBeenCalledTimes(1);
-    expect(onLogout).toHaveBeenCalledTimes(1);
+  test('keeps the header free of buttons (Log out lives on Account)', () => {
+    renderHome();
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Logout' })).not.toBeInTheDocument();
   });
   test('keeps initial loading readable', () => {
     useDashboardData.mockReturnValue(fixture({ loading: true, slowLoad: true }));

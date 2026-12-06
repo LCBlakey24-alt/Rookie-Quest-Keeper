@@ -24,7 +24,7 @@ jobs:
         run: python -m unittest discover -s scripts -p 'test_check_test_credentials.py' -v
 
       - name: Install route test dependencies
-        run: pip install -c backend/requirements.txt fastapi pydantic motor pymongo PyJWT bcrypt python-dotenv email-validator python-multipart pytest requests google-auth httpx uvicorn websockets
+        run: pip install -c backend/requirements.txt fastapi pydantic motor pymongo PyJWT bcrypt python-dotenv email-validator python-multipart pytest requests google-auth httpx uvicorn websockets python-docx openai resend
       - name: Test player access and timeline persistence
         run: |
           python -m unittest discover -s backend/tests -p test_player_workspace.py -v
@@ -35,12 +35,16 @@ jobs:
         run: |
           python -m pytest -q \
             backend/tests/test_campaign_display_routes.py \
+            backend/tests/test_tv_display_link.py \
             backend/tests/test_roll_event_security.py \
             backend/tests/test_note_sync_requires_approval.py \
             backend/tests/test_session_note_sync.py \
             backend/tests/test_campaign_identity_translation.py \
             backend/tests/test_admin_assign_character.py \
+            backend/tests/test_prepared_character_claims.py \
+            backend/tests/test_admin_user_directory.py \
             backend/tests/test_token_movement.py \
+            backend/tests/test_combat_scenario_battlefields.py \
             backend/tests/test_npc_roster_resilience.py \
             backend/tests/test_campaign_collections_resilience.py \
             backend/tests/test_child_account_access.py \
@@ -61,6 +65,7 @@ jobs:
             backend/tests/test_world_record_update_routes.py \
             backend/tests/test_campaign_record_update_routes.py \
             backend/tests/test_inventory_grant_routes.py \
+            backend/tests/test_campaign_workbook_routes.py \
             backend/tests/test_handout_recipient_membership.py \
             backend/tests/test_player_content_membership.py \
             backend/tests/test_live_party_combat_state.py \

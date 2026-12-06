@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import { Bell, CheckCircle2, Dices, Sparkles, Swords, X } from 'lucide-react';
+import { Bell, CheckCircle2, Dices, X } from 'lucide-react';
 import { toast } from 'sonner';
 import DiceRollFlicker from '@/components/DiceRollFlicker';
 import { getAnimationTarget, parseDiceNotation, rollDiceNotation } from '@/data/diceRoller';
@@ -12,8 +13,9 @@ import { loadDisplayState, subscribeDisplayState, subscribeRemoteDisplayState } 
 import './FloatingDiceRoller.css';
 import './FloatingDiceRollerExperience.css';
 import { characterIdFromPath } from '@/lib/characterRoute';
+import GlobalDiceSelectionWheel from '@/components/dice3d/GlobalDiceSelectionWheel';
+import { consumePendingDiceOpen, DICE_OPEN_EVENT } from '@/lib/diceOpenRequest';
 
-const QUICK_DICE = [4, 6, 8, 10, 12, 20, 100];
 const HISTORY_LIMIT = 5;
 const DiceDyePicker3D = React.lazy(() => import('@/components/dice3d/DiceDyePicker3D'));
 
@@ -126,6 +128,10 @@ export default function FloatingDiceRoller() {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [customFormula, setCustomFormula] = useState('2d6+3');
+  const [selectedSides, setSelectedSides] = useState(20);
+  const [rollMode, setRollMode] = useState('normal');
+  const [pickerStage, setPickerStage] = useState('style');
+  const [wheelPosition, setWheelPosition] = useState(null);
   const [history, setHistory] = useState([]);
   const [rollFlicker, setRollFlicker] = useState(null);
   const [playerContext, setPlayerContext] = useState(null);
@@ -135,14 +141,24 @@ export default function FloatingDiceRoller() {
   const isCharacterSheet = Boolean(characterIdFromPath(location.pathname || ''));
 
   useEffect(() => {
-    const openDice = () => setOpen(true);
-    window.addEventListener('rq-dice-open', openDice);
-    return () => window.removeEventListener('rq-dice-open', openDice);
+    const openDice = () => {
+      consumePendingDiceOpen();
+      setPickerStage('style');
+      setOpen(true);
+    };
+    window.addEventListener(DICE_OPEN_EVENT, openDice);
+    // The Home centre may have been clicked while React.lazy fetched this
+    // chunk. Honour that one request after mount instead of losing the tap.
+    if (consumePendingDiceOpen()) openDice();
+    return () => window.removeEventListener(DICE_OPEN_EVENT, openDice);
   }, []);
 
   useEffect(() => {
-    if (open) preloadDiceTray3D();
-  }, [open]);
+    // The material wheel is already preparing optional WebGL thumbnails.
+    // On Android a second simultaneous 3D scene can stall the first touch.
+    // Warm the physical tray after moving to die type, before Roll is pressed.
+    if (open && pickerStage === 'type') preloadDiceTray3D();
+  }, [open, pickerStage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -186,6 +202,51 @@ export default function FloatingDiceRoller() {
     return () => { unsubscribeLocal(); unsubscribeRemote(); };
   }, [playerContext?.campaignId]);
 
+  useEffect(() => {
+    if (!open) return undefined;
+    const positionWheel = () => {
+      // From Home, the dice replace the *same* hexagon in exactly the same
+      // spot. Elsewhere, they appear as a hexagonal wheel centred on screen.
+      const anchor = document.querySelector('.rqk-home-hub .hex-wheel') ||
+        document.querySelector('.hex-sheet__wheel-anchor .hex-wheel');
+      const anchorBounds = anchor?.getBoundingClientRect();
+      // Only follow the hexagon while it is (mostly) on screen. On a phone
+      // the Home hexagon is often below the fold, and anchoring to it pinned
+      // the wheel to the bottom edge with an empty screen above it.
+      const anchorVisible = Boolean(anchorBounds) && anchorBounds.width > 0 &&
+        anchorBounds.top >= -anchorBounds.height * 0.15 &&
+        anchorBounds.bottom <= window.innerHeight + anchorBounds.height * 0.15;
+      const bounds = anchorVisible ? anchorBounds : null;
+      // Landscape phones have little height. Scale the wheel *as a whole*
+      // instead of cropping it or breaking its geometry into a modal.
+      const availableWidth = Math.max(180, window.innerWidth - 24);
+      const availableHeightWidth = Math.max(180, (window.innerHeight - 100) * (182 / 208));
+      const width = Math.min(420, availableWidth, availableHeightWidth, anchorBounds?.width || 390);
+      const height = width * (208 / 182);
+      const x = bounds ? bounds.left + bounds.width / 2 : window.innerWidth / 2;
+      const y = bounds ? bounds.top + bounds.height / 2 : window.innerHeight / 2;
+      const left = Math.max(12, Math.min(window.innerWidth - width - 12, x - width / 2));
+      const top = Math.max(48, Math.min(window.innerHeight - height - 52, y - height / 2));
+      setWheelPosition({ left, top, '--wheel-width': `${width}px` });
+    };
+    positionWheel();
+    window.addEventListener('resize', positionWheel);
+    window.addEventListener('scroll', positionWheel, true);
+    return () => {
+      window.removeEventListener('resize', positionWheel);
+      window.removeEventListener('scroll', positionWheel, true);
+    };
+  }, [open, location.pathname]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && !rollFlicker) setOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [open, rollFlicker]);
+
   const latestTotal = history[0]?.total;
   const hasLatestTotal = Number.isFinite(Number(latestTotal));
   const requestedCheck = useMemo(() => activeGroupCheck(displayState, playerContext), [displayState, playerContext]);
@@ -217,7 +278,8 @@ export default function FloatingDiceRoller() {
       record: rollRecord,
       rollId: rollRecord.id,
       dyeId: loadDiceDyeId(),
-      label: `${label}: ${formula}`,
+      // "1d20" rolled from the wheel is labelled once, not "1D20: 1D20".
+      label: label && label !== formula ? `${label} · ${formula}` : formula,
       animationValue: getAnimationTarget(result),
     });
 
@@ -236,7 +298,17 @@ export default function FloatingDiceRoller() {
   };
 
   const rollCustom = () => performRoll(customFormula, 'Custom Roll');
-  const rollWithMode = (rollType, label) => performRoll(d20ExpressionOrFallback(customFormula), label, { rollType });
+  const selectSides = (sides) => {
+    setSelectedSides(sides);
+    if (sides !== 20) setRollMode('normal');
+  };
+  const rollSelected = () => {
+    if (selectedSides === 20 && rollMode !== 'normal') {
+      performRoll(d20ExpressionOrFallback(customFormula), rollMode === 'advantage' ? 'Advantage' : 'Disadvantage', { rollType: rollMode });
+      return;
+    }
+    performRoll(`1d${selectedSides}`, `1d${selectedSides}`);
+  };
   const rollRequestedCheck = () => {
     if (!requestedCheck) return;
     const payload = requestedCheck.payload || {};
@@ -245,9 +317,23 @@ export default function FloatingDiceRoller() {
   };
 
   return (
-    <div className={`rq-floating-dice ${isCharacterSheet ? 'is-character-sheet' : 'is-app-shell'} ${requestedCheck ? 'has-group-check-request' : ''}`} aria-label="Floating dice roller">
-      {open && (
-        <section className="rq-floating-dice__panel" data-testid="dice-roller-panel" aria-label="Dice roller panel">
+    <div className={`rq-floating-dice ${isCharacterSheet ? 'is-character-sheet' : 'is-app-shell'} ${requestedCheck ? 'has-group-check-request' : ''}`} role="region" aria-label="Floating dice roller">
+      {open && createPortal(
+        <div className={`rq-dice-wheel-overlay${rollFlicker ? ' has-roll' : ''}`} data-testid="dice-wheel-overlay">
+          <button
+            type="button"
+            className="rq-dice-wheel-overlay__dismiss"
+            aria-label="Close dice selection"
+            onClick={() => setOpen(false)}
+          />
+          <section
+            className="rq-floating-dice__panel rq-floating-dice__panel--wheel"
+            data-testid="dice-roller-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Dice wheel"
+            style={wheelPosition || undefined}
+          >
           <header className="rq-floating-dice__header">
             <div className="rq-floating-dice__title">
               <strong>DICE ROLLER</strong>
@@ -273,29 +359,48 @@ export default function FloatingDiceRoller() {
               </div>
             )}
 
-            <div className="rq-floating-dice__quick-grid" aria-label="Quick dice buttons">
-              {QUICK_DICE.map(sides => (
-                <button
-                  key={sides}
-                  type="button"
-                  className="rq-floating-dice__button"
-                  data-testid={`roll-d${sides}-btn`}
-                  onClick={() => performRoll(`1d${sides}`, `1d${sides}`)}
-                >
-                  d{sides}
-                </button>
-              ))}
+            <div className="rq-floating-dice__journey" aria-label="3D dice selection">
+              <div className="rq-floating-dice__journey-header">
+                <span>STEP {pickerStage === 'style' ? '1' : '2'} OF 2</span>
+                <strong>{pickerStage === 'style' ? 'Dice material' : 'Die type · Roll mode'}</strong>
+                {pickerStage === 'type' && (
+                  <button type="button" onClick={() => setPickerStage('style')}>Change style</button>
+                )}
+              </div>
+
+              {pickerStage === 'style' ? (
+                <fieldset className="rq-floating-dice__dyes">
+                  <legend className="rq-dice-wheel__screenreader">Turn the wheel freely, then press its centre</legend>
+                  <React.Suspense fallback={(
+                    <>
+                      <DiceDyePickerFallback
+                        selectedId={dyeId}
+                        onSelect={(id) => setDyeId(saveDiceDyeId(id))}
+                      />
+                      <button type="button" className="rq-floating-dice__style-next" onClick={() => setPickerStage('type')}>Choose die type</button>
+                    </>
+                  )}>
+                    <DiceDyePicker3D
+                      selectedId={dyeId}
+                      onSelect={(id) => setDyeId(saveDiceDyeId(id))}
+                      onConfirm={() => setPickerStage('type')}
+                    />
+                  </React.Suspense>
+                </fieldset>
+              ) : (
+                <GlobalDiceSelectionWheel
+                  selectedSides={selectedSides}
+                  onSidesChange={selectSides}
+                  rollMode={rollMode}
+                  onRollModeChange={setRollMode}
+                  onRoll={rollSelected}
+                  dyeId={dyeId}
+                />
+              )}
             </div>
 
-            <div className="rq-floating-dice__modes">
-              <button type="button" className="rq-floating-dice__mode" data-testid="roll-advantage-btn" onClick={() => rollWithMode('advantage', 'Advantage')}>
-                <Swords size={15} /> Advantage
-              </button>
-              <button type="button" className="rq-floating-dice__mode" data-testid="roll-disadvantage-btn" onClick={() => rollWithMode('disadvantage', 'Disadvantage')}>
-                <Sparkles size={15} /> Disadvantage
-              </button>
-            </div>
-
+            <details className="rq-dice-wheel__extras">
+              <summary>Custom roll and recent results</summary>
             <div className="rq-floating-dice__custom">
               <input
                 data-testid="custom-dice-input"
@@ -310,21 +415,6 @@ export default function FloatingDiceRoller() {
               <button type="button" className="rq-floating-dice__custom-button" data-testid="custom-roll-btn" onClick={rollCustom}>Roll</button>
             </div>
 
-            <fieldset className="rq-floating-dice__dyes">
-              <legend>Dice style</legend>
-              <React.Suspense fallback={(
-                <DiceDyePickerFallback
-                  selectedId={dyeId}
-                  onSelect={(id) => setDyeId(saveDiceDyeId(id))}
-                />
-              )}>
-                <DiceDyePicker3D
-                  selectedId={dyeId}
-                  onSelect={(id) => setDyeId(saveDiceDyeId(id))}
-                />
-              </React.Suspense>
-            </fieldset>
-
             <div className="rq-floating-dice__history" aria-label="Recent dice results">
               <span className="rq-floating-dice__history-title">Recent results</span>
               {history.length === 0 ? (
@@ -336,8 +426,11 @@ export default function FloatingDiceRoller() {
                 </div>
               ))}
             </div>
+            </details>
           </div>
         </section>
+        </div>,
+        document.body,
       )}
 
       <button
@@ -370,6 +463,8 @@ export default function FloatingDiceRoller() {
           isCrit={rollFlicker.isCrit}
           isFumble={rollFlicker.isFumble}
           theme="player"
+          shape="hex"
+          anchorSelector=".rq-dice-wheel-overlay .guild-wheel__svg"
         />
       )}
     </div>

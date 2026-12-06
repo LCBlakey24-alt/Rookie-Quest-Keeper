@@ -22,10 +22,12 @@ jest.mock('@/styles/railFeedbackButtons.css', () => ({}), { virtual: true });
 
 describe('Keeper simplified navigation', () => {
   const originalWidth = window.innerWidth;
+  let sessionNumber = 0;
 
   beforeEach(() => {
     mockPathname = '/campaigns';
     localStorage.setItem('dm_username', 'TestKeeper');
+    localStorage.setItem('dm_token', `testkeeper-session-${++sessionNumber}`);
     sessionStorage.clear();
     apiClient.get.mockResolvedValue({ data: { is_admin: false } });
   });
@@ -34,6 +36,7 @@ describe('Keeper simplified navigation', () => {
     window.innerWidth = originalWidth;
     sessionStorage.clear();
     localStorage.removeItem('dm_username');
+    localStorage.removeItem('dm_token');
   });
 
   test('retains canonical vector branding with no Player home navigation', () => {
@@ -82,6 +85,24 @@ describe('Keeper simplified navigation', () => {
     expect(shell).toHaveAttribute('data-rq-focus', 'detail');
   });
 
+  test.each([
+    ['/home', 'Home'],
+    ['/characters', 'Characters'],
+    ['/campaigns', 'Campaigns'],
+    ['/homebrew', 'Homebrew'],
+    ['/community', 'Community'],
+    ['/characters/new', 'Characters'],
+    ['/player/campaign/c1', 'Campaigns'],
+  ])('keeps the five-tab mobile dock on %s', async (path, active) => {
+    mockPathname = path;
+    window.innerWidth = 390;
+    await act(async () => { render(<AppShell><main>Section content</main></AppShell>); });
+    const nav = screen.getByRole('navigation', { name: 'Main app sections' });
+    expect(within(nav).getAllByRole('link')).toHaveLength(5);
+    expect(within(nav).getAllByRole('link').find(link => link.getAttribute('aria-current') === 'page')).toHaveTextContent(active);
+    expect(nav.closest('.rqk-app-rail')).toBeInTheDocument();
+  });
+
   test('keeps player campaign details under the Campaigns tab', async () => {
     mockPathname = '/player/campaign/c1';
     window.innerWidth = 390;
@@ -97,6 +118,77 @@ describe('Keeper simplified navigation', () => {
     const trigger = screen.getByRole('button', { name: 'Open more tools, current section Account settings' });
     fireEvent.click(trigger);
     expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Account settings' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('does not share a pending admin response across account switches', async () => {
+    window.innerWidth = 1440;
+    let resolveFirst;
+    let resolveSecond;
+    const first = new Promise(resolve => { resolveFirst = resolve; });
+    const second = new Promise(resolve => { resolveSecond = resolve; });
+    apiClient.get
+      .mockImplementationOnce(() => first)
+      .mockImplementationOnce(() => second);
+
+    render(<AppShell><main>Session content</main></AppShell>);
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      localStorage.setItem('dm_username', 'Different Keeper');
+      localStorage.setItem('dm_token', 'another-account-session');
+      window.dispatchEvent(new Event('rqk:auth-scope-changed'));
+    });
+    expect(apiClient.get).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveFirst({ data: { is_admin: true } });
+      await first;
+    });
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveSecond({ data: { is_admin: false } });
+      await second;
+    });
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(sessionStorage.getItem('rqk.admin-check:Different Keeper')).toBeNull();
+  });
+
+  test('removes admin navigation immediately on sign-out or account change', async () => {
+    window.innerWidth = 1440;
+    apiClient.get.mockResolvedValue({ data: { is_admin: true } });
+    render(<AppShell><main>Admin content</main></AppShell>);
+    expect(await screen.findByRole('link', { name: 'Admin' })).toBeInTheDocument();
+
+    apiClient.get.mockImplementation(() => new Promise(() => {}));
+    act(() => {
+      localStorage.setItem('dm_username', 'Ordinary Keeper');
+      localStorage.setItem('dm_token', 'ordinary-session');
+      window.dispatchEvent(new Event('rqk:auth-scope-changed'));
+    });
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+
+    act(() => {
+      localStorage.removeItem('dm_token');
+      window.dispatchEvent(new Event('rqk:auth-scope-changed'));
+    });
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+  });
+
+  test('does not reuse an admin role when a different account has the same username', async () => {
+    window.innerWidth = 1440;
+    apiClient.get.mockResolvedValueOnce({ data: { is_admin: true } })
+      .mockResolvedValueOnce({ data: { is_admin: false } });
+    render(<AppShell><main>Shared device</main></AppShell>);
+    expect(await screen.findByRole('link', { name: 'Admin' })).toBeInTheDocument();
+
+    act(() => {
+      localStorage.setItem('dm_token', 'same-username-different-session');
+      window.dispatchEvent(new Event('rqk:auth-scope-changed'));
+    });
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument());
   });
 
   test('keeps the five primary mobile tabs and exposes Admin in More only after backend approval', async () => {
@@ -220,4 +312,18 @@ describe('Keeper simplified navigation', () => {
       expect(within(nav).getByRole('link', { name: 'Campaigns' })).toHaveAttribute('aria-current', 'page');
     });
   });
+
+  test.each([[390, 'phone'], [1440, 'desktop']])('Help opens the page guide only when asked (%i, %s)', async (width) => {
+    window.innerWidth = width;
+    mockPathname = '/campaigns';
+    await act(async () => { render(<AppShell><main>Campaign list</main></AppShell>); });
+    expect(screen.queryByTestId('page-help-tour')).not.toBeInTheDocument();
+    const help = screen.getByRole('button', { name: 'Help: how My Campaigns works' });
+    fireEvent.click(help);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('My Campaigns');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('page-help-tour')).not.toBeInTheDocument();
+    expect(help).toHaveFocus();
+  });
 });
+

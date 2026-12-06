@@ -163,3 +163,11 @@ describe('turning the wheel by hand', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+test('each option has a rim mark arc inside its own segment, so a page can highlight the one under the pointer', () => {
+  const { container } = setup('Bard');
+  const marks = container.querySelectorAll('.guild-wheel__segment .guild-wheel__mark');
+  expect(marks).toHaveLength(4);
+  marks.forEach((mark) => expect(mark.getAttribute('d')).toMatch(/^M [-\d.e]+ [-\d.e]+ A /));
+  expect(container.querySelector('.guild-wheel__segment.is-preview .guild-wheel__mark')).not.toBeNull();
+});

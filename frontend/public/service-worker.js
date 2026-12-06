@@ -5,8 +5,8 @@
  * media uses a separate account-scoped Cache Storage name supplied by the app.
  */
 
-const SHELL_CACHE = 'rqk-shell-v5';
-const STATIC_CACHE = 'rqk-static-v5';
+const SHELL_CACHE = 'rqk-shell-v6';
+const STATIC_CACHE = 'rqk-static-v6';
 const APP_SHELL = [
   '/',
   '/asset-manifest.json',

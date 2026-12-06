@@ -161,3 +161,124 @@ html body #root .rqk-home-v5 .rqk-home-view-toggle {
   stroke-width: 2.4;
   stroke-opacity: 1;
 }
+
+/* Wheel + details panel. Phones: the wheel alone. Tablet and desktop: the
+   wheel sits on the left and the panel beside it shows the wedge being
+   looked at, so the space either side of the wheel is used. */
+html body #root .rqk-home-v5 .rqk-home-hub-layout { display: grid; gap: 16px; min-width: 0; }
+html body #root .rqk-home-v5 .rqk-home-hub-panel { display: none; }
+@media (min-width: 720px) {
+  html body #root .rqk-home-v5 .rqk-home-hub-layout {
+    grid-template-columns: minmax(280px, 440px) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(16px, 3vw, 40px);
+  }
+  html body #root .rqk-home-v5 .rqk-home-hub-panel {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+    padding: 18px 20px;
+    border: 1px solid var(--hg-line);
+    border-radius: 16px;
+    background: var(--guild-bg);
+    color: var(--guild-text);
+  }
+}
+/* Tablet: the wheel gives up some width so the panel has room to read. */
+@media (min-width: 720px) and (max-width: 1099px) {
+  html body #root .rqk-home-v5 .rqk-home-hub-layout { grid-template-columns: minmax(0, 1fr) minmax(250px, 0.95fr); }
+}
+html body #root .rqk-home-v5 .rqk-home-hub-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+html body #root .rqk-home-v5 .rqk-home-hub-panel-head h3 { margin: 0; font-size: 1.35rem; font-weight: 700; color: var(--guild-text); }
+html body #root .rqk-home-v5 .rqk-home-hub-panel-count { font-size: 1.6rem; font-weight: 800; color: var(--guild-accent); font-variant-numeric: tabular-nums; }
+html body #root .rqk-home-v5 .rqk-home-hub-panel-summary,
+html body #root .rqk-home-v5 .rqk-home-hub-panel-empty { margin: 0; color: var(--guild-muted); line-height: 1.45; }
+html body #root .rqk-home-v5 .rqk-home-hub-panel-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+html body #root .rqk-home-v5 .rqk-home-hub-panel-list a {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--hg-line);
+  border-radius: 10px;
+  background: var(--guild-bg-deep);
+  color: var(--guild-text);
+  text-decoration: none;
+}
+html body #root .rqk-home-v5 .rqk-home-hub-panel-list a:hover { border-color: var(--hg-line-hot); }
+html body #root .rqk-home-v5 .rqk-home-hub-panel-list strong { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body #root .rqk-home-v5 .rqk-home-hub-panel-list span { font-size: 0.85rem; color: var(--guild-muted); }
+html body #root .rqk-home-v5 .rqk-home-hub-panel-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: var(--guild-accent);
+  color: var(--guild-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+html body #root .rqk-home-v5 .rqk-home-hub-panel-list a:focus-visible,
+html body #root .rqk-home-v5 .rqk-home-hub-panel-action:focus-visible { outline: 2px solid var(--guild-focus-ring, var(--guild-accent)); outline-offset: 2px; }
+
+/* Jump back in: the latest character and campaign, one tap from the top. */
+html body #root .rqk-home-v5 .rqk-home-jump { display: grid; gap: 10px; min-width: 0; }
+html body #root .rqk-home-v5 .rqk-home-jump-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 10px;
+}
+html body #root .rqk-home-v5 .rqk-home-jump-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid var(--hg-line-hot);
+  border-radius: 14px;
+  background: var(--guild-bg);
+  box-shadow: var(--hg-glow-hot);
+  color: var(--guild-text);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+html body #root .rqk-home-v5 .rqk-home-jump-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  box-shadow: var(--hg-glow-cool);
+  color: var(--guild-hi);
+}
+html body #root .rqk-home-v5 .rqk-home-jump-copy { display: grid; gap: 2px; min-width: 0; }
+html body #root .rqk-home-v5 .rqk-home-jump-copy small {
+  color: var(--guild-hi);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+html body #root .rqk-home-v5 .rqk-home-jump-copy strong {
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html body #root .rqk-home-v5 .rqk-home-jump-copy span { color: var(--guild-muted); font-size: 12px; }
+html body #root .rqk-home-v5 .rqk-home-jump-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  html body #root .rqk-home-v5 .rqk-home-jump-card { transition: none; }
+}

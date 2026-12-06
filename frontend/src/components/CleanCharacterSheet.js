@@ -1,5 +1,9 @@
+import RouteLoadingScreen from '@/components/RouteLoadingScreen';
+import { getSaveProficiencies } from '@/data/saveProficiencies';
 import { passiveScore } from '@/data/skillModifiers';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { hitDicePools, spendHitDie as spendPooledHitDie } from '@/data/hitDicePools';
+import { applyDamage, damageOutcomeMessage, damageUpdatesForCharacter } from '@/data/damageTransitions';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -40,7 +44,6 @@ import { createCharacterSaveQueue } from '@/data/characterSaveQueue';
 import {
   PASSIVE_SKILLS,
   SHEET_TABS,
-  calculateHpDamage,
   calculateHpHealing,
   clampDeathCount,
   getCurrentHp,
@@ -55,7 +58,6 @@ import {
 import '@/components/clean-sheet/CleanCharacterSheetPolish.css';
 import '@/components/clean-sheet/CleanSheetListPolish.css';
 import '@/components/clean-sheet/CleanSheetMobileBoxGrid.css';
-import HexLoader from '@/components/guild-motif/HexLoader';
 
 const hasObjectItems = (value = {}) => Object.keys(value || {}).length > 0;
 const hasAnyText = (...values) => values.some(value => String(value || '').trim().length > 0);
@@ -167,7 +169,7 @@ export default function CleanCharacterSheet() {
   const speed = deriveWalkingSpeed(character);
   const initiative = getInitiativeModifier(character);
   const skillProficiencies = character?.skill_proficiencies || [];
-  const saveProficiencies = character?.saving_throw_proficiencies || [];
+  const saveProficiencies = getSaveProficiencies(character);
   const activeConditions = character?.conditions || [];
   const exhaustionLevel = Number(character?.exhaustion_level || 0);
   const deathSaveSuccesses = clampDeathCount(character?.death_saves_successes);
@@ -177,7 +179,8 @@ export default function CleanCharacterSheet() {
   const concentratingName = getConcentrationName(concentratingOn) || null;
   const hitDice = character?.hit_dice || `${character?.level || 1}d8`;
   const hitDieInfo = parseHitDie(hitDice);
-  const hitDiceRemaining = Number(character?.hit_dice_remaining ?? character?.level ?? hitDieInfo.total) || 0;
+  // Summed over the per-size pools, so it always matches what can be spent.
+  const hitDiceRemaining = hitDicePools(character || {}).reduce((sum, pool) => sum + pool.remaining, 0);
   const showDeathSaves = currentHp <= 0 || deathSaveSuccesses > 0 || deathSaveFailures > 0;
 
   const passiveScores = useMemo(() => {
@@ -328,16 +331,25 @@ export default function CleanCharacterSheet() {
     if (!live) return;
     const liveMaxHp = getMaxHp(live);
     const amount = Math.abs(Number(delta) || 0);
-    const result = delta < 0
-      ? calculateHpDamage({ currentHp: Math.min(getCurrentHp(live), liveMaxHp), tempHp: getTempHp(live), maxHp: liveMaxHp, amount })
+    // Damage goes through the shared rules: dropping to 0 ends
+    // concentration, and damage at 0 is a failed death save.
+    const damageOutcome = delta < 0
+      ? applyDamage({
+        currentHp: Math.min(getCurrentHp(live), liveMaxHp),
+        tempHp: getTempHp(live),
+        maxHp: liveMaxHp,
+        amount,
+        successes: live.death_saves_successes,
+        failures: live.death_saves_failures,
+        concentrating: Boolean(live.concentrating_on || live.concentration),
+      })
+      : null;
+    const result = damageOutcome
+      ? { current_hit_points: damageOutcome.currentHp }
       : calculateHpHealing({ currentHp: Math.min(getCurrentHp(live), liveMaxHp), maxHp: liveMaxHp, amount });
     const nextHp = result.current_hit_points;
-    const updates = { current_hit_points: nextHp };
-    if (delta < 0) {
-      updates.temporary_hit_points = result.temporary_hit_points;
-      updates.temp_hp = result.temp_hp;
-    }
-    if (nextHp > 0 && (clampDeathCount(live.death_saves_successes) || clampDeathCount(live.death_saves_failures))) {
+    const updates = damageOutcome ? damageUpdatesForCharacter(live, damageOutcome) : { current_hit_points: nextHp };
+    if (!damageOutcome && nextHp > 0 && (clampDeathCount(live.death_saves_successes) || clampDeathCount(live.death_saves_failures))) {
       updates.death_saves_successes = 0;
       updates.death_saves_failures = 0;
     }
@@ -345,7 +357,9 @@ export default function CleanCharacterSheet() {
     const saved = await patchCharacter(updates, { error: 'Could not save HP' });
     setSavingHp(count => Math.max(0, count - 1));
 
-    if (saved !== false && isCurrentSheetSession() && delta < 0 && concentratingName && amount > 0) {
+    const outcomeLine = damageOutcome ? damageOutcomeMessage(live.name, damageOutcome) : null;
+    if (saved !== false && isCurrentSheetSession() && outcomeLine) toast.warning(outcomeLine, { duration: 8000 });
+    if (saved !== false && isCurrentSheetSession() && delta < 0 && concentratingName && amount > 0 && damageOutcome?.currentHp > 0) {
       const concentrationDC = getConcentrationSaveDc(amount);
       toast.warning(`You took ${amount} damage — concentration check`, {
         description: `You are concentrating on ${concentratingName}. Make a Constitution save, DC ${concentrationDC}, to keep the spell.`,
@@ -451,13 +465,20 @@ export default function CleanCharacterSheet() {
       toast.info('Already at full HP');
       return;
     }
+    // Multiclass dice are tracked by size: spend the largest die actually
+    // left, never one the character does not have (review finding 10).
+    const pooled = spendPooledHitDie(character);
+    if (!pooled) {
+      toast.error('No hit dice remaining');
+      return;
+    }
     // Use the same 2024 minimum recovery as the old mobile implementation,
     // but now all Hit Die saves travel through the session-aware save queue.
-    const result = rollHitDie(hitDieInfo.sides, conMod, { minimum: rulesEdition === '2024' ? 1 : 0 });
+    const result = rollHitDie(pooled.sides, conMod, { minimum: rulesEdition === '2024' ? 1 : 0 });
     const nextHp = Math.min(maxHp, currentHp + result.total);
     const entry = {
       id: `${Date.now()}-hit-die`,
-      label: `Hit Die d${hitDieInfo.sides}`,
+      label: `Hit Die d${pooled.sides}`,
       d20: result.die,
       modifier: conMod,
       total: result.total,
@@ -468,7 +489,7 @@ export default function CleanCharacterSheet() {
     presentRollBurst(entry);
     setRollHistory(prev => [entry, ...prev].slice(0, 12));
     setSavingQuickState(true);
-    await patchCharacter({ current_hit_points: nextHp, hit_dice_remaining: Math.max(0, hitDiceRemaining - 1) }, { success: `Recovered ${nextHp - currentHp} HP`, error: 'Could not spend hit die' });
+    await patchCharacter({ current_hit_points: nextHp, hit_dice_remaining: pooled.updates.hit_dice_remaining, hit_dice_remaining_by_die: pooled.updates.hit_dice_remaining_by_die }, { success: `Recovered ${nextHp - currentHp} HP`, error: 'Could not spend hit die' });
     setSavingQuickState(false);
   };
 
@@ -579,9 +600,11 @@ export default function CleanCharacterSheet() {
 
   if (loading) {
     return (
-      <div className="clean-sheet-page character-page-v2 clean-sheet-loading">
-        <HexLoader label="Opening character…" />
-      </div>
+      <RouteLoadingScreen
+        label="Character sheet is loading"
+        status="Opening character…"
+        description="Preparing your character sheet for play."
+      />
     );
   }
 

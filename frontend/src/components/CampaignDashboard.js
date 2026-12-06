@@ -1,5 +1,6 @@
+import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   AlertTriangle,
@@ -46,16 +47,20 @@ import { normaliseHomeData } from '@/components/gm/dashboard/campaignHomeData';
 import { normalizeCampaignCharacter } from '@/data/campaignCharacterBridge';
 import { summariseSessionNote } from '@/components/gm/dashboard/sessionNotePreview';
 import CampaignToolFinder from '@/components/gm/dashboard/CampaignToolFinder';
+import CampaignModeChooser from '@/components/gm/dashboard/CampaignModeChooser';
+import { campaignCreationRoute, campaignModeRoute, isCreationModeLocation } from '@/components/gm/dashboard/campaignModeNavigation';
 import './CampaignDashboard.css';
 import '@/styles/guildTokens.css';
 import '@/styles/campaignGuild.css';
 import HexLoader from '@/components/guild-motif/HexLoader';
+import CampaignDocumentCard from '@/components/campaign/CampaignDocumentCard';
+import CampaignFirstSteps from '@/components/gm/dashboard/CampaignFirstSteps';
 
 const uploadTheme = {
-  bg: { black: '#0a2342', panel: '#0a2342', card: '#0a2342', hover: '#0a2342' },
-  accent: { primary: '#f2892f', secondary: '#3C92E0', subtle: 'rgba(242, 137, 47,0.12)' },
+  bg: { black: 'var(--guild-bg)', panel: 'var(--guild-bg)', card: 'var(--guild-bg)', hover: 'var(--guild-bg)' },
+  accent: { primary: 'var(--guild-c1)', secondary: 'var(--guild-hi)', subtle: 'rgba(var(--guild-c1-rgb), 0.12)' },
   text: { white: '#ffffff', primary: '#ffffff', secondary: '#D5C9B6', muted: '#AEAB9F' },
-  border: 'rgba(242, 137, 47,0.26)',
+  border: 'rgba(var(--guild-c1-rgb), 0.26)',
 };
 
 function tabFromHash() {
@@ -67,6 +72,8 @@ function tabFromHash() {
 export default function CampaignDashboard() {
   const { campaignId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const choosingMode = !isCreationModeLocation(location.search, location.hash);
   const [initialTab] = useState(tabFromHash);
   const [campaign, setCampaign] = useState(null);
   const [homeBootstrap, setHomeBootstrap] = useState(null);
@@ -129,6 +136,21 @@ export default function CampaignDashboard() {
       setHomeBootstrap(null);
     } catch (error) {
       if (!stillCurrent()) return;
+      // This is the GM's workspace. A player who follows a shared or old
+      // link here belongs on their own campaign page, not an error.
+      const status = error?.response?.status;
+      if (status === 403 || status === 404) {
+        try {
+          const joined = await apiClient.get('/campaign-invites/joined/list');
+          const list = Array.isArray(joined?.data) ? joined.data : (joined?.data?.campaigns || []);
+          const isPlayerHere = list.some((item) => String(item?.id || item?.campaign_id || item?.campaignId || '') === String(campaignId));
+          if (isPlayerHere && stillCurrent()) {
+            navigate(`/player/campaign/${encodeURIComponent(campaignId)}`, { replace: true });
+            return;
+          }
+        } catch { /* fall through to the error below */ }
+        if (!stillCurrent()) return;
+      }
       setCampaign(null);
       setHomeBootstrap(null);
       setLoadError(error?.response?.data?.detail || 'Campaign could not be loaded.');
@@ -136,7 +158,7 @@ export default function CampaignDashboard() {
     } finally {
       if (stillCurrent()) setLoading(false);
     }
-  }, [campaignId, initialTab]);
+  }, [campaignId, initialTab, navigate]);
 
   useEffect(() => {
     fetchCampaign();
@@ -307,10 +329,11 @@ export default function CampaignDashboard() {
   // campaign header, join code or GM Home while the new route is loading.
   if (loading || (campaign && campaign.id !== campaignId)) {
     return (
-      <main className="campaign-dashboard-loading" role="status" aria-live="polite">
-        <HexLoader />
-        <span>Opening campaign…</span>
-      </main>
+      <RouteLoadingScreen
+        label="Campaign workspace is loading"
+        status="Opening campaign…"
+        description="Preparing your GM campaign workspace."
+      />
     );
   }
 
@@ -330,17 +353,28 @@ export default function CampaignDashboard() {
     );
   }
 
+  if (choosingMode) {
+    return (
+      <CampaignModeChooser
+        campaign={campaign}
+        onBack={() => navigate('/campaigns')}
+        onCreation={() => navigate(campaignCreationRoute(campaignId))}
+        onLive={handleOpenGMScreen}
+      />
+    );
+  }
+
   return (
     <div className="gm-dashboard-shell campaign-dashboard-simple guild-command-layout" data-active-tab={activeTab}>
       <header className="gm-dashboard-header campaign-dashboard-header">
         <div className="campaign-dashboard-title-row">
-          <button type="button" onClick={() => navigate('/campaigns')} className="campaign-icon-button" aria-label="Back to campaigns">
+          <button type="button" onClick={() => navigate(campaignModeRoute(campaignId))} className="campaign-icon-button" aria-label="Back to campaign modes" title="Choose campaign mode">
             <ArrowLeft size={18} aria-hidden="true" />
           </button>
 
           <div className="campaign-dashboard-title-copy">
             <h1 className="gm-campaign-title">{campaign.name}</h1>
-            <span>{activeTabMeta?.label || 'GM Home'}</span>
+            <span>Creation Mode · {activeTabMeta?.label || 'GM Home'}</span>
           </div>
 
           <div className="gm-header-actions campaign-dashboard-actions">
@@ -471,6 +505,8 @@ function chooseStoryFocus(arcs) {
 }
 
 function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOpenTab, onFetchInvite, onRotate, onCopyInvite, onRotateInvite }) {
+  const navigateToLive = useNavigate();
+  const onOpenLive = () => navigateToLive(`/gm-screen/${campaignId}`);
   const [data, setData] = useState(() => normaliseHomeData(initialData));
   const [homeLoading, setHomeLoading] = useState(!initialData);
   const [unavailableSections, setUnavailableSections] = useState([]);
@@ -490,7 +526,15 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
     }));
     if (!campaignId) return () => { cancelled = true; };
 
-    apiClient.get(`/campaigns/${campaignId}/players`).then(response => {
+    // Live party: the sheets players have actually linked (with the older
+    // hand-typed roster as its fallback). /players alone is only that old
+    // roster, so a party of real players used to show as "0 adventurers".
+    apiClient.get(`/campaigns/${campaignId}/live-party`)
+      .catch(error => {
+        if (error?.response?.status === 404) return apiClient.get(`/campaigns/${campaignId}/players`);
+        throw error;
+      })
+      .then(response => {
       if (cancelled) return;
       const rows = Array.isArray(response.data) ? response.data :
         Array.isArray(response.data?.players) ? response.data.players : [];
@@ -626,13 +670,25 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
     { id: 'campaign-rules', label: 'Rules & settings', icon: ScrollText },
   ];
 
+  // A campaign with nothing in it yet leads with the campaign document, the
+  // quickest way to bring an existing campaign in.
+  const campaignIsEmpty = !homeLoading && unavailableSections.length === 0
+    && !data.quests.length && !data.npcs.length && !data.locations.length && !data.notes.length;
+  const documentCard = (prominent) => (
+    <CampaignDocumentCard
+      campaignId={campaignId}
+      campaignName={campaign?.name}
+      prominent={prominent}
+      onImported={() => loadHome()}
+    />
+  );
+
   return (
     <div className="campaign-home-simple guild-command-home">
       <section className="campaign-home-command" aria-labelledby="campaign-home-title">
         <div className="campaign-home-command-copy">
-          <p>GUILD COMMAND · GM WORKSPACE</p>
           <h2 id="campaign-home-title">Campaign Command Centre</h2>
-          <span>{homeLoading ? 'Loading your campaign notes and quests…' : 'The next scene, key characters and everything you need during play.'}</span>
+          {homeLoading && <span>Loading your campaign notes and quests…</span>}
         </div>
         <div className="campaign-home-command-actions">
           <button type="button" className="campaign-button"
@@ -646,6 +702,17 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
         </div>
       </section>
 
+      {!homeLoading && unavailableSections.length === 0 && (
+        <CampaignFirstSteps
+          campaignId={campaignId}
+          counts={{ players: partySnapshot.members.length, quests: data.quests.length, npcs: data.npcs.length }}
+          onOpenTab={onOpenTab}
+          onOpenLive={onOpenLive}
+        />
+      )}
+
+      {campaignIsEmpty && documentCard(true)}
+
       {unavailableSections.length > 0 && (
         <p className="campaign-home-source-warning" role="status">
           Some campaign records could not be loaded: {unavailableSections.join(', ')}.
@@ -656,7 +723,6 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
       <nav className="campaign-home-session-rail" aria-label="Quick tools for a live session">
         <div className="campaign-home-session-rail__heading">
           <span>At the table</span>
-          <small>Quick access · choose a tool</small>
         </div>
         <div className="campaign-home-session-rail__actions">
           {atTable.map(item => {
@@ -800,10 +866,11 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
         </article>
       </section>
 
+      {!campaignIsEmpty && documentCard(false)}
+
       <section className="campaign-home-section" aria-labelledby="campaign-quick-start-title">
         <div className="campaign-home-section-heading">
           <h2 id="campaign-quick-start-title">More ways to prepare</h2>
-          <span>Campaign administration, world-building and supporting materials.</span>
         </div>
         <div className="campaign-home-quick-grid">
           {quick.map((item) => {

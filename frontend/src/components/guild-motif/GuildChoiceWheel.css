@@ -6,8 +6,8 @@
    the top, the case and the centre glow peach, pink and gold. */
 .guild-wheel {
   --_bg: var(--guild-bg, #0a2342); --_panel: var(--guild-panel, #0e2d55);
-  --_accent: var(--guild-accent, #f2892f); --_accent-rgb: var(--guild-accent-rgb, 242, 137, 47);
-  --_hi: var(--guild-hi, #ffb066); --_text: var(--guild-text, #ffffff); --_muted: var(--guild-muted, #c6d3e2);
+  --_accent: var(--guild-accent, var(--guild-c1)); --_accent-rgb: var(--guild-accent-rgb, 242, 137, 47);
+  --_hi: var(--guild-hi, var(--guild-hi)); --_text: var(--guild-text, #ffffff); --_muted: var(--guild-muted, #c6d3e2);
   --_cool: var(--guild-cool, #6fb8ff);
   display: grid; justify-items: center; gap: 4px; width: 100%; position: relative;
 }
@@ -60,14 +60,14 @@
 /* Confirm: the centre hexagon becomes a button. The visible hexagon is the
    drawing; this transparent button sits exactly over it. The svg is
    centred, its viewBox centre is at 50% / 50%, and the core hexagon (radius
-   48 of a 182-wide viewBox) spans about 46% of the drawing's width. */
+   48 of a 194-wide viewBox) spans about 43% of the drawing's width. */
 .guild-wheel__confirm-label { fill: var(--_accent); font: 800 6.5px/1 var(--rq-body-font, Manrope, sans-serif); letter-spacing: 0.22em; pointer-events: none; }
 .guild-wheel.has-confirm .guild-wheel__name { transform: translateY(-2px); }
 html body #root .guild-wheel button.guild-wheel__confirm, .guild-wheel button.guild-wheel__confirm {
   --rq-control-blue: transparent; --rq-fill-color: transparent;
   position: absolute; top: calc(50% - 2px); left: 50%; translate: -50% -50%;
   /* Sized with !important: the app widens every labelled button to auto. */
-  width: min(46%, 212px) !important; height: auto !important; min-width: 0 !important; aspect-ratio: 0.866; min-height: 0 !important; padding: 0 !important; margin: 0;
+  width: min(43%, 212px) !important; height: auto !important; min-width: 0 !important; aspect-ratio: 0.866; min-height: 0 !important; padding: 0 !important; margin: 0;
   border-width: 0 !important; border-radius: 0; cursor: pointer;
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   -webkit-tap-highlight-color: transparent;
@@ -95,3 +95,79 @@ html body #root .guild-wheel__svg:focus-visible { outline: none !important; box-
 /* Dots under a wedge label (spell slots left at that level). */
 .guild-wheel__pip { fill: none; stroke: var(--_muted); stroke-width: 0.8; pointer-events: none; }
 .guild-wheel__pip.is-lit { fill: var(--_hi); stroke: var(--_hi); }
+
+
+/* Optional dice presentation: actual 3D snapshots sit *inside* the same
+   rotating segments as their labels. The whole ring rotates continuously. */
+.guild-wheel__die-image { pointer-events: none; }
+.guild-wheel__segment text.guild-wheel__die-label {
+  font-size: 5.1px;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+.guild-wheel__inner-modes { isolation: isolate; }
+.guild-wheel__inner-mode { outline: none; cursor: pointer; }
+.guild-wheel__inner-mode path {
+  fill: var(--_bg);
+  stroke: var(--guild-stroke-cool, var(--_cool));
+  stroke-width: 0.6;
+  stroke-opacity: 0.6;
+}
+.guild-wheel__inner-mode text {
+  fill: var(--_muted);
+  font: 800 5.5px/1 var(--rq-font-sans, Inter, sans-serif);
+  pointer-events: none;
+}
+/* Full words on the inner ring: a touch smaller and spaced, following the arc. */
+.guild-wheel__inner-mode .guild-wheel__inner-word {
+  font-size: 5.6px;
+  letter-spacing: 0.2px;
+}
+.guild-wheel__inner-mode.is-selected path {
+  fill: rgba(var(--_accent-rgb), 0.17);
+  stroke: var(--guild-stroke-hot, var(--_hi));
+  stroke-width: 0.9;
+  stroke-opacity: 1;
+}
+.guild-wheel__inner-mode.is-selected text { fill: var(--_text); }
+.guild-wheel__inner-mode.is-disabled { opacity: 0.27; cursor: not-allowed; }
+.guild-wheel__inner-mode:focus-visible path { stroke: #fff; stroke-width: 1.4; }
+.guild-wheel.has-inner-ring .guild-wheel__core,
+.guild-wheel.has-inner-ring .guild-wheel__glow--core { pointer-events: none; }
+.guild-wheel__name.is-inner-centre { font-size: 9px; }
+html body #root .guild-wheel.has-inner-ring button.guild-wheel__confirm,
+.guild-wheel.has-inner-ring button.guild-wheel__confirm {
+  width: min(22%, 100px) !important;
+  top: calc(50% - 2px);
+}
+
+
+/* Clean wheel (6 Dec 2026, from the creator hub): a flat graphite case
+   inside the notch ring, quiet hairline dividers, no glow in the ring. The
+   option under the pointer takes a faint ember tint and an ember label; the
+   centre keeps a soft ember edge. Keyboard focus keeps a clear outline. */
+.guild-wheel__case { fill: var(--guild-bg, var(--_bg)); stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-width: 0.5; stroke-opacity: 1; }
+.guild-wheel__glow--case,
+.guild-wheel__divider-glow { display: none; }
+.guild-wheel__divider { stroke: var(--guild-text, #ededef); stroke-opacity: 0.14; stroke-width: 0.45; stroke-linecap: round; pointer-events: none; }
+.guild-wheel__segment text { fill: var(--guild-muted, #9c9ca3); font-weight: 600; letter-spacing: 0.01em; }
+.guild-wheel__segment:hover:not(.is-preview) text { fill: var(--guild-text, #ededef); }
+.guild-wheel__face { transition: fill 140ms ease; }
+.guild-wheel__segment.is-preview .guild-wheel__face { fill: rgba(var(--guild-accent-rgb, 242, 153, 74), 0.07); }
+.guild-wheel__segment.is-preview text { fill: var(--guild-hi, var(--_hi)); font-weight: 700; }
+.guild-wheel__segment:focus-visible .guild-wheel__face { stroke: #fff; stroke-width: 1.2; }
+.guild-wheel__core { fill: var(--guild-panel, var(--_bg)); stroke: var(--guild-accent, var(--_accent)); stroke-width: 0.5; stroke-opacity: 0.7; }
+.guild-wheel__glow--core { opacity: 0.2; animation: none; }
+.guild-wheel__caption { letter-spacing: 0.16em; font-weight: 700; }
+.guild-wheel__name { font-weight: 650; letter-spacing: -0.01em; }
+.guild-wheel__confirm-label { letter-spacing: 0.18em; }
+.guild-wheel__inner-mode path,
+.guild-wheel__inner-mode.is-selected path { fill: transparent; stroke: none; }
+.guild-wheel__inner-mode.is-selected text { fill: var(--_hi); }
+.guild-wheel__inner-mode:focus-visible path { stroke: #fff; stroke-width: 1.2; }
+
+/* The rim mark is off: the tint and label colour show the chosen option. */
+.guild-wheel__mark { fill: none; stroke: none; pointer-events: none; }
+.guild-wheel__upright { transform-box: view-box; transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.guild-wheel__svg.is-dragging .guild-wheel__upright { transition: none; }
+@media (prefers-reduced-motion: reduce) { .guild-wheel__upright { transition: none; } }

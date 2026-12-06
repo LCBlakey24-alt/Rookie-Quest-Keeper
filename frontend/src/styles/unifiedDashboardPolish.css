@@ -36,7 +36,7 @@
   padding: 18px 20px !important;
   background: var(--rq-bg-panel, #0a2342) !important;
   background-image: none !important;
-  border: 1px solid var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border: 1px solid var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: var(--rq-radius, 7px) !important;
   box-shadow: none !important;
 }
@@ -54,7 +54,7 @@
 #root .dashboard-eyebrow {
   margin: 0 0 5px !important;
   padding: 0 !important;
-  color: var(--rq-primary-hover, #ffb066) !important;
+  color: var(--rq-primary-hover, var(--guild-hi)) !important;
   background: transparent !important;
   border: 0 !important;
   font-size: 10px !important;
@@ -105,7 +105,7 @@
   background: var(--rq-card, #0a2342) !important;
   background-image: none !important;
   color: var(--rq-text-primary, #ffffff) !important;
-  border: 1px solid var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border: 1px solid var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: var(--rq-inner-radius, 5px) !important;
   box-shadow: none !important;
   font: inherit !important;
@@ -117,7 +117,7 @@
 #root .unified-dashboard-button:hover:not(:disabled),
 #root .unified-dashboard-button:focus-visible {
   background: var(--rq-card-hover, #0a2342) !important;
-  border-color: var(--rq-line-strong, rgba(60,146,224, 0.30)) !important;
+  border-color: var(--rq-line-strong, rgba(var(--guild-c2-rgb), 0.30)) !important;
 }
 
 #root .unified-dashboard-button:focus-visible,
@@ -187,7 +187,7 @@
   padding: 16px !important;
   background: var(--rq-bg-panel, #0a2342) !important;
   color: var(--rq-text-primary, #ffffff) !important;
-  border: 1px solid var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border: 1px solid var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-left: 3px solid var(--rq-primary, #3C92E0) !important;
   border-radius: var(--rq-radius, 7px) !important;
   box-shadow: none !important;
@@ -197,7 +197,7 @@
 #root .dashboard-continue-card:hover,
 #root .dashboard-continue-card:focus-visible {
   background: var(--rq-card, #0a2342) !important;
-  border-color: var(--rq-line-strong, rgba(60,146,224, 0.30)) !important;
+  border-color: var(--rq-line-strong, rgba(var(--guild-c2-rgb), 0.30)) !important;
 }
 
 #root .dashboard-continue-icon {
@@ -205,9 +205,9 @@
   height: 42px !important;
   display: grid !important;
   place-items: center !important;
-  color: var(--rq-primary, #f2892f) !important;
-  background: var(--rq-secondary-soft, rgba(60,146,224,0.12)) !important;
-  border: 1px solid var(--rq-accent-border, rgba(60,146,224, 0.30)) !important;
+  color: var(--rq-primary, var(--guild-c1)) !important;
+  background: var(--rq-secondary-soft, rgba(var(--guild-c2-rgb),0.12)) !important;
+  border: 1px solid var(--rq-accent-border, rgba(var(--guild-c2-rgb), 0.30)) !important;
   border-radius: var(--rq-inner-radius, 5px) !important;
 }
 
@@ -218,7 +218,7 @@
 }
 
 #root .dashboard-continue-copy em {
-  color: var(--rq-primary, #f2892f) !important;
+  color: var(--rq-primary, var(--guild-c1)) !important;
   font-size: 10px !important;
   font-style: normal !important;
   font-weight: 800 !important;
@@ -270,7 +270,7 @@
   background: var(--rq-card, #0a2342) !important;
   background-image: none !important;
   color: var(--rq-text-primary, #ffffff) !important;
-  border: 1px solid var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border: 1px solid var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: var(--rq-radius, 7px) !important;
   box-shadow: none !important;
   text-decoration: none !important;
@@ -281,18 +281,18 @@
 #root .dashboard-command-card--simple:hover,
 #root .dashboard-command-card--simple:focus-visible {
   background: var(--rq-card-hover, #0a2342) !important;
-  border-color: var(--rq-line-strong, rgba(60,146,224, 0.30)) !important;
+  border-color: var(--rq-line-strong, rgba(var(--guild-c2-rgb), 0.30)) !important;
   transform: none !important;
 }
 
 #root .dashboard-command-card--simple.is-primary {
-  border-color: var(--rq-line-strong, rgba(60,146,224, 0.30)) !important;
+  border-color: var(--rq-line-strong, rgba(var(--guild-c2-rgb), 0.30)) !important;
 }
 
 #root .dashboard-command-card--simple.is-primary .dashboard-command-icon {
-  background: var(--rq-secondary-soft, rgba(60,146,224,0.12)) !important;
-  border-color: var(--rq-accent-border, rgba(60,146,224, 0.30)) !important;
-  color: var(--rq-primary, #f2892f) !important;
+  background: var(--rq-secondary-soft, rgba(var(--guild-c2-rgb),0.12)) !important;
+  border-color: var(--rq-accent-border, rgba(var(--guild-c2-rgb), 0.30)) !important;
+  color: var(--rq-primary, var(--guild-c1)) !important;
 }
 
 #root .dashboard-command-icon {
@@ -301,9 +301,9 @@
   display: grid !important;
   place-items: center !important;
   align-self: center !important;
-  background: var(--rq-secondary-soft, rgba(60, 146, 224, 0.10)) !important;
+  background: var(--rq-secondary-soft, rgba(var(--guild-c2-rgb), 0.10)) !important;
   color: var(--rq-secondary, #3C92E0) !important;
-  border: 1px solid var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border: 1px solid var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: var(--rq-inner-radius, 5px) !important;
   box-shadow: none !important;
 }
@@ -348,7 +348,7 @@
   gap: 0 !important;
   overflow: hidden !important;
   background: var(--rq-bg-panel, #0a2342) !important;
-  border: 1px solid var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border: 1px solid var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: var(--rq-radius, 7px) !important;
 }
 
@@ -364,7 +364,7 @@
   background-image: none !important;
   color: var(--rq-text-primary, #ffffff) !important;
   border: 0 !important;
-  border-bottom: 1px solid var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border-bottom: 1px solid var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   text-decoration: none !important;
@@ -372,7 +372,7 @@
 
 #root .dashboard-activity-item:hover,
 #root .dashboard-activity-item:focus-visible {
-  background: var(--rq-secondary-soft, rgba(60, 146, 224, 0.10)) !important;
+  background: var(--rq-secondary-soft, rgba(var(--guild-c2-rgb), 0.10)) !important;
 }
 
 #root .dashboard-activity-item:last-child {
@@ -384,7 +384,7 @@
   height: 32px !important;
   display: grid !important;
   place-items: center !important;
-  background: var(--rq-secondary-soft, rgba(60, 146, 224, 0.10)) !important;
+  background: var(--rq-secondary-soft, rgba(var(--guild-c2-rgb), 0.10)) !important;
   color: var(--rq-secondary, #3C92E0) !important;
   border-radius: var(--rq-inner-radius, 5px) !important;
 }
@@ -429,7 +429,7 @@
   padding: 16px !important;
   background: var(--rq-bg-panel, #0a2342) !important;
   color: var(--rq-text-secondary, rgba(255, 255, 255, 0.78)) !important;
-  border: 1px dashed var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border: 1px dashed var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: var(--rq-inner-radius, 5px) !important;
   text-align: center !important;
 }
@@ -452,7 +452,7 @@
   gap: 9px !important;
   color: var(--rq-text-secondary, rgba(255, 255, 255, 0.78)) !important;
   background: var(--rq-bg-panel, #0a2342) !important;
-  border: 1px solid var(--rq-line, rgba(137, 157, 176, 0.14)) !important;
+  border: 1px solid var(--rq-line, rgba(156, 156, 163, 0.14)) !important;
   border-radius: var(--rq-radius, 7px) !important;
 }
 

@@ -1,6 +1,8 @@
+import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { requestDiceOpen } from '@/lib/diceOpenRequest';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, Settings, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Award, Backpack, ChevronLeft, Dumbbell, NotebookPen, Settings, Sparkles, Swords, Target, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 
 import apiClient from '@/lib/apiClient';
@@ -9,6 +11,7 @@ import CleanSheetFeaturesTab from '@/components/clean-sheet/CleanSheetFeaturesTa
 import CleanSpellsTab from '@/components/clean-sheet/CleanSpellsTab';
 // After the clean-sheet tabs, as on the classic sheet, so both chunks load their styles in one order.
 import DiceRollFlicker from '@/components/DiceRollFlicker';
+import { damageOutcomeMessage } from '@/data/damageTransitions';
 import { buildClassFeatureSummary, buildProficiencySummary, groupByActionEconomy, rulesEditionOf } from '@/components/clean-sheet/sheetFeatureSummary';
 import { deriveArmorClass, deriveWalkingSpeed } from '@/data/characterCombatDerivations';
 import LevelUpWizard from '@/components/LevelUpWizard';
@@ -19,10 +22,14 @@ import { buildLongRestUpdates, buildShortRestUpdates, restBlockReason } from '@/
 import { rollD20 } from '@/components/clean-sheet/cleanSheetUtils';
 import { getConcentrationName, getConcentrationSaveDc, getConcentrationSaveModifier, needsConcentrationReplacement } from '@/data/characterConcentrationRules';
 
-import HexLoader from '@/components/guild-motif/HexLoader';
+import HexConditions from './HexConditions';
 import HexEquipment from './HexEquipment';
+import HexSheetBoard from './HexSheetBoard';
+import { useMediaQuery } from '@/hooks/useResponsiveMode';
 import HexHpDial from './HexHpDial';
 import HexRecovery from './HexRecovery';
+import HexRollHistory from './HexRollHistory';
+import { addToHistory, historyEntry } from './rollHistory';
 import { deathSavePipUpdates, deathSaveResultStyle, deathSaveUpdates, hitDieBlocker, hitDieUpdates, recoveryState } from './recoveryModel';
 import HexPortrait from './HexPortrait';
 import HexSkillDial from './HexSkillDial';
@@ -30,22 +37,26 @@ import HexSpinWheel from './HexSpinWheel';
 import HexWheel from './HexWheel';
 import GuildChoiceWheel from '@/components/guild-motif/GuildChoiceWheel';
 import HexBackdrop from '@/components/guild-motif/HexBackdrop';
+import PageHelpTour from '@/components/onboarding/PageHelpTour';
+import { CHARACTER_SHEET_TOUR } from '@/components/onboarding/pageHelpTours';
 import HexMagicView from './HexMagicView';
 import HexTraitsView from './HexTraitsView';
 import { spellDiceEntry } from '@/components/clean-sheet/SpellRollRow';
 import { SLOT } from './hexGeometry';
 import { HEX_THEMES, getHexTheme, loadHexThemeId, saveHexThemeId } from './hexThemes';
 import { abilityRows, formatModifier, identityLines, portraitUrlFor, proficiencyBonusFor, vitalsFor } from './hexSheetModel';
+import CleanNotesTab from '@/components/clean-sheet/CleanNotesTab';
+import '@/styles/cleanNotesTab.css';
 import './hexSheet.css';
 
 /** Main wheel, laid out as in the hand-drawn reference. */
 export const MAIN_SECTIONS = [
-  { id: 'core', label: 'Core Abilities', slot: SLOT.UPPER_LEFT },
-  { id: 'skills', label: 'Skills', slot: SLOT.UPPER_RIGHT },
-  { id: 'equipment', label: 'Equipment', slot: SLOT.LEFT },
-  { id: 'magic', label: 'Magic', slot: SLOT.RIGHT },
-  { id: 'traits', label: 'Traits & Feats', slot: SLOT.LOWER_LEFT },
-  { id: 'combat', label: 'Combat', slot: SLOT.LOWER_RIGHT },
+  { id: 'core', label: 'Core Abilities', icon: Dumbbell, slot: SLOT.UPPER_LEFT },
+  { id: 'skills', label: 'Skills', icon: Target, slot: SLOT.UPPER_RIGHT },
+  { id: 'equipment', label: 'Equipment', icon: Backpack, slot: SLOT.LEFT },
+  { id: 'magic', label: 'Magic', icon: Sparkles, slot: SLOT.RIGHT },
+  { id: 'traits', label: 'Traits & Feats', icon: Award, slot: SLOT.LOWER_LEFT },
+  { id: 'combat', label: 'Combat', icon: Swords, slot: SLOT.LOWER_RIGHT },
 ];
 
 /** Abilities read clockwise from the upper-left edge. */
@@ -75,6 +86,12 @@ export const COMBAT_GROUPS = [
 export const DICE_CHOICES = [4, 6, 8, 10, 12, 20, 100];
 /** The most dice of one size rolled together from the wheel. */
 export const MAX_DICE = 10;
+/**
+ * Tablets and desktops: wide and tall enough for the whole sheet at once
+ * (two columns on a tablet, three on a desktop; see hexSheetBoard.css).
+ * Phones, including phones on their side, keep the wheel.
+ */
+export const BOARD_QUERY = '(min-width: 720px) and (min-height: 600px)';
 
 const SECTION_TITLES = Object.fromEntries(MAIN_SECTIONS.map((section) => [section.id, section.label]));
 const VIEW_TITLES = { main: 'Character', core: 'Core Abilities', dice: 'Dice', hp: 'Hit Points', death: 'Death Saves', ...SECTION_TITLES };
@@ -108,10 +125,21 @@ export default function HexCharacterSheet() {
   const [loadError, setLoadError] = useState('');
   const [stack, setStack] = useState([{ view: 'main' }]);
   const [rollBurst, setRollBurst] = useState(null);
+  // Recent rolls, newest first. A roll joins the list once its dice have
+  // been seen (closed, or replaced by the next roll), never before.
+  const [rollHistory, setRollHistory] = useState([]);
+  const shownRollRef = useRef(null);
+  const recordShownRoll = () => {
+    const entry = historyEntry(shownRollRef.current);
+    shownRollRef.current = null;
+    if (entry) setRollHistory((previous) => addToHistory(previous, entry));
+  };
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showLevelReveal, setShowLevelReveal] = useState(false);
   const location = useLocation();
   const [showSettings, setShowSettings] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const [showPortrait, setShowPortrait] = useState(false);
   const [themeId, setThemeId] = useState(loadHexThemeId);
   const themeVars = getHexTheme(themeId).vars;
@@ -190,6 +218,10 @@ export default function HexCharacterSheet() {
   const vitals = useMemo(() => vitalsFor(character), [character]);
   const identity = useMemo(() => identityLines(character), [character]);
   const current = stack[stack.length - 1];
+  // Big screens show the whole sheet at the top level. Hit points, death
+  // saves and the dice still open on their own page, with Back.
+  const isBoardScreen = useMediaQuery(BOARD_QUERY);
+  const showBoard = isBoardScreen && stack.length === 1;
 
   useEffect(() => {
     if (current.view === 'roll') choiceRef.current?.querySelector('button')?.focus();
@@ -200,7 +232,10 @@ export default function HexCharacterSheet() {
 
   const present = (burst) => {
     rollCounter.current += 1;
-    setRollBurst({ ...burst, rollId: `${characterId}-hex-${Date.now()}-${rollCounter.current}` });
+    recordShownRoll();
+    const shown = { ...burst, rollId: `${characterId}-hex-${Date.now()}-${rollCounter.current}` };
+    shownRollRef.current = shown;
+    setRollBurst(shown);
   };
 
   /** A d20 roll with a modifier, exactly as the classic sheet makes one. */
@@ -256,6 +291,8 @@ export default function HexCharacterSheet() {
     toast.success(target === 'temp'
       ? `Temporary HP is now ${result.tempHp}`
       : `Hit points ${result.currentHp} / ${result.maxHp}${result.tempHp ? ` (+${result.tempHp} temp)` : ''}`);
+    const outcomeLine = adjustment.outcome ? damageOutcomeMessage(character?.name, adjustment.outcome) : null;
+    if (outcomeLine) toast.warning(outcomeLine, { duration: 8000 });
     const concentratingOn = getConcentrationName(character?.concentrating_on || character?.concentration);
     if (adjustment.damage > 0 && concentratingOn) {
       const dc = getConcentrationSaveDc(adjustment.damage);
@@ -296,7 +333,7 @@ export default function HexCharacterSheet() {
       setRecovering(false);
     }
   };
-  const spendHitDie = async () => {
+  const spendHitDie = async (chosenSides) => {
     if (!character || recovering) return;
     const state = recoveryState(character);
     const blocker = hitDieBlocker(state);
@@ -304,9 +341,14 @@ export default function HexCharacterSheet() {
       toast.error(blocker);
       return;
     }
-    const die = rollOneDie(state.hitDieSides);
-    const spend = hitDieUpdates(state, die);
-    present({ label: `Hit Die d${state.hitDieSides}`, rolls: [{ sides: state.hitDieSides, result: die }], modifier: state.conMod, total: spend.total, d20: null, sides: state.hitDieSides });
+    // The die from the chosen pool (multiclass), else the largest left.
+    const pool = state.pools.find((entry) => entry.sides === Number(chosenSides) && entry.remaining > 0)
+      || state.pools.find((entry) => entry.remaining > 0);
+    if (!pool) { toast.error('No Hit Dice of that size left.'); return; }
+    const sides = pool.sides;
+    const die = rollOneDie(sides);
+    const spend = hitDieUpdates(state, die, sides);
+    present({ label: `Hit Die d${sides}`, rolls: [{ sides, result: die }], modifier: state.conMod, total: spend.total, d20: null, sides });
     setRecovering(true);
     await queueRef.current.patch(spend.updates, { success: `Recovered ${spend.healed} HP`, error: 'Could not spend the Hit Die' });
     setRecovering(false);
@@ -375,6 +417,73 @@ export default function HexCharacterSheet() {
 
   const centreDice = { label: 'D20', icon: 'd20', ariaLabel: 'Open the dice wheel', onSelect: openDice };
 
+
+  // The equipment, magic and traits panels, shared by the wheel's pages and
+  // the big-screen layout so both show exactly the same thing.
+  const equipmentPanel = character ? (
+    <HexEquipment
+      character={character}
+      proficiencyBonus={proficiencyBonusFor(character)}
+      onRoll={rollCheck}
+      onPresent={(burst) => present(burst)}
+      onSave={(updates, options) => queueRef.current.patch(updates, options)}
+    />
+  ) : null;
+  // The full spell list and every trait in detail: below the wheel on a
+  // phone (behind Manage spells / More), and the whole tab on a big screen.
+  const spellsList = character ? (
+    <section className="hex-combat-list hex-section-list character-page-v2" aria-label="Manage spells" data-testid="hex-magic-manage-list">
+      <CleanSpellsTab
+        character={character}
+        onCharacterUpdate={patchWithConcentrationGuard}
+        onRollAttack={rollCheck}
+        onRollDice={rollSpellDice}
+      />
+    </section>
+  ) : null;
+  const traitDetailsList = character ? (
+    <section className="hex-combat-list hex-section-list character-page-v2" aria-label="All trait details" data-testid="hex-traits-details">
+      <CleanSheetFeaturesTab
+        ac={deriveArmorClass(character)}
+        actionEconomyGroups={featureProps.actionEconomyGroups}
+        character={character}
+        classFeatureSummary={featureProps.classFeatureSummary}
+        exhaustionLevel={Number(character.exhaustion_level || 0)}
+        proficiencyBonus={proficiencyBonusFor(character)}
+        proficiencySummary={featureProps.proficiencySummary}
+        rulesEdition={featureProps.rulesEdition}
+        speed={deriveWalkingSpeed(character)}
+        onOpenInventory={() => push({ view: 'equipment' })}
+        onCharacterUpdate={(updates, options = {}) => queueRef.current.patch(updates, options)}
+      />
+    </section>
+  ) : null;
+  const magicPanel = character ? (
+    <>
+      <HexMagicView
+        getLatestCharacter={latestCharacter}
+        character={character}
+        proficiencyBonus={proficiencyBonusFor(character)}
+        onRollAttack={rollCheck}
+        onRollDice={rollSpellDice}
+        onSave={patchWithConcentrationGuard}
+        onManage={() => setManageSpells((open) => !open)}
+      />
+      {manageSpells && spellsList}
+    </>
+  ) : null;
+  const traitsPanel = character ? (
+    <>
+      <HexTraitsView
+        character={character}
+        classFeatureSummary={featureProps.classFeatureSummary}
+        rulesEdition={featureProps.rulesEdition}
+        onMore={() => setTraitDetails((open) => !open)}
+        moreOpen={traitDetails}
+      />
+      {traitDetails && traitDetailsList}
+    </>
+  ) : null;
   let wheel;
   if (current.view === 'main') {
     wheel = (
@@ -425,15 +534,7 @@ export default function HexCharacterSheet() {
   } else if (current.view === 'skills') {
     wheel = character ? <HexSkillDial character={character} proficiencyBonus={proficiencyBonusFor(character)} onRoll={rollCheck} /> : null;
   } else if (current.view === 'equipment') {
-    wheel = character ? (
-      <HexEquipment
-        character={character}
-        proficiencyBonus={proficiencyBonusFor(character)}
-        onRoll={rollCheck}
-        onPresent={(burst) => present(burst)}
-        onSave={(updates, options) => queueRef.current.patch(updates, options)}
-      />
-    ) : null;
+    wheel = equipmentPanel;
   } else if (current.view === 'death' && character) {
     // Death saves on the sheet's own wheel: passes on the right and fails on
     // the left, each filling from the top wedge down; the centre rolls.
@@ -512,9 +613,11 @@ export default function HexCharacterSheet() {
 
   if (loading && !character) {
     return (
-      <div className="hex-sheet hex-sheet--state" style={themeVars} role="status" aria-live="polite">
-        <HexLoader label="Opening character…" />
-      </div>
+      <RouteLoadingScreen
+        label="Character sheet is loading"
+        status="Opening character…"
+        description="Preparing your character sheet for play."
+      />
     );
   }
 
@@ -528,7 +631,7 @@ export default function HexCharacterSheet() {
   }
 
   return (
-    <div className={`hex-sheet${['combat', 'equipment', 'skills', 'magic', 'traits'].includes(current.view) ? ' hex-sheet--with-list' : ''}${current.view === 'hp' ? ' hex-sheet--hp' : ''}`} style={themeVars} data-theme={themeId} data-view={current.view} data-testid="hex-sheet">
+    <div className={`hex-sheet${['combat', 'equipment', 'skills', 'magic', 'traits'].includes(current.view) ? ' hex-sheet--with-list' : ''}${current.view === 'hp' ? ' hex-sheet--hp' : ''}${showBoard ? ' hex-sheet--board' : ''}`} style={themeVars} data-theme={themeId} data-view={current.view} data-testid="hex-sheet">
       {/* The slowly turning hexagons behind every page, drawn inside the sheet
           so they show over its own background, in the chosen theme's colour. */}
       <HexBackdrop />
@@ -546,193 +649,210 @@ export default function HexCharacterSheet() {
         <HexPortrait url={portraitUrlFor(character)} name={identity.name} onOpen={() => setShowPortrait(true)} />
       </header>
 
-      <section className="hex-sheet__vitals" aria-label="Vital statistics">
-        <button
-          type="button"
-          className="hex-sheet__vital hex-sheet__vital--hp"
-          data-testid="hex-vital-hp"
-          aria-label={`Hit points ${vitals.currentHp} of ${vitals.maxHp}${vitals.tempHp ? `, plus ${vitals.tempHp} temporary` : ''}. Adjust hit points.`}
-          onClick={() => { if (current.view !== 'hp') push({ view: 'hp' }); }}
-        >
-          <span className="hex-glass" aria-hidden="true" />
-          <span className="hex-sheet__vital-label">Hit Points</span>
-          <strong>{vitals.currentHp} / {vitals.maxHp}</strong>
-          {vitals.tempHp > 0 && <span className="hex-sheet__vital-extra">+{vitals.tempHp} temp</span>}
-        </button>
-        <button
-          type="button"
-          className="hex-sheet__vital"
-          data-testid="hex-vital-initiative"
-          aria-label={`Initiative ${formatModifier(vitals.initiative)}. Roll initiative.`}
-          onClick={() => rollCheck('Initiative', vitals.initiative)}
-        >
-          <span className="hex-glass" aria-hidden="true" />
-          <span className="hex-sheet__vital-label">Initiative</span>
-          <strong>{formatModifier(vitals.initiative)}</strong>
-        </button>
-        <div className="hex-sheet__vital" data-testid="hex-vital-ac" aria-label={`Armour class ${vitals.armorClass}`} role="group">
-          <span className="hex-sheet__vital-label">Armour Class</span>
-          <strong>{vitals.armorClass}</strong>
-        </div>
-      </section>
-
-      <nav className="hex-sheet__trail" aria-label="Wheel navigation">
-        {stack.length > 1 ? (
-          <button type="button" className="hex-sheet__back" onClick={back} data-testid="hex-back">
+      {showBoard ? (
+        <HexSheetBoard
+          character={character}
+          rows={rows}
+          vitals={vitals}
+          proficiencyBonus={proficiencyBonusFor(character)}
+          conditions={(
+            <HexConditions
+              conditions={character.conditions}
+              onChange={(next, message) => patchThisSheet({ conditions: next }, { success: message, error: 'Could not save conditions' })}
+            />
+          )}
+          panels={{
+            actions: (
+              <div className="hex-board__actions" data-testid="hex-board-actions">
+                {COMBAT_GROUPS.map((group) => (
+                  <section key={group.id} className="hex-combat-list" aria-label={group.label}>
+                    <CleanCombatTab
+                      getLatestCharacter={latestCharacter}
+                      character={character}
+                      proficiencyBonus={proficiencyBonusFor(character)}
+                      section={group.sections}
+                      onRoll={rollCheck}
+                      onCharacterUpdate={patchWithConcentrationGuard}
+                      onDiceResult={(entry) => present(entry)}
+                    />
+                  </section>
+                ))}
+              </div>
+            ),
+            magic: spellsList,
+            equipment: equipmentPanel,
+            traits: traitDetailsList,
+            notes: <CleanNotesTab character={character} onSaveCharacter={patchThisSheet} />,
+          }}
+          lastRoll={rollHistory[0]}
+          onRoll={rollCheck}
+          onRollDie={(sides) => rollDie(sides)}
+          onOpenHp={() => push({ view: 'hp' })}
+          onOpenDeathSaves={() => push({ view: 'death' })}
+          onMoreDice={() => requestDiceOpen()}
+        />
+      ) : (
+        <>
+        <section className="hex-sheet__vitals" aria-label="Vital statistics">
+          <button
+            type="button"
+            className="hex-sheet__vital hex-sheet__vital--hp"
+            data-testid="hex-vital-hp"
+            aria-label={`Hit points ${vitals.currentHp} of ${vitals.maxHp}${vitals.tempHp ? `, plus ${vitals.tempHp} temporary` : ''}. Adjust hit points.`}
+            onClick={() => { if (current.view !== 'hp') push({ view: 'hp' }); }}
+          >
             <span className="hex-glass" aria-hidden="true" />
-            <ChevronLeft size={16} aria-hidden="true" /> Back
+            <span className="hex-sheet__vital-label">Hit Points</span>
+            <strong>{vitals.currentHp} / {vitals.maxHp}</strong>
+            {vitals.tempHp > 0 && <span className="hex-sheet__vital-extra">+{vitals.tempHp} temp</span>}
           </button>
-        ) : <span className="hex-sheet__back-spacer" aria-hidden="true" />}
-        <ol className="hex-sheet__crumbs" data-testid="hex-crumbs">
-          {stack.map((entry, index) => (
-            <li key={`${entry.view}-${index}`} aria-current={index === stack.length - 1 ? 'location' : undefined}>
-              {viewTitle(entry, rows)}
-            </li>
-          ))}
-        </ol>
-      </nav>
-
-      <main className="hex-sheet__wheel-area">
-        {wheelOwnsAnchor ? (
-          <div className="hex-sheet__wheel-anchor" data-testid="hex-wheel-anchor">
-            {wheel}
+          <button
+            type="button"
+            className="hex-sheet__vital"
+            data-testid="hex-vital-initiative"
+            aria-label={`Initiative ${formatModifier(vitals.initiative)}. Roll initiative.`}
+            onClick={() => rollCheck('Initiative', vitals.initiative)}
+          >
+            <span className="hex-glass" aria-hidden="true" />
+            <span className="hex-sheet__vital-label">Initiative</span>
+            <strong>{formatModifier(vitals.initiative)}</strong>
+          </button>
+          <div className="hex-sheet__vital" data-testid="hex-vital-ac" aria-label={`Armour class ${vitals.armorClass}`} role="group">
+            <span className="hex-sheet__vital-label">Armour Class</span>
+            <strong>{vitals.armorClass}</strong>
           </div>
-        ) : wheel}
-        {current.view === 'hp' && character && (
-          <HexRecovery
-            character={character}
-            busy={recovering}
-            onRest={rest}
-            onSpendHitDie={spendHitDie}
-            onOpenDeathSaves={() => push({ view: 'death' })}
+        </section>
+
+        <nav className="hex-sheet__trail" aria-label="Wheel navigation">
+          {stack.length > 1 ? (
+            <button type="button" className="hex-sheet__back" onClick={back} data-testid="hex-back">
+              <span className="hex-glass" aria-hidden="true" />
+              <ChevronLeft size={16} aria-hidden="true" /> Back
+            </button>
+          ) : <span className="hex-sheet__back-spacer" aria-hidden="true" />}
+          {/* At the top level the trail is just "Character": kept for screen readers, not shown. */}
+          <ol className={`hex-sheet__crumbs${stack.length > 1 ? '' : ' is-root'}`} data-testid="hex-crumbs">
+            {stack.map((entry, index) => (
+              <li key={`${entry.view}-${index}`} aria-current={index === stack.length - 1 ? 'location' : undefined}>
+                {viewTitle(entry, rows)}
+              </li>
+            ))}
+          </ol>
+          <HexConditions
+            conditions={character.conditions}
+            onChange={(next, message) => patchThisSheet({ conditions: next }, { success: message, error: 'Could not save conditions' })}
           />
-        )}
-        {current.view === 'death' && character && (() => {
-          const state = recoveryState(character);
-          return (
-            <div className="hex-death" data-testid="hex-death-saves">
-              <p className="hex-death__status" aria-live="polite">
-                {state.dead ? 'Three fails: your character has died.' : state.stable ? 'Three passes: stable at 0 HP.' : state.currentHp <= 0 ? 'Dying: roll a death save each turn.' : 'Back on your feet. These saves are still marked.'}
-              </p>
-              <button
-                type="button"
-                className="hex-sheet__text-button"
-                disabled={recovering}
-                onClick={() => queueRef.current.patch({ death_saves_successes: 0, death_saves_failures: 0 }, { success: 'Death saves cleared', error: 'Could not clear death saves' })}
-                data-testid="hex-clear-death-saves"
-              >
-                Clear death saves
+        </nav>
+
+        <main className="hex-sheet__wheel-area">
+          {wheelOwnsAnchor ? (
+            <div className="hex-sheet__wheel-anchor" data-testid="hex-wheel-anchor">
+              {wheel}
+            </div>
+          ) : wheel}
+          {current.view === 'hp' && character && (
+            <HexRecovery
+              character={character}
+              busy={recovering}
+              onRest={rest}
+              onSpendHitDie={spendHitDie}
+              onOpenDeathSaves={() => push({ view: 'death' })}
+            />
+          )}
+          {current.view === 'death' && character && (() => {
+            const state = recoveryState(character);
+            return (
+              <div className="hex-death" data-testid="hex-death-saves">
+                <p className="hex-death__status" aria-live="polite">
+                  {state.dead ? 'Three fails: your character has died.' : state.stable ? 'Three passes: stable at 0 HP.' : state.currentHp <= 0 ? 'Dying: roll a death save each turn.' : 'Back on your feet. These saves are still marked.'}
+                </p>
+                <button
+                  type="button"
+                  className="hex-sheet__text-button"
+                  disabled={recovering}
+                  onClick={() => queueRef.current.patch({ death_saves_successes: 0, death_saves_failures: 0 }, { success: 'Death saves cleared', error: 'Could not clear death saves' })}
+                  data-testid="hex-clear-death-saves"
+                >
+                  Clear death saves
+                </button>
+              </div>
+            );
+          })()}
+          {current.view === 'main' && character && recoveryState(character).showDeathSaves && (
+            <button type="button" className="hex-sheet__death-link" onClick={() => push({ view: 'death' })} data-testid="hex-main-death-saves">
+              <span className="hex-glass" aria-hidden="true" />
+              {recoveryState(character).currentHp <= 0 ? 'Dying: death saves' : 'Death saves'}
+            </button>
+          )}
+          {rollRow && (
+            <div className="hex-sheet__choice" ref={choiceRef} role="group" aria-label={`${rollRow.name} roll`} data-testid="hex-roll-choice">
+              <button type="button" onClick={() => { rollCheck(`${rollRow.name} Check`, rollRow.check); back(); }} data-testid="hex-roll-check">
+                <span className="hex-glass" aria-hidden="true" />
+                <span>{rollRow.name} check</span><strong>{formatModifier(rollRow.check)}</strong>
+              </button>
+              <button type="button" onClick={() => { rollCheck(`${rollRow.name} Save`, rollRow.save); back(); }} data-testid="hex-roll-save">
+                <span className="hex-glass" aria-hidden="true" />
+                <span>{rollRow.name} save{rollRow.saveProficient ? ' ●' : ''}</span><strong>{formatModifier(rollRow.save)}</strong>
               </button>
             </div>
-          );
-        })()}
-        {current.view === 'main' && character && recoveryState(character).showDeathSaves && (
-          <button type="button" className="hex-sheet__death-link" onClick={() => push({ view: 'death' })} data-testid="hex-main-death-saves">
-            <span className="hex-glass" aria-hidden="true" />
-            {recoveryState(character).currentHp <= 0 ? 'Dying: death saves' : 'Death saves'}
-          </button>
-        )}
-        {rollRow && (
-          <div className="hex-sheet__choice" ref={choiceRef} role="group" aria-label={`${rollRow.name} roll`} data-testid="hex-roll-choice">
-            <button type="button" onClick={() => { rollCheck(`${rollRow.name} Check`, rollRow.check); back(); }} data-testid="hex-roll-check">
+          )}
+          {current.view === 'dice' && (
+            <div className="hex-dice-count" role="group" aria-label="How many dice">
+              <button type="button" onClick={() => setDiceCount((n) => Math.max(1, n - 1))} disabled={diceCount <= 1} aria-label="One die fewer" data-testid="hex-dice-fewer">
+                <span className="hex-glass" aria-hidden="true" />−
+              </button>
+              <output aria-live="polite" data-testid="hex-dice-count">{diceCount} × D{diceChoice}</output>
+              <button type="button" onClick={() => setDiceCount((n) => Math.min(MAX_DICE, n + 1))} disabled={diceCount >= MAX_DICE} aria-label="One die more" data-testid="hex-dice-more">
+                <span className="hex-glass" aria-hidden="true" />+
+              </button>
+            </div>
+          )}
+          {current.view === 'dice' && (
+            <button type="button" className="hex-sheet__text-button" onClick={() => requestDiceOpen()} data-testid="hex-more-dice">
               <span className="hex-glass" aria-hidden="true" />
-              <span>{rollRow.name} check</span><strong>{formatModifier(rollRow.check)}</strong>
+              Mixed dice and custom rolls
             </button>
-            <button type="button" onClick={() => { rollCheck(`${rollRow.name} Save`, rollRow.save); back(); }} data-testid="hex-roll-save">
-              <span className="hex-glass" aria-hidden="true" />
-              <span>{rollRow.name} save{rollRow.saveProficient ? ' ●' : ''}</span><strong>{formatModifier(rollRow.save)}</strong>
-            </button>
-          </div>
-        )}
-        {current.view === 'dice' && (
-          <div className="hex-dice-count" role="group" aria-label="How many dice">
-            <button type="button" onClick={() => setDiceCount((n) => Math.max(1, n - 1))} disabled={diceCount <= 1} aria-label="One die fewer" data-testid="hex-dice-fewer">
-              <span className="hex-glass" aria-hidden="true" />−
-            </button>
-            <output aria-live="polite" data-testid="hex-dice-count">{diceCount} × D{diceChoice}</output>
-            <button type="button" onClick={() => setDiceCount((n) => Math.min(MAX_DICE, n + 1))} disabled={diceCount >= MAX_DICE} aria-label="One die more" data-testid="hex-dice-more">
-              <span className="hex-glass" aria-hidden="true" />+
-            </button>
-          </div>
-        )}
-        {current.view === 'dice' && (
-          <button type="button" className="hex-sheet__text-button" onClick={() => window.dispatchEvent(new Event('rq-dice-open'))} data-testid="hex-more-dice">
-            <span className="hex-glass" aria-hidden="true" />
-            Mixed dice and custom rolls
-          </button>
-        )}
-        {current.view === 'combat' && character && (
-          <section className="hex-combat-list" aria-label={viewTitle(current, rows)} data-testid="hex-combat-list">
-            <CleanCombatTab
-              getLatestCharacter={latestCharacter}
-              character={character}
-              proficiencyBonus={proficiencyBonusFor(character)}
-              section={COMBAT_GROUPS.find((group) => group.id === current.group)?.sections || ['action', 'other']}
-              onRoll={rollCheck}
-              onCharacterUpdate={patchWithConcentrationGuard}
-              onDiceResult={(entry) => present(entry)}
-            />
-          </section>
-        )}
-        {current.view === 'magic' && character && (
-          <HexMagicView
-            getLatestCharacter={latestCharacter}
-            character={character}
-            proficiencyBonus={proficiencyBonusFor(character)}
-            onRollAttack={rollCheck}
-            onRollDice={rollSpellDice}
-            onSave={patchWithConcentrationGuard}
-            onManage={() => setManageSpells((open) => !open)}
-          />
-        )}
-        {current.view === 'magic' && character && manageSpells && (
-          <section className="hex-combat-list hex-section-list character-page-v2" aria-label="Manage spells" data-testid="hex-magic-manage-list">
-            <CleanSpellsTab
-              character={character}
-              onCharacterUpdate={patchWithConcentrationGuard}
-              onRollAttack={rollCheck}
-              onRollDice={rollSpellDice}
-            />
-          </section>
-        )}
-        {current.view === 'traits' && character && (
-          <HexTraitsView
-            character={character}
-            classFeatureSummary={featureProps.classFeatureSummary}
-            rulesEdition={featureProps.rulesEdition}
-            onMore={() => setTraitDetails((open) => !open)}
-            moreOpen={traitDetails}
-          />
-        )}
-        {current.view === 'traits' && character && traitDetails && (
-          <section className="hex-combat-list hex-section-list character-page-v2" aria-label="All trait details" data-testid="hex-traits-details">
-            <CleanSheetFeaturesTab
-              ac={deriveArmorClass(character)}
-              actionEconomyGroups={featureProps.actionEconomyGroups}
-              character={character}
-              classFeatureSummary={featureProps.classFeatureSummary}
-              exhaustionLevel={Number(character.exhaustion_level || 0)}
-              proficiencyBonus={proficiencyBonusFor(character)}
-              proficiencySummary={featureProps.proficiencySummary}
-              rulesEdition={featureProps.rulesEdition}
-              speed={deriveWalkingSpeed(character)}
-              onOpenInventory={() => push({ view: 'equipment' })}
-              onCharacterUpdate={(updates, options = {}) => queueRef.current.patch(updates, options)}
-            />
-          </section>
-        )}
-        {SECTION_TITLES[current.view] && !['core', 'combat', 'equipment', 'skills', 'magic', 'traits'].includes(current.view) && (
-          <div className="hex-sheet__coming" data-testid="hex-coming-soon">
-            <p>{VIEW_TITLES[current.view]} joins the wheel in the next phase.</p>
-            <Link className="hex-sheet__text-button" to={`/characters/${characterId}/classic`}><span className="hex-glass" aria-hidden="true" />Open on the classic sheet</Link>
-          </div>
-        )}
-      </main>
+          )}
+          {current.view === 'dice' && <HexRollHistory history={rollHistory} onClear={() => setRollHistory([])} />}
+          {current.view === 'combat' && character && (
+            <section className="hex-combat-list" aria-label={viewTitle(current, rows)} data-testid="hex-combat-list">
+              <CleanCombatTab
+                getLatestCharacter={latestCharacter}
+                character={character}
+                proficiencyBonus={proficiencyBonusFor(character)}
+                section={COMBAT_GROUPS.find((group) => group.id === current.group)?.sections || ['action', 'other']}
+                onRoll={rollCheck}
+                onCharacterUpdate={patchWithConcentrationGuard}
+                onDiceResult={(entry) => present(entry)}
+              />
+            </section>
+          )}
+          {current.view === 'magic' && magicPanel}
+          {current.view === 'traits' && traitsPanel}
+          {SECTION_TITLES[current.view] && !['core', 'combat', 'equipment', 'skills', 'magic', 'traits'].includes(current.view) && (
+            <div className="hex-sheet__coming" data-testid="hex-coming-soon">
+              <p>{VIEW_TITLES[current.view]} joins the wheel in the next phase.</p>
+              <Link className="hex-sheet__text-button" to={`/characters/${characterId}/classic`}><span className="hex-glass" aria-hidden="true" />Open on the classic sheet</Link>
+            </div>
+          )}
+        </main>
+        </>
+      )}
 
       <footer className="hex-sheet__footer">
         <button type="button" className={`hex-sheet__footer-button${levelUpReady ? ' is-ready' : ''}`} onClick={startLevelUp} data-testid="hex-level-up">
           <span className="hex-glass" aria-hidden="true" />
           <TrendingUp size={18} aria-hidden="true" /> {levelUpReady ? `Level up ready · ${character.level_up_grant.to_level}` : 'Level Up'}
+        </button>
+        <button
+          type="button"
+          className={`hex-sheet__footer-button hex-sheet__footer-button--notes${String(character.notes || '').trim() ? ' has-notes' : ''}`}
+          onClick={() => setShowNotes(true)}
+          aria-haspopup="dialog"
+          data-testid="hex-notes-button"
+        >
+          <span className="hex-glass" aria-hidden="true" />
+          <NotebookPen size={18} aria-hidden="true" /> Notes
         </button>
         <div className="hex-sheet__settings" ref={settingsRef}>
           <button type="button" className="hex-sheet__footer-button hex-sheet__footer-button--icon" onClick={() => setShowSettings((open) => !open)} aria-expanded={showSettings} aria-label="Settings and edit character" data-testid="hex-settings">
@@ -743,6 +863,16 @@ export default function HexCharacterSheet() {
             <div className="hex-sheet__menu" role="menu" aria-label="Character settings">
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/edit`)}>Edit character</button>
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/classic`)}>Open classic sheet</button>
+              <button type="button" role="menuitem" data-testid="hex-settings-help" onClick={() => { setShowSettings(false); setShowHelp(true); }}>How this sheet works</button>
+              {/* Phones have no floating Feedback button on the sheet, so it lives here. */}
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="hex-settings-feedback"
+                onClick={() => { setShowSettings(false); window.dispatchEvent(new Event('rook-feedback-open')); }}
+              >
+                Send feedback
+              </button>
               <p className="hex-sheet__theme-heading" id="hex-theme-heading">Colour theme</p>
               <div className="hex-sheet__themes" role="group" aria-labelledby="hex-theme-heading">
                 {HEX_THEMES.map((entry) => (
@@ -764,11 +894,36 @@ export default function HexCharacterSheet() {
           )}
         </div>
       </footer>
+      <PageHelpTour
+        open={showHelp}
+        title={CHARACTER_SHEET_TOUR.title}
+        steps={CHARACTER_SHEET_TOUR.steps}
+        onClose={() => { setShowHelp(false); settingsRef.current?.querySelector('button')?.focus(); }}
+      />
 
       {showPortrait && (
         <div className="hex-sheet__overlay" role="dialog" aria-modal="true" aria-label={`${identity.name} portrait`} onClick={() => setShowPortrait(false)} onKeyDown={(event) => { if (event.key === 'Escape') setShowPortrait(false); }}>
           <HexPortrait url={portraitUrlFor(character)} name={identity.name} size="large" />
           <button type="button" className="hex-sheet__text-button" autoFocus onClick={() => setShowPortrait(false)}><span className="hex-glass" aria-hidden="true" />Close</button>
+        </div>
+      )}
+
+      {showNotes && (
+        <div
+          className="hex-sheet__overlay hex-notes"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${identity.name} notes`}
+          onClick={() => setShowNotes(false)}
+          onKeyDown={(event) => { if (event.key === 'Escape') setShowNotes(false); }}
+          data-testid="hex-notes-panel"
+        >
+          {/* The classic sheet's own notes editor, so both sheets share one set
+              of notes, one draft and one autosave. Clicks inside stay inside. */}
+          <div className="hex-notes__panel" onClick={(event) => event.stopPropagation()}>
+            <CleanNotesTab character={character} onSaveCharacter={patchThisSheet} />
+            <button type="button" className="hex-sheet__text-button" onClick={() => setShowNotes(false)} data-testid="hex-notes-close"><span className="hex-glass" aria-hidden="true" />Close</button>
+          </div>
         </div>
       )}
 
@@ -799,7 +954,7 @@ export default function HexCharacterSheet() {
           key={rollBurst.rollId}
           rollId={rollBurst.rollId}
           isOpen
-          onClose={() => setRollBurst(null)}
+          onClose={() => { recordShownRoll(); setRollBurst(null); }}
           label={rollBurst.label}
           rolls={(rollBurst.rolls || []).map((roll) => ({
             sides: roll.sides || rollBurst.sides || 20,

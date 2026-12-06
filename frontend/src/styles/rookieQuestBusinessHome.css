@@ -10,7 +10,7 @@
   background:
     radial-gradient(circle at 72% 6%, rgba(113, 201, 255, 0.07), transparent 24rem),
     radial-gradient(circle at 18% 1%, rgba(216, 182, 109, 0.08), transparent 26rem),
-    linear-gradient(180deg, #081521 0%, #0a2342 48%, #050e17 100%);
+    linear-gradient(180deg, #081521 0%, var(--guild-bg) 48%, #050e17 100%);
 }
 
 .rq-business-home main {
@@ -79,7 +79,7 @@
   gap: 10px;
   margin: 26px 0 0;
   color: var(--rq-brand-gold);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.24em;
@@ -97,7 +97,7 @@
 .rq-business-hero h1 {
   margin: 18px 0 0;
   color: var(--rq-brand-text);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(62px, 9vw, 112px);
   font-weight: 700;
   letter-spacing: -0.055em;
@@ -186,7 +186,7 @@
 
 .rq-business-showcase-heading strong {
   color: var(--rq-brand-text);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(27px, 3vw, 38px);
   line-height: 1.07;
 }
@@ -239,7 +239,7 @@
 }
 
 .rq-business-showcase-card small { color: currentColor; opacity: 0.88; }
-.rq-business-showcase-card strong { font-family: 'Cinzel', Georgia, serif; font-size: 18px; }
+.rq-business-showcase-card strong { font-family: var(--rq-font-display); font-size: 18px; }
 .rq-business-showcase-card em { margin-top: 5px; color: rgba(247, 242, 232, 0.34); }
 .rq-business-showcase-card.is-keeper { color: var(--rq-brand-keeper); border-color: rgba(113, 201, 255, 0.24); }
 .rq-business-showcase-card.is-forge { color: var(--rq-brand-forge); border-color: rgba(242, 138, 61, 0.26); }
@@ -261,7 +261,7 @@
 .rq-business-section-heading h2 {
   margin: 10px 0 0;
   color: var(--rq-brand-text);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(36px, 5vw, 58px);
   letter-spacing: -0.045em;
   line-height: 1.02;
@@ -362,7 +362,7 @@
 .rq-business-product-card h3 {
   margin: 4px 0 0;
   color: var(--rq-brand-text);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 27px;
   line-height: 1.04;
 }
@@ -468,7 +468,7 @@
 .rq-forge-lockup h2 {
   margin: 0;
   color: #dac19f;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(52px, 6vw, 78px);
   font-weight: 800;
   letter-spacing: -0.04em;
@@ -669,7 +669,7 @@
 .rq-business-join h2 {
   margin: 5px 0 0;
   color: var(--rq-brand-text);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(24px, 3.4vw, 38px);
   line-height: 1.06;
 }
@@ -728,7 +728,7 @@
 .rq-business-roadmap-rail button small,
 .rq-business-roadmap-rail button em { font-size: 8px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; font-style: normal; }
 .rq-business-roadmap-rail button small { color: rgba(247,242,232,0.34); }
-.rq-business-roadmap-rail button strong { font-family: 'Cinzel', Georgia, serif; font-size: 17px; }
+.rq-business-roadmap-rail button strong { font-family: var(--rq-font-display); font-size: 17px; }
 .rq-business-roadmap-rail button em { margin-top: 16px; color: var(--rail-accent); }
 .rq-business-roadmap-rail button > svg:last-child { align-self: end; color: rgba(247,242,232,0.3); }
 

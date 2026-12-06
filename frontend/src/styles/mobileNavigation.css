@@ -14,7 +14,7 @@
  */
 
 html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] {
-  --rqk-nav-bg: rgba(8, 29, 56, 0.97);
+  --rqk-nav-bg: rgba(var(--guild-bg-rgb), 0.97);
   --rqk-nav-line: rgba(255, 255, 255, 0.10);
   --rqk-nav-ink: rgba(255, 255, 255, 0.68);
   --rqk-nav-ink-strong: #f5f1e8;
@@ -248,6 +248,11 @@ html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='ap
   display: inline-flex;
   width: 28px;
   height: 28px;
+  /* The mark stays 28px; the padding makes the tap target 44px, and the
+     negative margin keeps the bar's layout exactly as it was. */
+  box-sizing: content-box;
+  padding: 8px;
+  margin: -8px;
 }
 
 /* The small "Rookie Quest Keeper" caption is redundant next to the mark. */
@@ -461,5 +466,60 @@ html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='ap
   }
   html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] .rqk-app-rail-nav {
     gap: 0 !important;
+  }
+}
+
+/* ------------------------------------------------- phone held sideways */
+
+/* The screen is wide but very short, so the dock moves to the left edge and
+   the top bar slims down (owner request, 3 December 2026). The limits match
+   layouts/deviceLayout.js. See also styles/phoneLandscape.css. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 960px) {
+  html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] {
+    --rqk-topbar-height: 46px;
+    --rqk-nav-height: 0px;
+    --rqk-landscape-rail: calc(76px + env(safe-area-inset-left, 0px));
+    padding-bottom: 0 !important;
+    padding-left: var(--rqk-landscape-rail) !important;
+  }
+  html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] .rqk-app-rail {
+    inset: 0 auto 0 0 !important;
+    width: var(--rqk-landscape-rail) !important;
+    padding: 6px 4px 6px calc(4px + env(safe-area-inset-left, 0px)) !important;
+    border-top: 0 !important;
+    border-right: 1px solid rgba(var(--guild-c2-rgb), 0.3) !important;
+  }
+  html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] .rqk-app-rail-nav {
+    grid-auto-flow: row !important;
+    grid-auto-columns: auto !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-auto-rows: minmax(52px, auto) !important;
+    align-content: center !important;
+    height: 100% !important;
+    max-width: none !important;
+  }
+  html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] .rqk-app-rail-bottom {
+    display: none !important;
+  }
+  html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] .rqk-app-workspace {
+    padding-bottom: 0 !important;
+  }
+  html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] .rqk-app-shell-content {
+    padding-bottom: 16px !important;
+  }
+  /* Other sheets only show the More panel below 720px wide; a sideways phone
+     is wider than that, so show it here and keep it clear of the dock. */
+  html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] .rqk-app-mobile-more-panel {
+    display: grid !important;
+    gap: 12px !important;
+    inset: auto 8px calc(8px + env(safe-area-inset-bottom, 0px)) calc(var(--rqk-landscape-rail) + 8px) !important;
+    max-height: calc(100dvh - 16px) !important;
+  }
+  html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] .rqk-app-mobile-more-item {
+    justify-content: flex-start !important;
+    text-align: left !important;
+  }
+  html body #root .rqk-app-shell[data-rq-device='mobile'][data-rq-layout-shell='app'] .rqk-app-rail-link > span {
+    font-size: 10px !important;
   }
 }

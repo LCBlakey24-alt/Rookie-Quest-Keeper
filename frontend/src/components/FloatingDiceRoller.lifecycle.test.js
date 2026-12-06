@@ -5,12 +5,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { DICE_DYES } from '@/components/dice3d/diceDyes';
 import { preloadDiceTray3D } from '@/components/dice3d/loadDiceTray3D';
 import FloatingDiceRoller from './FloatingDiceRoller';
+import { requestDiceOpen } from '@/lib/diceOpenRequest';
 
 let mockMountSerial = 0;
 
 jest.mock('@/components/DiceRollFlicker', () => ({
   __esModule: true,
-  default: ({ rollId, dyeId, onReveal }) => {
+  default: ({ rollId, dyeId, onReveal, shape, anchorSelector }) => {
     const React = require('react');
     const [mount] = React.useState(() => ++mockMountSerial);
     return React.createElement(
@@ -20,6 +21,8 @@ jest.mock('@/components/DiceRollFlicker', () => ({
         'data-roll-id': rollId,
         'data-dye-id': dyeId,
         'data-mount': mount,
+        'data-shape': shape,
+        'data-anchor': anchorSelector,
       },
       React.createElement('button', { type: 'button', 'data-testid': 'mock-reveal-roll', onClick: onReveal }, 'Reveal'),
     );
@@ -27,10 +30,12 @@ jest.mock('@/components/DiceRollFlicker', () => ({
 }));
 jest.mock('@/components/dice3d/DiceDyePicker3D', () => ({
   __esModule: true,
-  default: ({ selectedId, onSelect }) => {
+  default: ({ selectedId, onSelect, onConfirm }) => {
     const React = require('react');
     const dyes = require('@/components/dice3d/diceDyes').DICE_DYES;
-    return React.createElement('div', { 'data-testid': 'mock-dye-picker-3d' }, dyes.map(dye => React.createElement(
+    return React.createElement('div', { 'data-testid': 'mock-dye-picker-3d' }, [
+      React.createElement('button', { key: 'confirm', type: 'button', 'data-testid': 'dice-dye-confirm', onClick: onConfirm }, 'Choose'),
+      ...dyes.map(dye => React.createElement(
       'button',
       {
         key: dye.id,
@@ -42,9 +47,11 @@ jest.mock('@/components/dice3d/DiceDyePicker3D', () => ({
         onClick: () => onSelect(dye.id),
       },
       dye.name,
-    )));
+      )),
+    ]);
   },
 }));
+jest.mock('@/components/dice3d/DiceTypePreview3D', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/dice3d/loadDiceTray3D', () => ({
   __esModule: true,
   preloadDiceTray3D: jest.fn(() => Promise.resolve(null)),
@@ -79,10 +86,11 @@ jest.mock('@/lib/liveDisplayBus', () => ({
   subscribeRemoteDisplayState: () => () => {},
 }));
 
-async function openRoller() {
+async function openRoller(confirmStyle = true) {
   render(<MemoryRouter initialEntries={['/']}><FloatingDiceRoller /></MemoryRouter>);
   fireEvent.click(screen.getByTestId('dice-roller-toggle'));
   await screen.findByTestId('mock-dye-picker-3d');
+  if (confirmStyle) fireEvent.click(screen.getByTestId('dice-dye-confirm'));
 }
 
 describe('fresh physical dice presentation', () => {
@@ -109,32 +117,78 @@ describe('fresh physical dice presentation', () => {
   });
 
   test('captures the chosen dye for each roll, not the picker default', async () => {
-    await openRoller();
+    await openRoller(false);
     const moss = DICE_DYES.find(dye => dye.id === 'moss');
     const swatch = screen.getByTestId('dice-dye-moss');
     expect(swatch).toHaveAttribute('data-rq-colour-swatch', 'true');
     expect(swatch.style.getPropertyValue('--swatch-body')).toBe(moss.body);
 
     fireEvent.click(swatch);
+    fireEvent.click(screen.getByTestId('dice-dye-confirm'));
     fireEvent.click(screen.getByTestId('roll-d20-btn'));
     expect(screen.getByTestId('roll-presentation')).toHaveAttribute('data-dye-id', 'moss');
 
+    fireEvent.click(screen.getByRole('button', { name: 'Change style' }));
     fireEvent.click(screen.getByTestId('dice-dye-amber'));
     // The last throw's palette is a snapshot and must not change mid-flight.
     expect(screen.getByTestId('roll-presentation')).toHaveAttribute('data-dye-id', 'moss');
+    fireEvent.click(screen.getByTestId('dice-dye-confirm'));
     fireEvent.click(screen.getByTestId('roll-d20-btn'));
     expect(screen.getByTestId('roll-presentation')).toHaveAttribute('data-dye-id', 'amber');
   });
 
-  test('warms the shared 3D renderer before a global die is chosen', async () => {
+
+  test('Home centre opens a wheel in place without creating a boxed dice panel', async () => {
+    render(<MemoryRouter initialEntries={['/home']}><FloatingDiceRoller /></MemoryRouter>);
+    fireEvent(window, new Event('rq-dice-open'));
+    await screen.findByTestId('mock-dye-picker-3d');
+    const overlay = screen.getByTestId('dice-wheel-overlay');
+    const chooser = screen.getByTestId('dice-roller-panel');
+    expect(overlay.parentElement).toBe(document.body);
+    expect(chooser).toHaveClass('rq-floating-dice__panel--wheel');
+    expect(chooser).toHaveAttribute('aria-label', 'Dice wheel');
+    fireEvent.click(screen.getByTestId('dice-dye-confirm'));
+    expect(screen.getByTestId('global-dice-wheel').querySelectorAll('.guild-wheel__inner-mode')).toHaveLength(3);
+    fireEvent.click(screen.getByTestId('roll-d20-btn'));
+    expect(screen.getByTestId('roll-presentation')).toHaveAttribute('data-shape', 'hex');
+    expect(screen.getByTestId('roll-presentation')).toHaveAttribute('data-anchor', '.rq-dice-wheel-overlay .guild-wheel__svg');
+    fireEvent.click(screen.getByTestId('dice-roller-close'));
+    expect(screen.queryByTestId('dice-wheel-overlay')).not.toBeInTheDocument();
+  });
+
+  test('a Home D20 tap before lazy roller mount opens the dice picker exactly once', async () => {
+    // The wheel chunk isn't mounted yet. An ordinary browser event would be
+    // lost and Home's centre would appear broken on slow phones.
+    requestDiceOpen();
+    const view = render(<MemoryRouter initialEntries={['/home']}><FloatingDiceRoller /></MemoryRouter>);
+    await screen.findByTestId('mock-dye-picker-3d');
+    expect(screen.getAllByTestId('dice-wheel-overlay')).toHaveLength(1);
+    view.unmount();
+    // The request is consumed, not replayed after navigating back to Home.
+    render(<MemoryRouter initialEntries={['/home']}><FloatingDiceRoller /></MemoryRouter>);
+    expect(screen.queryByTestId('dice-wheel-overlay')).not.toBeInTheDocument();
+  });
+
+  test('does not start a second 3D renderer during material selection', async () => {
+    render(<MemoryRouter initialEntries={['/home']}><FloatingDiceRoller /></MemoryRouter>);
+    fireEvent(window, new Event('rq-dice-open'));
+    await screen.findByTestId('mock-dye-picker-3d');
+    expect(preloadDiceTray3D).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('dice-dye-confirm'));
+    expect(screen.getByTestId('global-dice-wheel')).toBeInTheDocument();
+    expect(preloadDiceTray3D).toHaveBeenCalledTimes(1);
+  });
+
+  test('the rail can prewarm on hover without also loading a second scene on opening', async () => {
     render(<MemoryRouter initialEntries={['/home']}><FloatingDiceRoller /></MemoryRouter>);
     const toggle = screen.getByTestId('dice-roller-toggle');
-
     fireEvent.pointerEnter(toggle);
     expect(preloadDiceTray3D).toHaveBeenCalledTimes(1);
-
     fireEvent.click(toggle);
     await screen.findByTestId('mock-dye-picker-3d');
+    expect(preloadDiceTray3D).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('dice-dye-confirm'));
     expect(preloadDiceTray3D).toHaveBeenCalledTimes(2);
   });
 });

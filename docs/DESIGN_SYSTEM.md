@@ -29,6 +29,91 @@ Anything under `90 - Superseded & Legacy` is historical reference only and must 
 If an agent cannot access Google Drive, it must use this document rather than inventing a replacement theme. Do not infer a new palette from old screenshots or existing legacy CSS.
 
 
+## Current visual direction — Slate and Ember (owner choice, 4 December 2026)
+
+The owner felt Midnight Magenta had become "too neon" and not modern or neat.
+After a design research pass and side-by-side mock-ups of the character sheet,
+the owner chose **Slate and Ember**. This is the newest explicit owner
+decision and supersedes the Midnight Magenta and Neon Coast colour, glow and
+heading-font rules below. Layout, wheel shapes, spacing, 44px controls,
+focus, reduced motion, semantic statuses and responsive rules are unchanged.
+
+- **Surfaces:** page `#111214` (flat graphite, `--guild-sky`); shape fill
+  `#1A1B1F` (`--guild-bg`); raised panels `#1F2024`; wells `#141517`. Shapes
+  are told apart by a lightness step and a faint 1px edge
+  (`rgba(255,255,255,0.10)`), not by glow.
+- **Text:** `#EDEDEF`, muted `#9C9CA3`.
+- **One accent, ember `#F2994A`** (brighter `#F5AD6B`; dark label `#1A1206`
+  on a solid ember button). Use it for the primary action, the chosen item
+  and the focus ring. Do not spread it across ordinary boxes.
+- **Glow on one thing only.** Ordinary boxes, tabs and buttons have no glow
+  (`--guild-box-glow` and `--guild-control-glow` are flat). Only chosen,
+  primary and centre shapes get a soft ember inner glow
+  (`--guild-box-glow-hot`). If a screen has several glowing shapes, it is
+  drifting back to neon.
+- **Type:** Inter for headings and text (`--guild-font-display` and
+  `--rq-font-display` are Inter). Cinzel is kept only for the RQK wordmark
+  (`--guild-font-brand`).
+- **Status colours** stay semantic and must always pair with an icon or a
+  word, because ember sits close to the warning amber.
+- The `--rqk-midnight-*` variable names are kept so the campaign pages follow
+  along; their values are now Slate and Ember.
+- The character sheet keeps **Midnight Magenta** as an optional sheet theme
+  for players who prefer it (settings cog → theme).
+
+---
+
+## New visual direction — Midnight Magenta (owner reference, 16 November 2026)
+
+The owner supplied a new dramatic dark-fantasy colour reference: **blackened navy /
+plum behind luminous crimson, hot pink/magenta and violet**, with soft inner
+glow. This newer explicit owner decision takes precedence over the earlier
+Neon Coast colour choices **for the routes included in the staged rollout**.
+It does not replace the existing Guild Command layouts, typography, RQK logo,
+semantic statuses, navigation, or accessibility requirements.
+
+**Phase 1 implementation (PR #934):** My Campaigns and the campaign-specific
+Creation Mode / Live Play Mode chooser only. The opt-in palette is stored as
+`--rqk-midnight-*` variables in `frontend/src/styles/guildTokens.css` and
+applied exclusively by the two route CSS files. All other screens retain
+Neon Coast until their own reviewable, tested rollout.
+
+- Background `#090C20`; panels `#141027`; raised controls `#201332`.
+- Crimson `#F21751`; magenta `#FF1976`; violet `#8C36DD`.
+- White-lilac primary copy `#F7F4FF`; muted copy `#C9BFDC`.
+- Thin accent edges and **inset** only glow: bright controls must not become
+  solid-pink blocks and must not hide text.
+- No altered grid definitions, spacing, breakpoint rules, positioning, input
+  behaviour, icon artwork, functional status colours, or campaign data.
+
+Use the user's supplied fantasy landscape **as colour and light inspiration
+only**; do not copy or incorporate third-party stage artwork. Follow issue
+#932 for later pages and visual acceptance. If the user rejects the visual
+pilot, revert its route-scoped styles without modifying shared app geometry.
+
+**Phase 2 — site-wide (owner request, 17 November 2026):** the owner asked
+for *everything* — the animated hexagon background, the sidebar and every
+inner-glow box — to use Midnight Magenta, together with a **new RQK logo**
+(hexagon mark, crimson → magenta → violet edge). This supersedes the Neon
+Coast colours everywhere; the layout, shape, typography and wheel rules of
+§3–§6a still apply unchanged. In practice:
+
+- The shared `--guild-*` tokens in `guildTokens.css` now hold the Midnight
+  Magenta values: page `#120D27` under the crimson-lit `--rqk-midnight-stage`
+  sky; ordinary glow magenta `#FF1976` → violet `#8C36DD` → indigo `#5A4BFF`;
+  chosen/primary glow crimson `#F21751` → magenta → blush `#FF8FBF`; accent
+  `#FF5C93`. Routes read the tokens, so no route keeps its own blue.
+- `public/rq-polish.css` loads before the bundle, so it repeats the literal
+  values rather than tokens.
+- Semantic statuses keep their own colours (info stays blue `#3C92E0`).
+- Logo files keep their names (`/brand/rqk-hex-logo*.{png,webp}`, the PWA
+  icons and `apple-touch-icon.png`); the icon cache-bust is `?v=20261117-1`.
+
+Where §3 or §4 below names a Neon Coast hex value, read the matching
+`--guild-*` token instead.
+
+---
+
 ## 1. Product identity
 
 Rookie Quest Keeper is a premium TTRPG companion for players and GMs. It should feel like a focused fantasy command journal: dark, readable, practical, app-like and slightly dramatic without becoming theatrical.
@@ -200,9 +285,11 @@ Cards should organise information. Do not create a box around every sentence.
 
 ## 6a. Wheels (owner-approved, 12 November 2026)
 
-Rookie's signature control is the **wheel**: a round ring of wedges inside a hexagon, with a hexagon button in the centre. The `guild-motif/GuildChoiceWheel` component draws one.
+Rookie's signature control is the **wheel**: a round ring of wedges inside a **circle outline**, with a hexagon button in the centre. The `guild-motif/GuildChoiceWheel` component draws one.
 
-- **Not triangular wedges.** The ring is round. The hexagon is only the case around it and the centre button.
+- **Round case (owner decision, 3 December 2026).** The wheel's outer outline is a circle, not a hexagon. This replaces the hexagon case approved on 12 November. The dice window that opens over a wheel is the same circle. The centre button, the back button, portraits, the backdrop and the logo keep their hexagons.
+- **Outer wheel (owner request, 3 December 2026).** A second, fine circle sits just outside the case, and ruler notches fill the gap between the two all the way round: one every 2° (180 in all), longer at 10° and 30°. It stays still while the ring turns and never takes taps (`hex-sheet/WheelNotches`). The dice window covers the case only, so the outer wheel stays visible round a roll.
+- **Not triangular wedges.** The ring is round.
 - **The centre hexagon opens the 3D dice roller.** The one exception is a wheel used to make a choice (race, class, and other creator choices). There the centre is **Confirm**: it confirms the option at the top and moves on, running the same checks as Next.
 - **Selection** is the wedge resting under the pointer at the top. Drag the ring, tap a wedge, or use the arrow keys.
 - **Glow** sits inside each shape, supported by the same fine edge used on the Home wheel: the Neon Coast colours (pink → violet → blue) on ordinary wedges, and peach → pink → gold on the selected wedge, the case and the centre (§3).
@@ -259,6 +346,20 @@ CSS device lanes must agree with these values.
 - No horizontal page scrolling.
 - Dense tab bars scroll horizontally rather than wrap into unusable rows.
 - Important actions remain thumb-friendly.
+
+### Phone held sideways
+
+A touch phone in landscape (at most 960px wide and 520px tall) stays in the
+mobile lane. The screen is wide but very short, so nothing stacks along the
+top and bottom:
+
+- The five-tab dock moves to the left edge and the top bar slims to 46px.
+- The character sheet puts its stats on the left and the wheel on the right.
+- The creator's Previous / Next bar sits on the bottom edge.
+- The floating Feedback button is hidden; Feedback stays in the More menu.
+
+Rules live in `styles/phoneLandscape.css` and the last block of
+`styles/mobileNavigation.css`.
 
 ### Tablet
 

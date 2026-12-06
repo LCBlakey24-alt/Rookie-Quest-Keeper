@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Save,
   UploadCloud,
-  Wand2,
 } from 'lucide-react';
 
 import apiClient from '@/lib/apiClient';
@@ -327,7 +326,7 @@ function ScanSummary({ scan }) {
   if (scan.status === 'scanning') {
     return (
       <div style={styles.scanPanel} role="status" aria-live="polite">
-        <LoaderCircle size={18} color="#79BCE8" />
+        <LoaderCircle size={18} color="#f7b77a" />
         <div>
           <strong style={styles.sectionTitle}>Reading your character sheet…</strong>
           <p style={styles.bodyCopy}>Rook is extracting the details. Nothing is saved until you review the result and press save.</p>
@@ -339,7 +338,7 @@ function ScanSummary({ scan }) {
   if (scan.status === 'error') {
     return (
       <div style={styles.scanPanel} role="alert">
-        <AlertTriangle size={18} color="#f2892f" />
+        <AlertTriangle size={18} color="var(--guild-c1)" />
         <div>
           <strong style={styles.sectionTitle}>Automatic scan did not finish</strong>
           <p style={styles.bodyCopy}>{scan.message || 'You can still fill the character in manually below.'}</p>
@@ -351,7 +350,7 @@ function ScanSummary({ scan }) {
   const confidence = scan.confidence === null ? null : Math.round(scan.confidence * 100);
   return (
     <div style={styles.scanPanel} role="status" aria-live="polite">
-      <CheckCircle2 size={18} color="#79BCE8" />
+      <CheckCircle2 size={18} color="#f7b77a" />
       <div style={{ minWidth: 0 }}>
         <strong style={styles.sectionTitle}>Sheet scanned — now give it a quick review</strong>
         <p style={styles.bodyCopy}>
@@ -495,35 +494,27 @@ export default function CharacterImportPage() {
     <main style={styles.page}>
       <header style={styles.header}>
         <button type="button" onClick={() => navigate('/characters')} style={styles.ghostButton}>
-          <ArrowLeft size={16} color="#79BCE8" /> Characters
+          <ArrowLeft size={16} color="#f7b77a" /> Characters
         </button>
         <div>
-          <p style={styles.eyebrow}>Player tools</p>
-          <h1 style={styles.title}>Turn an existing sheet into a digital character</h1>
-          <p style={styles.subtitle}>Upload a PDF or photo and Rook will read the sheet into Rookie Quest Keeper. You review the result first, then save it as a normal editable character.</p>
+          <h1 style={styles.title}>Import Character</h1>
+          <p style={styles.subtitle}>Upload a PDF or photo. You check it before anything is saved.</p>
         </div>
       </header>
-
-      <section style={styles.notice}>
-        <Wand2 size={19} color="#79BCE8" />
-        <div>
-          <strong style={styles.sectionTitle}>Upload → scan → review → save</strong>
-          <p style={styles.bodyCopy}>Nothing from the scan is saved automatically. Homebrew names and unusual character options are kept as written wherever possible.</p>
-        </div>
-      </section>
 
       <section style={styles.gridTwo}>
         <article style={styles.card}>
           <div style={styles.cardHeader}>
-            <UploadCloud size={22} color="#79BCE8" />
+            <UploadCloud size={22} color="#f7b77a" />
             <div>
               <h2 style={styles.sectionTitle}>Upload a character sheet</h2>
-              <p style={styles.bodyCopy}>PDF, PNG, JPG, and WEBP sheets are scanned automatically. JSON, TXT, and MD files are read directly.</p>
+              <p style={styles.bodyCopy}>PDF, image, JSON or text files.</p>
             </div>
           </div>
           <input
             ref={fileInputRef}
             type="file"
+            aria-label="Upload a character sheet file"
             accept=".json,.txt,.md,.pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
             onChange={handleFile}
             disabled={scan.status === 'scanning'}
@@ -531,14 +522,14 @@ export default function CharacterImportPage() {
             style={{ ...styles.fileInput, opacity: scan.status === 'scanning' ? 0.65 : 1 }}
           />
           {character.source_file_name && (
-            <p style={styles.fileNote}><FileText size={14} color="#79BCE8" /> Source: {character.source_file_name}</p>
+            <p style={styles.fileNote}><FileText size={14} color="#f7b77a" /> Source: {character.source_file_name}</p>
           )}
           <ScanSummary scan={scan} />
         </article>
 
         <article style={styles.card}>
           <div style={styles.cardHeader}>
-            <FileText size={22} color="#79BCE8" />
+            <FileText size={22} color="#f7b77a" />
             <div>
               <h2 style={styles.sectionTitle}>Paste character data instead</h2>
               <p style={styles.bodyCopy}>Useful for exports or notes. JSON works best, or use lines such as <em>Name: Javen</em>, <em>Class: Warlock</em>, <em>STR: 11</em>.</p>
@@ -552,14 +543,14 @@ export default function CharacterImportPage() {
           />
           <div style={styles.rowActions}>
             <button type="button" onClick={() => applyRawText(rawText)} style={styles.primaryButton}>Use pasted text</button>
-            <button type="button" onClick={reset} style={styles.secondaryButton}><RefreshCw size={15} color="#79BCE8" /> Reset</button>
+            <button type="button" onClick={reset} style={styles.secondaryButton}><RefreshCw size={15} color="#f7b77a" /> Reset</button>
           </div>
         </article>
       </section>
 
       <section style={styles.card}>
         <h2 style={styles.sectionTitle}>Core character</h2>
-        <p style={{ ...styles.bodyCopy, marginBottom: 10 }}>These are the three fields required to save. If Rook was unsure about anything, correct it here.</p>
+        <p style={{ ...styles.bodyCopy, marginBottom: 10 }}>Required to save.</p>
         <div style={styles.formGrid}>
           <TextField label="Character name" value={character.name} onChange={(value) => update('name', value)} placeholder="Name" />
           <TextField label="Race / Species" value={character.race} onChange={(value) => update('race', value)} placeholder="Race or species" />
@@ -631,7 +622,7 @@ export default function CharacterImportPage() {
           disabled={saving || !canSave || scan.status === 'scanning'}
           style={{ ...styles.primaryButton, opacity: saving || !canSave || scan.status === 'scanning' ? 0.55 : 1 }}
         >
-          <Save size={16} color="#79BCE8" /> {saving ? 'Saving…' : 'Save Reviewed Character'}
+          <Save size={16} color="#f7b77a" /> {saving ? 'Saving…' : 'Save Reviewed Character'}
         </button>
       </section>
     </main>
@@ -643,7 +634,7 @@ const styles = {
     minHeight: '100vh',
     boxSizing: 'border-box',
     padding: 'clamp(10px, 2.5vw, 24px)',
-    background: '#071522',
+    background: 'var(--guild-bg-deep)',
     color: '#F7F1E7',
     fontFamily: 'var(--rq-body-font, Manrope, Inter, system-ui, sans-serif)',
   },
@@ -653,17 +644,9 @@ const styles = {
     maxWidth: 1180,
     margin: '0 auto 10px',
     padding: 'clamp(10px, 2vw, 14px)',
-    background: '#0C2234',
-    border: '1px solid rgba(242, 137, 47,.18)',
+    background: 'var(--guild-bg)',
+    border: '1px solid rgba(var(--guild-c1-rgb), .18)',
     borderRadius: 7,
-  },
-  eyebrow: {
-    margin: 0,
-    color: '#F7F1E7',
-    letterSpacing: '0.1em',
-    textTransform: 'uppercase',
-    fontSize: 10,
-    fontWeight: 900,
   },
   title: {
     margin: '2px 0 5px',
@@ -692,23 +675,11 @@ const styles = {
     width: 'min(1180px, 100%)',
     boxSizing: 'border-box',
     margin: '0 auto 8px',
-    background: '#112A40',
-    border: '1px solid rgba(242, 137, 47,.18)',
+    background: 'var(--guild-panel)',
+    border: '1px solid rgba(var(--guild-c1-rgb), .18)',
     borderRadius: 7,
     padding: 'clamp(10px, 2vw, 13px)',
     boxShadow: 'none',
-  },
-  notice: {
-    width: 'min(1180px, 100%)',
-    boxSizing: 'border-box',
-    display: 'flex',
-    gap: 9,
-    alignItems: 'flex-start',
-    margin: '0 auto 8px',
-    background: 'rgba(121,188,232,.08)',
-    border: '1px solid rgba(242, 137, 47,.18)',
-    borderRadius: 7,
-    padding: 11,
   },
   cardHeader: {
     display: 'flex',
@@ -754,8 +725,8 @@ const styles = {
     width: '100%',
     boxSizing: 'border-box',
     borderRadius: 5,
-    border: '1px solid rgba(242, 137, 47,.18)',
-    background: '#071A29',
+    border: '1px solid rgba(var(--guild-c1-rgb), .18)',
+    background: 'var(--guild-bg-deep)',
     color: '#F7F1E7',
     padding: '8px 9px',
     font: 'inherit',
@@ -767,8 +738,8 @@ const styles = {
     boxSizing: 'border-box',
     padding: 9,
     borderRadius: 5,
-    border: '1px dashed rgba(242, 137, 47,.32)',
-    background: '#071A29',
+    border: '1px dashed rgba(var(--guild-c1-rgb), .32)',
+    background: 'var(--guild-bg-deep)',
     color: '#F7F1E7',
   },
   fileNote: {
@@ -786,8 +757,8 @@ const styles = {
     marginTop: 9,
     padding: 10,
     borderRadius: 5,
-    border: '1px solid rgba(121,188,232,.28)',
-    background: '#071A29',
+    border: '1px solid rgba(var(--guild-c2-rgb), .28)',
+    background: 'var(--guild-bg-deep)',
     color: '#F7F1E7',
   },
   warningList: {
@@ -811,11 +782,11 @@ const styles = {
     fontWeight: 900,
   },
   reviewPill: {
-    border: '1px solid #f2892f',
+    border: '1px solid var(--guild-c1)',
     borderRadius: 999,
     padding: '3px 7px',
     color: '#F7F1E7',
-    background: '#112A40',
+    background: 'var(--guild-panel)',
     fontSize: 10,
     fontWeight: 850,
     textTransform: 'capitalize',
@@ -832,10 +803,10 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    border: '1px solid #f2892f',
+    border: '1px solid var(--guild-c1)',
     borderRadius: 5,
     padding: '0 11px',
-    background: '#112A40',
+    background: 'var(--guild-panel)',
     color: '#F7F1E7',
     fontWeight: 900,
     cursor: 'pointer',
@@ -847,10 +818,10 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    border: '1px solid rgba(242, 137, 47,.18)',
+    border: '1px solid rgba(var(--guild-c1-rgb), .18)',
     borderRadius: 5,
     padding: '0 11px',
-    background: '#112A40',
+    background: 'var(--guild-panel)',
     color: '#F7F1E7',
     fontWeight: 850,
     cursor: 'pointer',
@@ -862,10 +833,10 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 7,
-    border: '1px solid rgba(242, 137, 47,.18)',
+    border: '1px solid rgba(var(--guild-c1-rgb), .18)',
     borderRadius: 5,
     padding: '0 10px',
-    background: '#112A40',
+    background: 'var(--guild-panel)',
     color: '#F7F1E7',
     fontWeight: 850,
     cursor: 'pointer',
@@ -882,8 +853,8 @@ const styles = {
     justifyContent: 'space-between',
     gap: 8,
     flexWrap: 'wrap',
-    background: '#0C2234',
-    border: '1px solid rgba(242, 137, 47,.28)',
+    background: 'var(--guild-bg)',
+    border: '1px solid rgba(var(--guild-c1-rgb), .28)',
     borderRadius: 7,
     padding: 10,
     boxShadow: 'none',
