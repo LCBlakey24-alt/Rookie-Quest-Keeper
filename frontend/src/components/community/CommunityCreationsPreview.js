@@ -15,7 +15,7 @@ export default function CommunityCreationsPreview() {
           <p style={{ color: 'var(--guild-muted)', lineHeight: 1.6 }}>Homebrew shared by other players. The public gallery is still being built.</p>
         </div>
         <p style={{ display: 'flex', alignItems: 'center', gap: 9, color: 'var(--guild-muted)', fontSize: 13 }}><ShieldCheck size={18} color="var(--guild-hi)" /> Your private creations are never published automatically.</p>
-        <Link to="/home" className="hb-back" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, width: 'fit-content', color: 'var(--guild-hi)' }}><ArrowLeft size={17} /> Back to Home</Link>
+        <Link to="/home" className="hb-back" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, width: 'fit-content', color: 'var(--guild-hi)' }}><ArrowLeft size={17} /> Back to Home</Link>
       </section>
     </main>
   );

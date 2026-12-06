@@ -167,14 +167,18 @@
   min-width: 0 !important;
 }
 
+#root .account-password-wrap input {
+  padding-right: 48px !important;
+}
+
 #root .account-password-toggle {
   position: absolute !important;
   top: 50% !important;
-  right: 2px !important;
-  width: 38px !important;
-  min-width: 38px !important;
-  height: 38px !important;
-  min-height: 38px !important;
+  right: 0 !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 44px !important;
+  min-height: 44px !important;
   padding: 0 !important;
   transform: translateY(-50%) !important;
   background: transparent !important;
