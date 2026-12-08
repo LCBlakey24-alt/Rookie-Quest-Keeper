@@ -58,3 +58,51 @@ describe('Guild Ledger GM tool finder', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });
+
+jest.mock('@/lib/apiClient', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() } }));
+
+describe('finding campaign records by name', () => {
+  const apiClient = require('@/lib/apiClient').default;
+
+  beforeEach(() => {
+    apiClient.get.mockReset();
+    apiClient.get.mockImplementation(async (url) => ({
+      data: {
+        '/campaigns/c1/npcs': [{ id: 'n1', name: 'Mara Quill' }],
+        '/campaigns/c1/locations': [{ id: 'l1', name: 'Balderin Docks' }],
+        '/campaigns/c1/quests': [{ id: 'q1', title: 'The Missing Quill' }],
+      }[url] || [],
+    }));
+  });
+
+  test('a name finds NPCs, places and quests, and choosing one opens its tab without writing anything', async () => {
+    const onSelect = jest.fn();
+    render(<CampaignToolFinder campaignId="c1" campaignName="Test" activeTab="command-centre" onSelect={onSelect} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find a campaign tool' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'quill' } });
+    expect(await screen.findByTestId('finder-record-npc-Mara Quill')).toHaveTextContent('NPC · opens NPCs');
+    expect(screen.getByTestId('finder-record-quest-The Missing Quill')).toBeInTheDocument();
+    expect(screen.getByText('In this campaign')).toBeInTheDocument();
+    expect(screen.queryByTestId('finder-record-location-Balderin Docks')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('finder-record-quest-The Missing Quill'));
+    expect(onSelect).toHaveBeenCalledWith('story-arcs');
+    expect(apiClient.get).toHaveBeenCalledTimes(3);
+    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(apiClient.put).not.toHaveBeenCalled();
+  });
+
+  test('Enter reaches a record when no tool matches, and the library is read only once', async () => {
+    const onSelect = jest.fn();
+    render(<CampaignToolFinder campaignId="c1" campaignName="Test" activeTab="command-centre" onSelect={onSelect} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find a campaign tool' }));
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: 'balderin' } });
+    await screen.findByTestId('finder-record-location-Balderin Docks');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledWith('maps');
+    fireEvent.click(screen.getByRole('button', { name: 'Find a campaign tool' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'mara' } });
+    expect(await screen.findByTestId('finder-record-npc-Mara Quill')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledTimes(3);
+  });
+});
