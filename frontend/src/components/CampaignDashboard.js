@@ -381,6 +381,7 @@ export default function CampaignDashboard() {
           <div className="gm-header-actions campaign-dashboard-actions">
             <CampaignToolFinder
               key={campaignId}
+              campaignId={campaignId}
               campaignName={campaign.name}
               activeTab={activeTab}
               onSelect={handleTabClick}
