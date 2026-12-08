@@ -817,6 +817,13 @@ html body #root .hex-spell__cast text { fill: var(--hex-text); font: 800 40px/1 
 .hex-trait__name strong { font: 700 1rem/1.2 var(--hex-title-font); overflow-wrap: anywhere; }
 .hex-trait__name small { color: var(--hex-muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 .hex-trait p { margin: 0; color: var(--hex-text); font-size: 0.9rem; line-height: 1.45; }
+.hex-traits__search {
+  min-height: 44px; width: 100%; box-sizing: border-box; padding: 0 12px; font: inherit; font-size: 16px;
+  color: var(--hex-text); background: var(--hex-bg); border: 1px solid var(--hex-resting-edge); border-radius: 10px;
+}
+.hex-traits__count { margin: 0; color: var(--hex-muted); font-size: 0.85rem; text-align: center; }
+/* Kept in the page (empty) so screen readers hear the count when a search starts; no gap while empty. */
+.hex-traits__count:empty { margin-top: -10px; }
 .hex-traits__empty { margin: 0; text-align: center; color: var(--hex-muted); font-size: 0.9rem; }
 .hex-traits__more { justify-self: center; }
 /* Trait names are text, not buttons to look at: no pressed tint. */

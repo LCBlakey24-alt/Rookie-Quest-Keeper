@@ -17,6 +17,8 @@ const EMPTY = {
  * Species), Feats or Background, and the traits from it are listed below:
  * a few key facts, then each trait by name. Tap a trait to read it.
  * "All details" opens the full class page (resources, homebrew, checks).
+ * The search box looks through every section at once by name, tag and text;
+ * it only narrows what is shown and never changes the character.
  */
 export default function HexTraitsView({ character, classFeatureSummary = [], rulesEdition = '2014', onMore, moreOpen = false }) {
   const snapshot = useMemo(() => deriveCharacterSnapshot(character), [character]);
@@ -27,7 +29,16 @@ export default function HexTraitsView({ character, classFeatureSummary = [], rul
   );
   const [sectionId, setSectionId] = useState('class');
   const [open, setOpen] = useState(null);
+  const [query, setQuery] = useState('');
   const current = sections.find((section) => section.id === sectionId) || sections[0];
+  const needle = query.trim().toLowerCase();
+  const searching = needle.length > 0;
+  const shown = useMemo(() => {
+    if (!searching) return current.items.map((item) => ({ item, sectionId: current.id }));
+    return sections.flatMap((section) => section.items
+      .filter((item) => [item.name, item.tag, item.description].some((text) => String(text || '').toLowerCase().includes(needle)))
+      .map((item) => ({ item: { ...item, tag: [section.label, item.tag].filter(Boolean).join(' · ') }, sectionId: section.id })));
+  }, [searching, needle, sections, current]);
 
   return (
     <section className="hex-traits" aria-label="Traits and feats" data-testid="hex-traits">
@@ -42,15 +53,27 @@ export default function HexTraitsView({ character, classFeatureSummary = [], rul
         />
       </div>
       <div className="hex-traits__list" data-testid="hex-traits-list">
-        {current.facts.length > 0 && (
+        <input
+          type="search"
+          className="hex-traits__search"
+          value={query}
+          onChange={(event) => { setQuery(event.target.value); setOpen(null); }}
+          placeholder="Search all traits and feats"
+          aria-label="Search all traits and feats"
+          data-testid="hex-traits-search"
+        />
+        <p className="hex-traits__count" role="status" data-testid="hex-traits-count">
+          {searching && (shown.length ? `${shown.length} ${shown.length === 1 ? 'match' : 'matches'}` : `No traits match “${query.trim()}”.`)}
+        </p>
+        {!searching && current.facts.length > 0 && (
           <dl className="hex-traits__facts" data-testid="hex-traits-facts">
             {current.facts.map((fact) => (
               <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>
             ))}
           </dl>
         )}
-        {current.items.length ? current.items.map((item, index) => {
-          const key = `${current.id}-${item.name}-${index}`;
+        {shown.length ? shown.map(({ item, sectionId: itemSection }, index) => {
+          const key = `${itemSection}-${item.name}-${index}`;
           const isOpen = open === key;
           return (
             <article key={key} className={`hex-trait${isOpen ? ' is-open' : ''}`} data-testid={`hex-trait-${item.name}`}>
@@ -61,7 +84,7 @@ export default function HexTraitsView({ character, classFeatureSummary = [], rul
               {isOpen && item.description && <p>{item.description}</p>}
             </article>
           );
-        }) : <p className="hex-traits__empty">{EMPTY[current.id]}</p>}
+        }) : !searching && <p className="hex-traits__empty">{EMPTY[current.id]}</p>}
         {onMore && (
           <button type="button" className="hex-sheet__text-button hex-traits__more" onClick={onMore} aria-expanded={moreOpen} data-testid="hex-traits-more">
             <span className="hex-glass" aria-hidden="true" />
