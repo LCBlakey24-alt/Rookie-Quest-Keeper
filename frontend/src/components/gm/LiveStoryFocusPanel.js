@@ -96,4 +96,4 @@ const eyebrowStyle = { margin: '0 0 2px', color: rq.muted, fontSize: 10, fontWei
 const titleStyle = { display: 'block', color: rq.text, fontSize: 15, fontWeight: 950, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 const textStyle = { margin: '3px 0 0', color: rq.soft, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, lineHeight: 1.3 };
 const nextStyle = { margin: '5px 0 0', color: rq.text, fontSize: 13, fontWeight: 900, lineHeight: 1.3 };
-const secondaryButtonStyle = { minHeight: 34, border: `1px solid ${rq.line}`, background: rq.card, color: rq.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
+const secondaryButtonStyle = { minHeight: 44, border: `1px solid ${rq.line}`, background: rq.card, color: rq.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };

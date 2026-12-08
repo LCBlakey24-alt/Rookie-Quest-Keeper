@@ -32,7 +32,7 @@
 .rqk-live-quests__empty { margin: 0; color: var(--guild-text-muted, #c9c3e6); }
 .rqk-live-quests__link {
   border: 0; background: none; padding: 0; color: var(--guild-c1, #f2994a); font: inherit; font-weight: 700;
-  text-decoration: underline; cursor: pointer; min-height: 32px;
+  text-decoration: underline; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center;
 }
 @media (max-width: 560px) {
   .rqk-live-quests__run { width: 100%; justify-content: center; }
