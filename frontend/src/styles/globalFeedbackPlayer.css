@@ -2,7 +2,7 @@
    admin feedback experience without changing the Admin feedback workspace. */
 
 #root [data-testid='global-feedback-btn'][data-testid] {
-  min-height: 40px !important;
+  min-height: 44px !important;
   padding: 0 11px !important;
   border: 1px solid var(--guild-c1) !important;
   border-radius: 5px !important;
@@ -73,7 +73,7 @@
 #root [data-testid='global-feedback-modal'][data-testid] input,
 #root [data-testid='global-feedback-modal'][data-testid] select,
 #root [data-testid='global-feedback-modal'][data-testid] textarea {
-  min-height: 40px !important;
+  min-height: 44px !important;
   border: 1px solid rgba(var(--guild-c1-rgb), .18) !important;
   border-radius: 5px !important;
   background: var(--guild-bg-deep) !important;
@@ -98,7 +98,7 @@
 }
 
 #root [data-testid='global-feedback-modal'][data-testid] button {
-  min-height: 40px !important;
+  min-height: 44px !important;
   border-radius: 5px !important;
   background: var(--guild-panel) !important;
   background-image: none !important;
