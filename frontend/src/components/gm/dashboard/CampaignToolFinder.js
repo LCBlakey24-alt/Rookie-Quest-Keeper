@@ -1,21 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Command, MapPin, ScrollText, Search, UserRound, X } from 'lucide-react';
-import apiClient from '@/lib/apiClient';
-import { buildMentionIndex, mentionMatches, MENTION_KINDS } from '@/lib/mentions';
+import { loadCampaignRecords } from '@/lib/campaignRecords';
+import { mentionMatches, MENTION_KINDS } from '@/lib/mentions';
 import { findCampaignTools } from './campaignToolSearch';
 import './CampaignToolFinder.css';
 
 const RECORD_ICONS = { npc: UserRound, location: MapPin, quest: ScrollText };
-
-/** Read-only: this campaign's NPCs, places and quests. A list that fails to load is just empty. */
-async function loadCampaignRecords(campaignId) {
-  const read = (path) => apiClient.get(`/campaigns/${campaignId}/${path}`)
-    .then((response) => (Array.isArray(response.data) ? response.data : []))
-    .catch(() => []);
-  const [npcs, locations, quests] = await Promise.all([read('npcs'), read('locations'), read('quests')]);
-  return buildMentionIndex({ npcs, locations, quests });
-}
 
 /**
  * One campaign-scoped doorway to every GM workspace, and to the NPCs, places

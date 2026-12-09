@@ -15,6 +15,7 @@ import { currentCombatAccount, readCombatCheckpoint } from '@/components/combat/
 import { useDeviceLayout } from '@/layouts/deviceLayout';
 import './LiveSessionGridMode.css';
 import LiveActiveQuests from '@/components/gm/LiveActiveQuests';
+import LiveCampaignFinder from './LiveCampaignFinder';
 
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 const rq = {
@@ -281,6 +282,8 @@ function RunScreen({ campaignId, recentTools, onSelect, scenarios = [], players 
       <h2 style={srOnlyStyle}>Live Play</h2>
 
       <LivePartyRow players={players} onOpenParty={() => onSelect('party')} />
+
+      <LiveCampaignFinder campaignId={campaignId} onOpenTool={toolId => onSelect(toolId)} />
 
       <section className="rqk-live-grid__session-brief" aria-label="Session at a glance">
         <div className="rqk-live-grid__brief-copy">
