@@ -31,6 +31,8 @@ If an agent cannot access Google Drive, it must use this document rather than in
 
 ## Current visual direction — Slate and Ember (owner choice, 4 December 2026)
 
+Short brand summary for other sites, print and partners: [`BRAND_PROFILE.md`](./BRAND_PROFILE.md) (machine-readable: [`brand/keeper-brand-tokens.json`](./brand/keeper-brand-tokens.json)).
+
 The owner felt Midnight Magenta had become "too neon" and not modern or neat.
 After a design research pass and side-by-side mock-ups of the character sheet,
 the owner chose **Slate and Ember**. This is the newest explicit owner
