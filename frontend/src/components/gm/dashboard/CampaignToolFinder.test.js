@@ -86,6 +86,7 @@ describe('finding campaign records by name', () => {
     expect(screen.queryByTestId('finder-record-location-Balderin Docks')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('finder-record-quest-The Missing Quill'));
     expect(onSelect).toHaveBeenCalledWith('story-arcs');
+    expect(JSON.parse(localStorage.getItem('gm.prepFocus.c1'))).toEqual({ kind: 'quest', id: 'q1' });
     expect(apiClient.get).toHaveBeenCalledTimes(3);
     expect(apiClient.post).not.toHaveBeenCalled();
     expect(apiClient.put).not.toHaveBeenCalled();

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowRight, Command, MapPin, ScrollText, Search, UserRound, X } from 'lucide-react';
 import { loadCampaignRecords } from '@/lib/campaignRecords';
 import { mentionMatches, MENTION_KINDS } from '@/lib/mentions';
+import { requestPrepFocus } from '@/lib/prepFocus';
 import { findCampaignTools } from './campaignToolSearch';
 import './CampaignToolFinder.css';
 
@@ -49,6 +50,7 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
     setOpen(false);
     setQuery('');
     setActiveIndex(0);
+    if (item.record) requestPrepFocus(campaignId, item.record);
     onSelect(item.tab);
     triggerRef.current?.focus();
   };

@@ -30,6 +30,7 @@ import EmptyState from '@/components/EmptyState';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
 import RookFormFillPanel from '@/components/RookFormFillPanel';
 import apiClient from '@/lib/apiClient';
+import { takePrepFocus } from '@/lib/prepFocus';
 
 const fontStack = 'var(--rq-body-font, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 
@@ -167,6 +168,13 @@ function LocationsTab({ campaignId }) {
   const [lastGenerated, setLastGenerated] = useState(null);
   const [generationType, setGenerationType] = useState('location');
   const [selectedLocationForPlace, setSelectedLocationForPlace] = useState('');
+  const [scrollToId, setScrollToId] = useState('');
+
+  useEffect(() => {
+    if (!scrollToId || loading) return;
+    document.querySelector(`[data-testid="location-card-${scrollToId}"]`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    setScrollToId('');
+  }, [scrollToId, loading]);
 
   useEffect(() => {
     fetchLocations();
@@ -176,7 +184,16 @@ function LocationsTab({ campaignId }) {
     try {
       setLoading(true);
       const response = await apiClient.get(`/campaigns/${campaignId}/locations`);
-      setLocations(Array.isArray(response.data) ? response.data : []);
+      const loaded = Array.isArray(response.data) ? response.data : [];
+      setLocations(loaded);
+      // A place picked in the campaign finder or an @mention: open its card.
+      const focusId = takePrepFocus(campaignId, 'location');
+      if (focusId && loaded.some(location => location.id === focusId)) {
+        setSearchTerm('');
+        setTypeFilter('all');
+        setExpandedLocations(prev => ({ ...prev, [focusId]: true }));
+        setScrollToId(focusId);
+      }
     } catch (error) {
       toast.error(error?.response?.data?.detail || 'Failed to load locations');
     } finally {

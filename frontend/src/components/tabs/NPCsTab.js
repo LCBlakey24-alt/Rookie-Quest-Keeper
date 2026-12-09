@@ -14,6 +14,7 @@ import RookFormFillPanel from '@/components/RookFormFillPanel';
 import { matchesNpcSearch } from '@/lib/npcRosterSearch';
 import './NPCsTab.css';
 import HexLoader from '@/components/guild-motif/HexLoader';
+import { takePrepFocus } from '@/lib/prepFocus';
 
 const NPC_BASIC_FIELDS = [
   { name: 'name', label: 'Name', type: 'text' },
@@ -73,7 +74,10 @@ function NPCsTab({ campaignId, onOpenCreate }) {
       if (activeCampaignRef.current !== requestedCampaign) return;
       if (!Array.isArray(response.data)) throw new Error('Invalid NPC response');
       setNpcs(response.data);
-      setSelectedNpcId(previous => response.data.some(npc => npc.id === previous) ? previous : (response.data[0]?.id || ''));
+      const focusId = takePrepFocus(requestedCampaign, 'npc');
+      const focusFound = focusId && response.data.some(npc => npc.id === focusId);
+      if (focusFound) setSearchTerm('');
+      setSelectedNpcId(previous => (focusFound ? focusId : response.data.some(npc => npc.id === previous) ? previous : (response.data[0]?.id || '')));
       setLoadError(false);
     } catch (error) {
       if (activeCampaignRef.current !== requestedCampaign) return;
