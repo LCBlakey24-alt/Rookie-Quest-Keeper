@@ -1,0 +1,50 @@
+[
+  {
+    "edition": "2014",
+    "mode": "Colour",
+    "pages": 8,
+    "fields": 504,
+    "form_persisted": true,
+    "widget_overlaps": 0,
+    "text_over_field": 0,
+    "text_text_overlaps": 0,
+    "off_palette_colours": 0,
+    "pdf_kb": 804
+  },
+  {
+    "edition": "2014",
+    "mode": "BW",
+    "pages": 8,
+    "fields": 504,
+    "form_persisted": true,
+    "widget_overlaps": 0,
+    "text_over_field": 0,
+    "text_text_overlaps": 0,
+    "off_palette_colours": 0,
+    "pdf_kb": 622
+  },
+  {
+    "edition": "2024",
+    "mode": "Colour",
+    "pages": 8,
+    "fields": 504,
+    "form_persisted": true,
+    "widget_overlaps": 0,
+    "text_over_field": 0,
+    "text_text_overlaps": 0,
+    "off_palette_colours": 0,
+    "pdf_kb": 803
+  },
+  {
+    "edition": "2024",
+    "mode": "BW",
+    "pages": 8,
+    "fields": 504,
+    "form_persisted": true,
+    "widget_overlaps": 0,
+    "text_over_field": 0,
+    "text_text_overlaps": 0,
+    "off_palette_colours": 0,
+    "pdf_kb": 621
+  }
+]

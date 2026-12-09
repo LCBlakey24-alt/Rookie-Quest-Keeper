@@ -1,3 +1,5 @@
+> **Superseded look:** V7 is kept as history. The current Slate and Ember version of these PDFs, with identical form fields, is [V8](../character-sheet-v8/HANDOFF.md).
+
 # Rookie Quest Keeper — character-sheet V7 handoff
 
 **Archived:** 15 November 2026. **Status:** reviewed, editable A4 prototype; **NOT** wired into live Keeper. All files in this directory are actual checked-in GitHub files, including PDF binaries. Do not treat them as existing production UI or as automatic rules calculators.
