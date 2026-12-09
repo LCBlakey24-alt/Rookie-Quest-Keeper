@@ -8,25 +8,23 @@
  * for boxes). Selected things glow stronger.
  */
 .hex-sheet {
-  /* Defaults are Guild Ledger Brass; hexThemes.js sets the chosen theme inline. */
-  --hex-bg: #0b1520;
-  --hex-bg-rgb: 11, 21, 32;
-  --hex-glow-rgb: 201, 162, 74;
-  --hex-muted-rgb: 205, 191, 158;
-  --hex-hi: #ecd08a;
-  --hex-sub: #d9b86a;
+  /* Defaults are Slate and Ember (the app's look); hexThemes.js sets the
+     chosen theme inline. */
+  --hex-bg: #1a1b1f;
+  --hex-bg-rgb: 26, 27, 31;
+  --hex-glow-rgb: 242, 153, 74;
+  --hex-muted-rgb: 156, 156, 163;
+  --hex-hi: #f5ad6b;
+  --hex-sub: #f7b77a;
   --hex-title-font: 'Inter', system-ui, sans-serif;
-  --hex-panel: #0f2438;
-  --hex-panel-2: #123a4a;
-  --hex-teal: #145a66;
-  --hex-orange: #c9a24a;
-  --hex-orange-soft: rgba(201, 162, 74, 0.55);
-  /* Ordinary wedges glow light blue inside; the chosen wedge, the case and
-     the centre glow in the theme's accent (DESIGN_SYSTEM §6a). */
-  --hex-cool: #6fb8ff;
-  --hex-cool-soft: rgba(111, 184, 255, 0.5);
-  --hex-text: #f4ead2;
-  --hex-muted: #cdbf9e;
+  --hex-orange: #f2994a;
+  --hex-orange-soft: rgba(255, 255, 255, 0.16);
+  /* Ordinary wedges carry a neutral edge; the chosen wedge, the case and
+     the centre use the theme's accent (DESIGN_SYSTEM §6a). */
+  --hex-cool: #8a8b94;
+  --hex-cool-soft: rgba(255, 255, 255, 0.14);
+  --hex-text: #ededef;
+  --hex-muted: #9c9ca3;
   --hex-line: rgba(var(--hex-glow-rgb), 0.22);
   --hex-resting-edge: var(--hex-orange-soft);
   --hex-glow: inset 0 0 14px rgba(var(--hex-glow-rgb), 0.26), inset 0 0 3px rgba(var(--hex-glow-rgb), 0.32);
@@ -278,7 +276,7 @@ body:has(.hex-sheet) .rq-floating-dice:not(.has-group-check-request) .rq-floatin
 
 .hex-sheet__overlay {
   position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-  background: rgba(4, 10, 18, 0.88) !important;
+  background: rgba(var(--hex-bg-rgb), 0.94) !important;
   border: 0 !important;
 }
 
@@ -403,11 +401,20 @@ body:has(.hex-sheet) .rq-floating-dice:not(.has-group-check-request) .rq-floatin
 .hex-combat-list .clean-sheet-action-card strong { font-size: .98rem; font-weight: 800; }
 .hex-combat-list .clean-sheet-action-card > span:not(.clean-sheet-action-type) { font-size: .82rem; color: var(--hex-muted); line-height: 1.35; }
 .hex-combat-list .clean-sheet-action-type {
-  font-size: .66rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hex-sub, var(--hex-sub));
+  font-size: .66rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hex-sub);
+  /* One line: a wrapped label turns the round pill into a blob. */
+  max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  justify-self: start; align-self: start; height: auto; line-height: 1.4;
+  border-color: rgba(var(--hex-glow-rgb), 0.28); background: rgba(var(--hex-glow-rgb), 0.08);
 }
 .hex-combat-list .clean-sheet-attack-card-top { display: grid; gap: 2px; }
 .hex-combat-list .clean-sheet-attack-details { font-size: .8rem; color: var(--hex-muted); }
-.hex-combat-list .clean-sheet-attack-stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.hex-combat-list .clean-sheet-attack-stat-row {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; background: transparent;
+}
+/* To hit and damage side by side; the details (damage type, effects) get the
+   full width underneath so words like "bludgeoning" are not split. */
+.hex-combat-list .clean-sheet-attack-detail-box { grid-column: 1 / -1; min-height: 0 !important; }
 .hex-combat-list .clean-sheet-attack-stat-box {
   display: grid; gap: 1px; justify-items: center; min-height: 52px; padding: 6px 4px; border-radius: 8px;
   border: 0 !important; outline: 1px solid var(--hex-orange-soft); outline-offset: -1px; box-shadow: var(--hex-glow);
