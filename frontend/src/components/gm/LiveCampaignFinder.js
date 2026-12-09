@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, MapPin, ScrollText, Search, UserRound } from 'lucide-react';
-import { loadCampaignRecords } from '@/lib/campaignRecords';
+import { ArrowRight, FileText, MapPin, ScrollText, Search, Swords, UserRound } from 'lucide-react';
+import { FINDER_KINDS, loadCampaignRecords } from '@/lib/campaignRecords';
 import { persistLivePlayHandoff } from '@/lib/livePlayHandoffs';
-import { mentionMatches, MENTION_KINDS } from '@/lib/mentions';
+import { mentionMatches } from '@/lib/mentions';
 import './LiveCampaignFinder.css';
 
-const ICONS = { npc: UserRound, location: MapPin, quest: ScrollText };
-// Which Live Play tool shows each kind of record.
-export const LIVE_TOOL_FOR_KIND = { npc: 'npcs', location: 'maps', quest: 'story' };
+const ICONS = { npc: UserRound, location: MapPin, quest: ScrollText, encounter: Swords, handout: FileText };
 
 /**
  * Tell the Live Play tool which record to open, using the hand-offs those
@@ -22,12 +20,17 @@ export function handOffRecord(storage, campaignId, record) {
   } else if (record.kind === 'quest' && record.id) {
     persistLivePlayHandoff(storage, `gm.liveQuestFocus.${campaignId}`, record.id);
   }
-  return LIVE_TOOL_FOR_KIND[record.kind];
+  return FINDER_KINDS[record.kind]?.liveTool;
+}
+
+/** Options for the Live Play tool: an encounter opens straight in Encounter Review. */
+export function toolOptionsFor(record) {
+  return record.kind === 'encounter' && record.id ? { encounterId: record.id } : {};
 }
 
 /**
  * "Find in campaign" on the Live Play run screen: type part of a name and
- * open that NPC, place or quest straight away. Records are only read.
+ * open that NPC, place, quest, encounter or handout straight away. Records are only read.
  */
 export default function LiveCampaignFinder({ campaignId, onOpenTool }) {
   const [query, setQuery] = useState('');
@@ -48,7 +51,7 @@ export default function LiveCampaignFinder({ campaignId, onOpenTool }) {
     try { storage = window.localStorage; } catch { /* private mode */ }
     const tool = handOffRecord(storage, campaignId, record);
     setQuery('');
-    onOpenTool?.(tool);
+    onOpenTool?.(tool, toolOptionsFor(record));
   };
 
   return (
@@ -60,8 +63,8 @@ export default function LiveCampaignFinder({ campaignId, onOpenTool }) {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter' && matches[0]) { event.preventDefault(); open(matches[0]); } }}
-          placeholder="Find an NPC, place or quest"
-          aria-label="Find an NPC, place or quest"
+          placeholder="Find an NPC, place, quest or encounter"
+          aria-label="Find in campaign"
           autoComplete="off"
         />
       </label>
@@ -81,7 +84,7 @@ export default function LiveCampaignFinder({ campaignId, onOpenTool }) {
                   >
                     <Icon size={16} aria-hidden="true" />
                     <strong>{record.name}</strong>
-                    <small>{MENTION_KINDS[record.kind].label}</small>
+                    <small>{FINDER_KINDS[record.kind].label}</small>
                     <ArrowRight size={15} aria-hidden="true" />
                   </button>
                 );

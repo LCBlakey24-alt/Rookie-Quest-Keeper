@@ -71,6 +71,7 @@ describe('finding campaign records by name', () => {
         '/campaigns/c1/npcs': [{ id: 'n1', name: 'Mara Quill' }],
         '/campaigns/c1/locations': [{ id: 'l1', name: 'Balderin Docks' }],
         '/campaigns/c1/quests': [{ id: 'q1', title: 'The Missing Quill' }],
+        '/campaigns/c1/combat-scenarios': [{ id: 'e1', name: 'Quill Ambush' }],
       }[url] || [],
     }));
   });
@@ -82,12 +83,13 @@ describe('finding campaign records by name', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'quill' } });
     expect(await screen.findByTestId('finder-record-npc-Mara Quill')).toHaveTextContent('NPC · opens NPCs');
     expect(screen.getByTestId('finder-record-quest-The Missing Quill')).toBeInTheDocument();
+    expect(screen.getByTestId('finder-record-encounter-Quill Ambush')).toHaveTextContent('Encounter · opens Encounters');
     expect(screen.getByText('In this campaign')).toBeInTheDocument();
     expect(screen.queryByTestId('finder-record-location-Balderin Docks')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('finder-record-quest-The Missing Quill'));
     expect(onSelect).toHaveBeenCalledWith('story-arcs');
     expect(JSON.parse(localStorage.getItem('gm.prepFocus.c1'))).toEqual({ kind: 'quest', id: 'q1' });
-    expect(apiClient.get).toHaveBeenCalledTimes(3);
+    expect(apiClient.get).toHaveBeenCalledTimes(5);
     expect(apiClient.post).not.toHaveBeenCalled();
     expect(apiClient.put).not.toHaveBeenCalled();
   });
@@ -104,6 +106,6 @@ describe('finding campaign records by name', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find a campaign tool' }));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'mara' } });
     expect(await screen.findByTestId('finder-record-npc-Mara Quill')).toBeInTheDocument();
-    expect(apiClient.get).toHaveBeenCalledTimes(3);
+    expect(apiClient.get).toHaveBeenCalledTimes(5);
   });
 });

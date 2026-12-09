@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Command, MapPin, ScrollText, Search, UserRound, X } from 'lucide-react';
-import { loadCampaignRecords } from '@/lib/campaignRecords';
-import { mentionMatches, MENTION_KINDS } from '@/lib/mentions';
+import { ArrowRight, Command, FileText, MapPin, ScrollText, Search, Swords, UserRound, X } from 'lucide-react';
+import { FINDER_KINDS, loadCampaignRecords } from '@/lib/campaignRecords';
+import { mentionMatches } from '@/lib/mentions';
 import { requestPrepFocus } from '@/lib/prepFocus';
 import { findCampaignTools } from './campaignToolSearch';
 import './CampaignToolFinder.css';
 
-const RECORD_ICONS = { npc: UserRound, location: MapPin, quest: ScrollText };
+const RECORD_ICONS = { npc: UserRound, location: MapPin, quest: ScrollText, encounter: Swords, handout: FileText };
 
 /**
  * One campaign-scoped doorway to every GM workspace, and to the NPCs, places
@@ -29,7 +29,7 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
   );
   const matches = useMemo(() => [
     ...tools.map((tab) => ({ key: `tool-${tab.id}`, tab: tab.id, tool: tab })),
-    ...recordMatches.map((row) => ({ key: `record-${row.kind}-${row.id || row.name}`, tab: MENTION_KINDS[row.kind].tab, record: row })),
+    ...recordMatches.map((row) => ({ key: `record-${row.kind}-${row.id || row.name}`, tab: FINDER_KINDS[row.kind].tab, record: row })),
   ], [tools, recordMatches]);
 
   useEffect(() => {
@@ -143,7 +143,7 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
               <div className="rqk-tool-finder-intro">
                 <span className="rqk-tool-finder-eyebrow"><Command size={14} aria-hidden="true" /> GM QUICK ACCESS</span>
                 <h2 id="rqk-tool-finder-heading">Find a workspace</h2>
-                <p id="rqk-tool-finder-description">{campaignName || 'This campaign'} · Search tools, or NPCs, places and quests by name</p>
+                <p id="rqk-tool-finder-description">{campaignName || 'This campaign'} · Search tools, or NPCs, places, quests, encounters and handouts by name</p>
               </div>
               <button type="button" className="rqk-tool-finder-close" onClick={close} aria-label="Close tool finder"><X size={20}/></button>
             </header>
@@ -157,7 +157,7 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
                 value={query}
                 onChange={event => { setQuery(event.target.value); setActiveIndex(0); }}
                 onKeyDown={onSearchKey}
-                placeholder="A tool, or an NPC, place or quest name…"
+                placeholder="A tool, or any NPC, place, quest or encounter…"
                 aria-label="Search campaign tools"
                 autoComplete="off"
               />
@@ -178,7 +178,7 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
                 ) : null;
                 if (item.record) {
                   const Icon = RECORD_ICONS[item.record.kind];
-                  const kind = MENTION_KINDS[item.record.kind];
+                  const kind = FINDER_KINDS[item.record.kind];
                   return (
                     <React.Fragment key={item.key}>
                       {heading}
@@ -192,7 +192,7 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
                         <span className="rqk-tool-finder-result-icon"><Icon size={19} aria-hidden="true"/></span>
                         <span className="rqk-tool-finder-result-copy">
                           <strong>{item.record.name}</strong>
-                          <small>{kind.label} · opens {kind.label === 'Place' ? 'Places' : `${kind.label}s`}</small>
+                          <small>{kind.label} · opens {kind.plural}</small>
                         </span>
                         <ArrowRight size={16} aria-hidden="true"/>
                       </button>
