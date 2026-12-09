@@ -3,6 +3,7 @@ import { Check, Copy, FileText, RefreshCw, Send, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
 import { MENTION_KINDS, buildMentionIndex, splitMentions } from '@/lib/mentions';
+import { requestPrepFocus } from '@/lib/prepFocus';
 import MentionTextarea from '@/components/gm/MentionTextarea';
 import { groupNotesByDay, recapText } from '@/lib/noteDays';
 
@@ -69,7 +70,7 @@ export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
     const kind = MENTION_KINDS[part.mention.kind];
     if (typeof onOpenTab !== 'function') return <strong key={position} className="rq-mention-link" title={kind.label}>{part.text}</strong>;
     return (
-      <button key={position} type="button" className="rq-mention-link" onClick={() => onOpenTab(kind.tab)} aria-label={`Open ${kind.label}: ${part.mention.name}`}>
+      <button key={position} type="button" className="rq-mention-link" onClick={() => { requestPrepFocus(campaignId, part.mention); onOpenTab(kind.tab); }} aria-label={`Open ${kind.label}: ${part.mention.name}`}>
         {part.text}
       </button>
     );

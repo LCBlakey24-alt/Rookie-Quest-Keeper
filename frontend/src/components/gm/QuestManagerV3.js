@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
+import { takePrepFocus } from '@/lib/prepFocus';
 
 const STATUS_OPTIONS = ['draft', 'available', 'active', 'completed', 'failed', 'archived'];
 const OPEN_STATUSES = new Set(['draft', 'available', 'active']);
@@ -56,6 +57,13 @@ export default function QuestManagerV3({ campaignId, onOpenTab, onQuestsChange }
   const [filter, setFilter] = useState('open');
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
+  const [scrollToId, setScrollToId] = useState('');
+
+  useEffect(() => {
+    if (!scrollToId || loading) return;
+    document.querySelector(`[data-testid="quest-${scrollToId}"]`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    setScrollToId('');
+  }, [scrollToId, loading]);
 
   const load = async () => {
     if (!campaignId) return;
@@ -70,7 +78,18 @@ export default function QuestManagerV3({ campaignId, onOpenTab, onQuestsChange }
         apiClient.get(`/campaigns/${campaignId}/handouts`).catch(() => ({ data: [] })),
         apiClient.get(`/campaigns/${campaignId}/inventory`).catch(() => ({ data: [] })),
       ]);
-      setQuests(safeArray(questRes.data));
+      const loadedQuests = safeArray(questRes.data);
+      setQuests(loadedQuests);
+      // A quest picked in the campaign finder or an @mention: open it, and
+      // show every status if it is not an open one.
+      const focusId = takePrepFocus(campaignId, 'quest');
+      const focusQuest = focusId ? loadedQuests.find(quest => quest.id === focusId) : null;
+      if (focusQuest) {
+        setSearch('');
+        if (!OPEN_STATUSES.has(focusQuest.status)) setFilter('all');
+        setExpanded(prev => ({ ...prev, [focusId]: true }));
+        setScrollToId(focusId);
+      }
       setResources({
         npcs: safeArray(npcRes.data), locations: safeArray(locationRes.data), encounters: safeArray(encounterRes.data),
         maps: safeArray(mapRes.data), handouts: safeArray(handoutRes.data), rewards: safeArray(rewardRes.data),

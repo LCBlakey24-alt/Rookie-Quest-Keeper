@@ -5,6 +5,7 @@ import WorldMapTab from './WorldMapTab';
 import LocalMapTab from './LocalMapTab';
 import LocationsTab from './LocationsTab';
 import MapsTab from './MapsTab';
+import { peekPrepFocus } from '@/lib/prepFocus';
 
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 const rq = {
@@ -17,7 +18,7 @@ const rq = {
 };
 
 function MapsConsolidatedTab({ campaignId }) {
-  const [activeSubTab, setActiveSubTab] = useState('world');
+  const [activeSubTab, setActiveSubTab] = useState(() => (peekPrepFocus(campaignId, 'location') ? 'locations' : 'world'));
   const [choosing, setChoosing] = useState(false);
   // Bumped to ask the Battle Maps tab to open its new-map dialog.
   const [newBattleRequest, setNewBattleRequest] = useState(0);
