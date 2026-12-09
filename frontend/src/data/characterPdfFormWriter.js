@@ -32,10 +32,12 @@ export async function writeEditableCharacterPdf(templateBytes, mapping, options 
   if (doc.getPageCount() !== V7_PAGE_COUNT) {
     throw new Error('Expected an eight-page Keeper V7 template');
   }
+  // V8 (Slate and Ember) keeps V7's field contract exactly; only the look
+  // and the metadata version changed, so the writer accepts the V8 title.
   const title = String(doc.getTitle() || '');
-  const requiredTitle = `Rookie Quest Keeper - Interactive Character Sheet (${mapping.edition} edition) V7`;
+  const requiredTitle = `Rookie Quest Keeper - Interactive Character Sheet (${mapping.edition} edition) V8`;
   if (title !== requiredTitle) {
-    throw new Error('The selected PDF is not the correct V7 ' + mapping.edition + ' template');
+    throw new Error('The selected PDF is not the correct V8 ' + mapping.edition + ' template');
   }
   const pages = doc.getPages();
   if (!Array.isArray(pages) || pages.length !== V7_PAGE_COUNT ||

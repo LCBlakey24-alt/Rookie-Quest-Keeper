@@ -1,0 +1,169 @@
+import {
+  appendContinuationPages, attackProfilesFor, exportCharacterSheetPdf,
+  exportFileName, normalizePunctuation, stripVolatileValues, templatePathFor,
+} from './characterPdfExport';
+import { V7_FIELD_NAMES, V7_CHECKBOX_NAMES } from '@/data/characterPdfV7FieldSchema';
+
+const checkboxNames = new Set(V7_CHECKBOX_NAMES);
+
+function mockPdfLib(edition) {
+  const fields = V7_FIELD_NAMES.map((name) => {
+    const field = {
+      getName: () => name,
+      setText: jest.fn(),
+      check: jest.fn(),
+      uncheck: jest.fn(),
+    };
+    return field;
+  });
+  const byName = new Map(fields.map((field) => [field.getName(), field]));
+  const form = {
+    getFields: () => fields,
+    getTextField: (name) => {
+      if (checkboxNames.has(name)) throw new Error('not text');
+      return byName.get(name);
+    },
+    getCheckBox: (name) => {
+      if (!checkboxNames.has(name)) throw new Error('not checkbox');
+      return byName.get(name);
+    },
+    updateFieldAppearances: jest.fn(),
+  };
+  const pages = [];
+  const doc = {
+    getPageCount: () => 8,
+    getPages: () => Array.from({ length: 8 }, () => ({ getSize: () => ({ width: 595.28, height: 841.89 }) })),
+    getTitle: () => `Rookie Quest Keeper - Interactive Character Sheet (${edition} edition) V8`,
+    getForm: () => form,
+    embedFont: jest.fn(async (font) => ({ font })),
+    addPage: jest.fn(() => {
+      const page = { drawText: jest.fn() };
+      pages.push(page);
+      return page;
+    }),
+    save: jest.fn(async () => new Uint8Array([37, 80, 68, 70])),
+  };
+  return {
+    pdfLib: { PDFDocument: { load: jest.fn(async () => doc) }, StandardFonts: { Helvetica: 'H', HelveticaBold: 'HB' } },
+    doc, byName, pages,
+  };
+}
+
+const baseCharacter = {
+  name: 'Mira Fenwalker',
+  rules_edition: '2014',
+  character_class: 'Fighter',
+  level: 3,
+  strength: 16, dexterity: 14, constitution: 14, intelligence: 10, wisdom: 12, charisma: 8,
+  max_hp: 28, current_hit_points: 17, temp_hp: 3,
+  hit_dice: '3d10', hit_dice_remaining: 2,
+  death_saves_successes: 1, death_saves_failures: 2,
+  conditions: ['Poisoned'],
+  inspiration: true,
+};
+
+test('strips only play-state boxes for the printable sheet', () => {
+  const values = {
+    'identity.name': 'Mira', 'combat.max_hp': '28', 'combat.current_hp': '17',
+    'combat.temp_hp': '3', 'combat.hit_dice.total': '3', 'combat.hit_dice.remaining': '2',
+    'combat.death_saves.success.1': true, 'combat.exhaustion.level.1': true,
+    'combat.inspiration': true, 'combat.conditions': 'Poisoned',
+    'magic.slots.3.total': '2', 'magic.slots.3.spent': '1',
+    'resources.1.name': 'Second Wind', 'resources.1.current': '1', 'resources.1.maximum': '1',
+    'actions.resources.1.remaining': '1',
+  };
+  const kept = stripVolatileValues(values);
+  expect(kept).toEqual({
+    'identity.name': 'Mira', 'combat.max_hp': '28', 'combat.hit_dice.total': '3',
+    'magic.slots.3.total': '2', 'resources.1.name': 'Second Wind', 'resources.1.maximum': '1',
+  });
+});
+
+test('swaps typographic punctuation for ASCII but keeps other text as is', () => {
+  const out = normalizePunctuation({
+    'combat.details.attacks.1.properties': 'Versatile • 1d10 – two‑handed…',
+    'identity.name': 'Łukasz',
+    'combat.inspiration': true,
+  });
+  expect(out['combat.details.attacks.1.properties']).toBe('Versatile - 1d10 - two-handed...');
+  expect(out['identity.name']).toBe('Łukasz');
+  expect(out['combat.inspiration']).toBe(true);
+});
+
+test('chooses the V8 template by edition and export kind', () => {
+  expect(templatePathFor('2014', 'filled')).toContain('V8_2014_Colour_Editable.pdf');
+  expect(templatePathFor('2024', 'printable')).toContain('V8_2024_BW_Editable.pdf');
+  expect(templatePathFor('2024', 'blank')).toContain('V8_2024_BW_Editable.pdf');
+});
+
+test('names the download after the character without unsafe characters', () => {
+  expect(exportFileName({ name: 'Mira Fenwalker' }, '2014', 'filled')).toBe('Mira Fenwalker - Keeper sheet 2014.pdf');
+  expect(exportFileName({ name: ' Péa/ \\x' }, '2024', 'printable')).toBe('Pa x - Keeper print 2024.pdf');
+  expect(exportFileName({}, '2014', 'blank')).toBe('Character - Keeper blank 2014.pdf');
+});
+
+test('derives attack profiles from equipped weapons through the combat rules', () => {
+  const character = {
+    ...baseCharacter,
+    equipment: [{ name: 'Longsword', type: 'weapon', equipped: true, damage: '1d8', damage_type: 'slashing' }],
+  };
+  const attacks = attackProfilesFor(character);
+  expect(attacks.length).toBeGreaterThan(0);
+  expect(attacks[0].title.toLowerCase()).toContain('longsword');
+});
+
+test('blank export downloads the untouched template without pdf-lib', async () => {
+  const downloads = [];
+  const result = await exportCharacterSheetPdf(baseCharacter, 'blank', {
+    getTemplate: async (url) => { downloads.push(url); return new Uint8Array([1, 2]); },
+    download: (bytes, fileName) => downloads.push(fileName),
+  });
+  expect(result.edition).toBe('2014');
+  expect(downloads[0]).toContain('V8_2014_BW_Editable.pdf');
+  expect(downloads[1]).toBe('Mira Fenwalker - Keeper blank 2014.pdf');
+});
+
+test('filled export writes values and keeps volatile boxes', async () => {
+  const m = mockPdfLib('2014');
+  let saved = null;
+  await exportCharacterSheetPdf(baseCharacter, 'filled', {
+    pdfLib: m.pdfLib,
+    getTemplate: async () => new Uint8Array([1]),
+    download: (bytes, fileName) => { saved = fileName; },
+  });
+  expect(saved).toBe('Mira Fenwalker - Keeper sheet 2014.pdf');
+  expect(m.byName.get('identity.name').setText).toHaveBeenCalledWith('Mira Fenwalker');
+  expect(m.byName.get('combat.current_hp').setText).toHaveBeenCalledWith('17');
+  expect(m.byName.get('combat.inspiration').check).toHaveBeenCalled();
+});
+
+test('printable export leaves play-state boxes blank', async () => {
+  const m = mockPdfLib('2014');
+  await exportCharacterSheetPdf(baseCharacter, 'printable', {
+    pdfLib: m.pdfLib,
+    getTemplate: async () => new Uint8Array([1]),
+    download: () => {},
+  });
+  expect(m.byName.get('identity.name').setText).toHaveBeenCalledWith('Mira Fenwalker');
+  expect(m.byName.get('combat.max_hp').setText).toHaveBeenCalledWith('28');
+  expect(m.byName.get('combat.current_hp').setText).not.toHaveBeenCalled();
+  expect(m.byName.get('combat.inspiration').check).not.toHaveBeenCalled();
+  expect(m.byName.get('combat.conditions').setText).not.toHaveBeenCalled();
+});
+
+test('continuation pages list every overflowing value instead of dropping it', async () => {
+  const m = mockPdfLib('2014');
+  const overflow = [
+    { field: 'inventory.items', value: [{ name: 'Bedroll', quantity: 1 }, { name: 'Rations', quantity: 9 }] },
+    { field: 'story.backstory', value: 'x'.repeat(600) },
+  ];
+  const bytes = await appendContinuationPages(m.pdfLib, new Uint8Array([1]), overflow, ['A warning line.']);
+  expect(bytes).toBeInstanceOf(Uint8Array);
+  expect(m.doc.addPage).toHaveBeenCalled();
+  const drawn = m.pages.flatMap((page) => page.drawText.mock.calls.map((call) => call[0])).join('\n');
+  expect(drawn).toContain('inventory.items');
+  expect(drawn).toContain('Bedroll');
+  expect(drawn).toContain('story.backstory');
+  expect(drawn).toContain('A warning line.');
+  expect(await appendContinuationPages(m.pdfLib, new Uint8Array([9]), [], [])).toEqual(new Uint8Array([9]));
+});

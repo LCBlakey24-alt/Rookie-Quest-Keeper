@@ -282,6 +282,23 @@ body:has(.hex-sheet) .rq-floating-dice:not(.has-group-check-request) .rq-floatin
 
 .hex-sheet button:focus-visible, .hex-sheet a:focus-visible { outline: 2px solid var(--hex-orange); outline-offset: 2px; }
 
+/* Export PDF dialog ------------------------------------------------------ */
+.hex-pdf-export {
+  display: grid; gap: 10px; width: min(420px, calc(100vw - 32px)); padding: 18px;
+  border-radius: var(--hex-radius); border: 1px solid var(--hex-resting-edge); background: var(--hex-bg); box-shadow: var(--hex-glow);
+}
+.hex-pdf-export h2 { margin: 0; font-size: 1.15rem; }
+.hex-pdf-export__hint { margin: 0 0 4px; color: var(--hex-muted); font-size: 0.85rem; }
+.hex-pdf-export__choice {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; text-align: left;
+  border-radius: 12px; border: 1px solid var(--hex-resting-edge); background: transparent; color: var(--hex-text); font: inherit; cursor: pointer;
+}
+.hex-pdf-export__choice:hover:not(:disabled), .hex-pdf-export__choice:focus-visible { background: rgba(var(--hex-glow-rgb), 0.12); }
+.hex-pdf-export__choice:disabled { opacity: 0.6; cursor: default; }
+.hex-pdf-export__choice span { display: grid; }
+.hex-pdf-export__choice small { color: var(--hex-muted); font-size: 0.8rem; }
+.hex-pdf-export .hex-sheet__text-button { justify-self: center; }
+
 /* Larger screens: more room around the same layout. -------------------- */
 @media (max-width: 719px) {
   /* Every interactive wheel begins at the same flow anchor. Auxiliary

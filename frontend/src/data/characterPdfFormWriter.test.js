@@ -15,7 +15,7 @@ class MockPDFCheckBox {
 }
 
 function mockedPDF({
-  title = 'Rookie Quest Keeper - Interactive Character Sheet (2024 edition) V7',
+  title = 'Rookie Quest Keeper - Interactive Character Sheet (2024 edition) V8',
   pageCount = 8,
   width = 595.28,
   height = 841.89,
@@ -81,7 +81,7 @@ test('fills V7 editable text and checkboxes without flattening', async () => {
 });
 
 test('rejects the wrong edition and a stale V6 form', async () => {
-  const wrong = mockedPDF({ title: 'Rookie Quest Keeper - Interactive Character Sheet (2014 edition) V7' });
+  const wrong = mockedPDF({ title: 'Rookie Quest Keeper - Interactive Character Sheet (2014 edition) V8' });
   await expect(writeEditableCharacterPdf(new Uint8Array([1]), mapping,
     { pdfLib: wrong.pdfLib })).rejects.toThrow(/not the correct/);
   const stale = mockedPDF({ pageCount: 7, title: 'Rookie Quest Keeper - Interactive Character Sheet (2024 edition) V6' });
