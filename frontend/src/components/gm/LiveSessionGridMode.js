@@ -283,7 +283,7 @@ function RunScreen({ campaignId, recentTools, onSelect, scenarios = [], players 
 
       <LivePartyRow players={players} onOpenParty={() => onSelect('party')} />
 
-      <LiveCampaignFinder campaignId={campaignId} onOpenTool={toolId => onSelect(toolId)} />
+      <LiveCampaignFinder campaignId={campaignId} onOpenTool={(toolId, options) => onSelect(toolId, options)} />
 
       <section className="rqk-live-grid__session-brief" aria-label="Session at a glance">
         <div className="rqk-live-grid__brief-copy">
