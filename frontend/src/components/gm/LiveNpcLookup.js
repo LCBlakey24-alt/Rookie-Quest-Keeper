@@ -94,7 +94,18 @@ export default function LiveNpcLookup({ campaignId }) {
       setSearch('');
     }
 
-    load({ notifyFailure: true }).finally(() => {
+    // "Find in campaign" on the run screen can ask for one NPC's card to open.
+    let focusId = '';
+    try {
+      focusId = localStorage.getItem(`gm.liveNpcFocus.${campaignId}`) || '';
+      if (focusId) localStorage.removeItem(`gm.liveNpcFocus.${campaignId}`);
+    } catch { /* focus handoff is best effort */ }
+
+    load({ notifyFailure: true }).then((result) => {
+      if (alive && focusId && activeCampaignRef.current === campaignId && result?.npcs?.some((npc) => npc.id === focusId)) {
+        setExpandedId(focusId);
+      }
+    }).finally(() => {
       if (alive && activeCampaignRef.current === campaignId) setLoading(false);
     });
 

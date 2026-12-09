@@ -1,0 +1,23 @@
+.rqk-live-finder { display: grid; gap: 6px; min-width: 0; }
+.rqk-live-finder__search {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px;
+  border: 1px solid var(--guild-field-line, var(--guild-line)); border-radius: 10px;
+  background: var(--guild-bg); color: var(--guild-muted);
+}
+.rqk-live-finder__search:focus-within { border-color: var(--guild-accent); }
+.rqk-live-finder__search input {
+  flex: 1; min-width: 0; min-height: 42px; border: 0; outline: none; background: transparent;
+  color: var(--guild-text); font: inherit; font-size: 16px;
+}
+.rqk-live-finder__results { display: grid; gap: 4px; }
+.rqk-live-finder__result {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 16px; align-items: center; gap: 8px;
+  min-height: 44px; padding: 0 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--guild-line); border-radius: 10px;
+  background: var(--guild-bg); color: var(--guild-text); font: inherit;
+}
+.rqk-live-finder__result:hover, .rqk-live-finder__result:focus-visible { border-color: var(--guild-accent); }
+.rqk-live-finder__result:focus-visible { outline: 2px solid var(--guild-focus-ring); outline-offset: 2px; }
+.rqk-live-finder__result strong { overflow-wrap: anywhere; font-size: 14px; }
+.rqk-live-finder__result small { color: var(--guild-muted); font-size: 12px; }
+.rqk-live-finder__note { margin: 0; padding: 4px 2px; color: var(--guild-muted); font-size: 13px; }
