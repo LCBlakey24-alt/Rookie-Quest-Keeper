@@ -19,10 +19,11 @@
     top: auto !important;
   }
   #root .live-second-screen-fixed [data-testid="live-second-screen-dock"] button {
-    min-height: 40px !important;
+    min-height: 44px !important;
+    min-width: 44px;
   }
   #root .live-second-screen-fixed [data-testid="live-second-screen-dock"] button[title="Clear display"] {
-    min-width: 40px !important;
+    min-width: 44px !important;
   }
   .live-display-drawer-toolbar,
   .live-display-drawer-trigger,
