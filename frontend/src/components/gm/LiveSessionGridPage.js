@@ -346,4 +346,4 @@ const smallButtonStyle = { display: 'inline-flex', alignItems: 'center', gap: 6,
 const { display: _moreDisplay, ...moreButtonStyle } = smallButtonStyle;
 const gridShellStyle = { flex: 1, minHeight: 360, display: 'flex', flexDirection: 'column', overflow: 'visible' };
 const toolLoadingStyle = { minHeight: 150, display: 'grid', placeItems: 'center', color: theme.text.secondary, fontSize: 12, fontWeight: 800 };
-const explodingToggleStyle = { display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 34, padding: '6px 10px', background: theme.bg.card, border: `1px solid ${theme.border}`, color: theme.text.secondary, fontSize: 12, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
+const explodingToggleStyle = { display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 12px', background: theme.bg.card, border: `1px solid ${theme.border}`, color: theme.text.secondary, fontSize: 12, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
