@@ -31,6 +31,7 @@ import HexRecovery from './HexRecovery';
 import HexRollHistory from './HexRollHistory';
 import { addToHistory, historyEntry } from './rollHistory';
 import { deathSavePipUpdates, deathSaveResultStyle, deathSaveUpdates, hitDieBlocker, hitDieUpdates, recoveryState } from './recoveryModel';
+import HexPdfExport from './HexPdfExport';
 import HexPortrait from './HexPortrait';
 import HexSkillDial from './HexSkillDial';
 import HexSpinWheel from './HexSpinWheel';
@@ -141,6 +142,7 @@ export default function HexCharacterSheet() {
   const [showHelp, setShowHelp] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [showPortrait, setShowPortrait] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [themeId, setThemeId] = useState(loadHexThemeId);
   const themeVars = getHexTheme(themeId).vars;
   const settingsRef = useRef(null);
@@ -863,6 +865,7 @@ export default function HexCharacterSheet() {
             <div className="hex-sheet__menu" role="menu" aria-label="Character settings">
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/edit`)}>Edit character</button>
               <button type="button" role="menuitem" onClick={() => navigate(`/characters/${characterId}/classic`)}>Open classic sheet</button>
+              <button type="button" role="menuitem" data-testid="hex-settings-export" onClick={() => { setShowSettings(false); setShowExport(true); }}>Export PDF</button>
               <button type="button" role="menuitem" data-testid="hex-settings-help" onClick={() => { setShowSettings(false); setShowHelp(true); }}>How this sheet works</button>
               {/* Phones have no floating Feedback button on the sheet, so it lives here. */}
               <button
@@ -900,6 +903,10 @@ export default function HexCharacterSheet() {
         steps={CHARACTER_SHEET_TOUR.steps}
         onClose={() => { setShowHelp(false); settingsRef.current?.querySelector('button')?.focus(); }}
       />
+
+      {showExport && (
+        <HexPdfExport character={character} onClose={() => { setShowExport(false); settingsRef.current?.querySelector('button')?.focus(); }} />
+      )}
 
       {showPortrait && (
         <div className="hex-sheet__overlay" role="dialog" aria-modal="true" aria-label={`${identity.name} portrait`} onClick={() => setShowPortrait(false)} onKeyDown={(event) => { if (event.key === 'Escape') setShowPortrait(false); }}>
