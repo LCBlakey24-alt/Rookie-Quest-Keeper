@@ -739,7 +739,7 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
             {previewAside}
         </section>
       ) : (
-        <section className="full-creator-workspace">
+        <section className="full-creator-workspace full-creator-workspace--single">
           <section className="full-creator-layout">
             <article className="full-creator-panel">
               {section === 'level' && <>
