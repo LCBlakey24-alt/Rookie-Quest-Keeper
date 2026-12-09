@@ -77,6 +77,8 @@ button.hex-board__stat:hover { background: var(--hex-board-hover); }
   min-height: 84px; padding: 10px 12px;
 }
 .hex-board__conditions .hex-board__label { flex-basis: 100%; }
+/* The wheel view caps this button's width; the board has room for the full label. */
+.hex-board__conditions .hex-sheet__conditions-button { max-width: none; }
 .hex-board__death {
   min-height: 44px; padding: 0 14px; border-radius: 999px;
   border: 1px solid var(--rq-danger, #e5484d); background: transparent; color: var(--hex-text); font: inherit; font-weight: 700;
@@ -134,7 +136,8 @@ button.hex-board__stat:hover { background: var(--hex-board-hover); }
 .hex-board__tabs button:hover { color: var(--hex-text); }
 .hex-board__tabs button.is-on { color: var(--hex-text); }
 
-.hex-board__tabpanel { min-height: 320px; max-height: calc(100dvh - 380px); overflow-y: auto; padding-right: 4px; }
+/* At least 520px tall, so a landscape tablet shows a whole card or two rather than a sliver. */
+.hex-board__tabpanel { min-height: 320px; max-height: max(520px, calc(100dvh - 380px)); overflow-y: auto; padding-right: 4px; }
 .hex-board__tabpanel .hex-combat-list,
 .hex-board__tabpanel .hex-equip,
 .hex-board__tabpanel .hex-magic,

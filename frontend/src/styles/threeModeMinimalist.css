@@ -108,9 +108,9 @@ html[data-theme='player'] {
   --rq-text-muted: rgba(255, 255, 255, 0.60);
   --rq-faint: rgba(255, 255, 255, 0.46);
 
-  --rq-line: rgba(111, 184, 255, 0.18);
+  --rq-line: var(--guild-line);
   --rq-line-strong: rgba(var(--guild-c2-rgb), 0.36);
-  --rq-border-default: rgba(111, 184, 255, 0.18);
+  --rq-border-default: var(--guild-line);
   --rq-border-strong: rgba(var(--guild-c2-rgb), 0.36);
 
   --rq-seal: #7F2D2D;
