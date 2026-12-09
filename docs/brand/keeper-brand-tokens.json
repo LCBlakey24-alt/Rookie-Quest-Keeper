@@ -1,0 +1,38 @@
+{
+  "name": "Rookie Quest Keeper",
+  "look": "Slate and Ember",
+  "since": "2026-12-04",
+  "source": "docs/BRAND_PROFILE.md (summary of docs/DESIGN_SYSTEM.md; frontend/src/styles/guildTokens.css is the live source)",
+  "colour": {
+    "page": "#111214",
+    "shape": "#1A1B1F",
+    "raised": "#1F2024",
+    "well": "#141517",
+    "edge": "rgba(255, 255, 255, 0.10)",
+    "text": "#EDEDEF",
+    "muted": "#9C9CA3",
+    "accent": "#F2994A",
+    "accentRgb": [242, 153, 74],
+    "accentBright": "#F5AD6B",
+    "accentDeep": "#E07E2E",
+    "accentLight": "#F7B77A",
+    "onAccent": "#1A1206"
+  },
+  "status": {
+    "success": "#5FA67A",
+    "warning": "#D39A43",
+    "danger": "#B94A4F",
+    "info": "#3C92E0"
+  },
+  "font": {
+    "text": "Inter",
+    "headings": "Inter",
+    "wordmark": "Cinzel"
+  },
+  "logo": {
+    "main": "frontend/public/brand/rqk-hex-logo.png",
+    "webp": "frontend/public/brand/rqk-hex-logo.webp",
+    "small": "frontend/public/brand/rqk-hex-logo-360.png"
+  },
+  "minTouchTarget": 44
+}

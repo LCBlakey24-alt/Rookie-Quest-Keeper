@@ -1,6 +1,6 @@
 # Rookie Quest Keeper brand assets
 
-Canonical direction: **Guild Ledger**.
+Canonical direction: **Slate and Ember** (4 December 2026). The full colour, font and logo profile is in [`docs/BRAND_PROFILE.md`](../../../docs/BRAND_PROFILE.md); the main logo is `rqk-hex-logo.png` (gold and ember hexagon badge).
 
 Keeper has its own product identity inside the Rookie Quest family. The current owner-supplied logo (2 November 2026) is a white vector wordmark with an orange-to-red underline against the ink-navy site.
 
@@ -20,13 +20,7 @@ The matching browser files are `/favicon.png` and `/apple-touch-icon.png`.
 
 Older `rqk-logo-*`, rook/book/shield and generic Rookie Quest logo files are legacy compatibility assets only and must not be used for new Keeper UI.
 
-Canonical palette:
-- Ink Navy `#0B1B2B`
-- Slate `#0B1B2B`
-- Ledger Grey `#0B1B2B`
-- Parchment `#EADFC8`
-- Brass `#C9A96B`
-- Wine Seal `#7F2D2D`
+Older palette (Guild Ledger, retired): ink navy `#0B1B2B`, parchment `#EADFC8`, brass `#C9A96B`, wine seal `#7F2D2D`. Do not use for new work.
 
 ## Current deployment scope
 
