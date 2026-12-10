@@ -335,6 +335,8 @@ export async function exportCharacterSheetPdf(character, kind, deps = {}) {
     bonusActions: economy.bonusActions,
     reactions: economy.reactions,
     combatNotes: economy.combatNotes,
+    // This is the player's own Notes panel; never include GM/private notes.
+    playerNotes: typeof character.notes === 'string' ? { notes: character.notes } : undefined,
   });
   const edition = mapping.edition;
   const templateBytes = await getTemplate(templatePathFor(edition, kind));

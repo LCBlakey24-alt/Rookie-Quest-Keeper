@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import HexPdfExport from './HexPdfExport';
 import { exportCharacterSheetPdf } from '@/utils/characterPdfExport';
 import { toast } from 'sonner';
@@ -10,14 +10,14 @@ jest.mock('@/utils/characterPdfExport', () => ({
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 afterEach(() => jest.clearAllMocks());
 
-test('dialog keeps keyboard focus inside and Escape closes when idle', () => {
+test('dialog keeps keyboard focus inside and Escape closes when idle', async () => {
   const onClose = jest.fn();
   render(<><button>Outside</button><HexPdfExport character={{}} onClose={onClose} /></>);
   expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
   screen.getByText('Outside').focus();
   expect(screen.getByRole('dialog')).toContainElement(document.activeElement);
   fireEvent.keyDown(document.activeElement, { key: 'Escape' });
-  expect(onClose).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });
 
 test('busy export cannot dismiss or claim success before the download completes', async () => {
@@ -32,5 +32,5 @@ test('busy export cannot dismiss or claim success before the download completes'
   expect(toast.success).not.toHaveBeenCalled();
   await act(async () => finish({ overflowCount: 1 }));
   expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('continuation'));
-  expect(onClose).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });

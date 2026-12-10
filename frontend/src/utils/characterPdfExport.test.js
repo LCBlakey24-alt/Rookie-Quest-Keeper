@@ -182,7 +182,7 @@ test('filled export writes values, embeds Inter and keeps volatile boxes', async
   const m = mockPdfLib('2014');
   let saved = null;
   const fetched = [];
-  await exportCharacterSheetPdf(baseCharacter, 'filled', {
+  await exportCharacterSheetPdf({ ...baseCharacter, notes: 'My session notes', gm_notes: 'PRIVATE_SENTINEL' }, 'filled', {
     pdfLib: m.pdfLib,
     fontkit: m.fontkit,
     getTemplate: async (url) => { fetched.push(url); return new Uint8Array([1]); },
@@ -195,6 +195,8 @@ test('filled export writes values, embeds Inter and keeps volatile boxes', async
   expect(m.byName.get('identity.name').setText).toHaveBeenCalledWith('Mira Fenwalker');
   expect(m.byName.get('combat.current_hp').setText).toHaveBeenCalledWith('17');
   expect(m.byName.get('combat.inspiration').check).toHaveBeenCalled();
+  expect(m.byName.get('journal.notes.1').setText).toHaveBeenCalledWith('My session notes');
+  expect([...m.byName.values()].flatMap(field => field.setText.mock.calls).flat()).not.toContain('PRIVATE_SENTINEL');
 });
 
 test('non-Latin character names export through the embedded font', async () => {

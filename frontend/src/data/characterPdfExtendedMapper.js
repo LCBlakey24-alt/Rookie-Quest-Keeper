@@ -8,6 +8,7 @@
  */
 import { mapCharacterPageOne } from './characterPdfCoreMapper';
 import { passiveScore } from '@/data/skillModifiers';
+import { buildCarriedInventoryView } from '@/data/characterInventoryState';
 
 const isSet = (value) => value !== undefined && value !== null && value !== '';
 const arr = (value) => Array.isArray(value) ? value.filter(Boolean) : [];
@@ -238,7 +239,13 @@ export function mapFullCharacterPdfFields(character, options = {}) {
   const money=character.currency || character.coins || {};
   [['cp','copper'],['sp','silver'],['ep','electrum'],['gp','gold'],['pp','platinum']].forEach(([key,alias])=>
     put('currency.'+key,readField(money,key,alias)));
-  const items=arr(character.inventory).length ? arr(character.inventory) : arr(character.equipment);
+  // Match the live sheet's carried view: older saves split gear across these
+  // sources. Its identity/count rules retain real duplicate items without
+  // exporting mirrored inventory/equipment copies twice.
+  const items=buildCarriedInventoryView({
+    inventory: character.inventory, equipment: character.equipment,
+    starting: character.starting_equipment, equipped: character.equipped,
+  });
   items.slice(0,17).forEach((item,index)=>{
     const prefix='inventory.items.'+(index+1)+'.';
     put(prefix+'name',title(item));
