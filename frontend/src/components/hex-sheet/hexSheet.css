@@ -84,7 +84,7 @@
 /* Header ---------------------------------------------------------------- */
 .hex-sheet__header {
   display: grid;
-  grid-template-columns: 48px 1fr 64px;
+  grid-template-columns: 48px minmax(0, 1fr) 64px;
   align-items: center;
   gap: 10px;
   padding-bottom: 8px;
@@ -105,7 +105,7 @@
 .hex-sheet__hex-button-face { background: var(--hex-bg); box-shadow: var(--hex-glow-strong); }
 .hex-sheet .hex-sheet__hex-button:hover .hex-sheet__hex-button-face { box-shadow: inset 0 0 22px rgba(var(--hex-glow-rgb), 0.7); }
 .hex-sheet__identity { min-width: 0; text-align: center; }
-.hex-sheet__identity h1 { margin: 0; font-size: clamp(1.25rem, 5vw, 1.6rem); line-height: 1.1; font-weight: 800; letter-spacing: 0.01em; }
+.hex-sheet__identity h1 { margin: 0; font-size: clamp(1.25rem, 5vw, 1.6rem); line-height: 1.1; font-weight: 800; letter-spacing: 0.01em; overflow-wrap: anywhere; }
 .hex-sheet__identity p { margin: 2px 0 0; font-size: 0.86rem; color: var(--hex-muted); line-height: 1.25; overflow-wrap: anywhere; }
 .hex-sheet__identity .hex-sheet__subclass { color: var(--hex-orange); font-weight: 600; }
 
@@ -168,6 +168,9 @@ body:has(.hex-sheet) .rq-floating-dice:not(.has-group-check-request) .rq-floatin
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
 }
+/* The dice view contains extra controls after its wheel. Let that content
+   take its full height on short screens rather than painting over the footer. */
+.hex-sheet[data-view='dice'] .hex-sheet__wheel-area { flex: 1 0 auto; }
 .hex-sheet__wheel-anchor {
   position: relative; z-index: 1;
   flex: 0 0 auto; width: 100%; min-height: 0;
@@ -296,7 +299,7 @@ body:has(.hex-sheet) .rq-floating-dice:not(.has-group-check-request) .rq-floatin
 
 @media (min-width: 720px) {
   .hex-sheet { padding-inline: max(24px, calc((100vw - 760px) / 2)); }
-  .hex-sheet__header { grid-template-columns: 56px 1fr 76px; }
+  .hex-sheet__header { grid-template-columns: 56px minmax(0, 1fr) 76px; }
   .hex-portrait--small { width: 68px; height: 78px; }
   .hex-wheel { width: min(100%, 600px, calc((100dvh - 400px) * 0.84)); }
 }
