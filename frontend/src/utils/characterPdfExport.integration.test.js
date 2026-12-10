@@ -8,7 +8,8 @@ import { exportCharacterSheetPdf } from './characterPdfExport';
 const getTemplate = async url => new Uint8Array(readFileSync(join(__dirname, '../../public', url)));
 
 // Exercise the shipped PDFs and embedded Inter, not mocked form fields.
-test.each(['2014', '2024'])('real %s PDFs retain editable fields and populated/blank variants', async edition => {
+test.each(['2014', '2024'].flatMap(edition => ['filled', 'printable', 'blank'].map(kind => [edition, kind])))(
+  'real %s %s PDF retains editable fields and the correct play state', async (edition, kind) => {
   const character = {
     name: 'Mira Fenwalker', rules_edition: edition, character_class: 'Fighter', level: 3,
     strength: 16, dexterity: 14, constitution: 14, intelligence: 10, wisdom: 12, charisma: 8,
@@ -19,7 +20,6 @@ test.each(['2014', '2024'])('real %s PDFs retain editable fields and populated/b
     backstory: 'A traveller who keeps careful notes. '.repeat(50),
     gm_notes: 'PRIVATE_SENTINEL',
   };
-  for (const kind of ['filled', 'printable', 'blank']) {
     let bytes;
     await exportCharacterSheetPdf(character, kind, { pdfLib, fontkit, getTemplate, download: result => { bytes = result; } });
     const document = await pdfLib.PDFDocument.load(bytes);
@@ -41,5 +41,4 @@ test.each(['2014', '2024'])('real %s PDFs retain editable fields and populated/b
       mkdirSync(process.env.PDF_REVIEW_DIR, { recursive: true });
       writeFileSync(join(process.env.PDF_REVIEW_DIR, `${edition}-${kind}.pdf`), bytes);
     }
-  }
 }, 60000);
