@@ -411,14 +411,19 @@ export default function HomebrewWorkshop() {
     reset(nextType);
   };
 
-  const applyDraftResponse = (data, successText) => {
+  const applyDraftResponse = (data, successText, { newImport = false } = {}) => {
     const incomingType = data?.content_type || type;
     const incomingDraft = normaliseDraft(incomingType, data?.draft || emptyDraft(incomingType));
-    const nextDraft = { ...incomingDraft, image_url: incomingDraft.image_url || draft.image_url || '' };
+    const nextDraft = { ...incomingDraft, image_url: incomingDraft.image_url || (newImport ? '' : draft.image_url) || '' };
     const nextMissing = findMissing(incomingType, nextDraft);
-    // Parsing or filling gaps while editing a saved entry keeps editing it, so
-    // Update changes that entry instead of saving a copy. A different type
-    // can't update it, so that starts a new entry.
+    // Imports create a separate private draft. Only filling gaps retains the
+    // saved entry being edited; importing must not overwrite it on Save.
+    if (newImport) {
+      setEditingId(null);
+      setVisibility('private');
+      setCampaignId('');
+      setContentSource('original');
+    }
     if (incomingType !== type) {
       setType(incomingType);
       setEditingId(null);
@@ -427,6 +432,10 @@ export default function HomebrewWorkshop() {
     if (nextMissing.length) toast.warning(`${successText} ${nextMissing.length} field${nextMissing.length === 1 ? '' : 's'} still need attention.`);
     else toast.success(successText);
   };
+
+  const confirmImport = () => (!editingId && JSON.stringify(draft) === JSON.stringify(emptyDraft(type))) || window.confirm(
+    'Replace the current draft with this import? Saved homebrew will not be changed. You can review the imported draft before saving.'
+  );
 
   const handleDownloadTemplate = async () => {
     setDownloading(true);
@@ -475,11 +484,12 @@ export default function HomebrewWorkshop() {
       event.target.value = '';
       return;
     }
+    if (!confirmImport()) { event.target.value = ''; return; }
     setParsing(true);
     try {
       const fromTemplate = await readTemplate({ file });
       if (fromTemplate) {
-        applyDraftResponse(fromTemplate, 'Read your template.');
+        applyDraftResponse(fromTemplate, 'Read your template.', { newImport: true });
         return;
       }
       const form = new FormData();
@@ -487,7 +497,7 @@ export default function HomebrewWorkshop() {
       form.append('file', file);
       form.append('edition', edition);
       const { data } = await apiClient.post('/homebrew/parse-docx', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-      applyDraftResponse(data, 'Rook parsed your file.');
+      applyDraftResponse(data, 'Rook parsed your file.', { newImport: true });
     } catch (error) {
       toast.error(error?.response?.data?.detail || 'Could not parse file');
     } finally {
@@ -501,15 +511,16 @@ export default function HomebrewWorkshop() {
       toast.error('Paste some source text first');
       return;
     }
+    if (!confirmImport()) return;
     setParsing(true);
     try {
       const fromTemplate = await readTemplate({ text: pasteText });
       if (fromTemplate) {
-        applyDraftResponse(fromTemplate, 'Read your template.');
+        applyDraftResponse(fromTemplate, 'Read your template.', { newImport: true });
         return;
       }
       const { data } = await apiClient.post('/homebrew/parse-text', { content_type: type, edition, text: pasteText });
-      applyDraftResponse(data, 'Rook parsed your text.');
+      applyDraftResponse(data, 'Rook parsed your text.', { newImport: true });
     } catch (error) { toast.error(error?.response?.data?.detail || 'Could not parse text'); } finally { setParsing(false); }
   };
 

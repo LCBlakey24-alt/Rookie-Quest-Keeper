@@ -131,6 +131,36 @@ describe('HomebrewWorkshop editing', () => {
     fireEvent.click(screen.getByTestId('hb-save-btn'));
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/homebrew/save', expect.objectContaining({ homebrew_id: 'hb-1', edition: '2024' })));
   });
+
+  test('importing while editing saves a new private entry rather than overwriting the original', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    apiClient.post.mockImplementation(url => Promise.resolve(url === '/homebrew/parse-template'
+      ? { data: { content_type: 'subclass', draft: { name: 'Oath of Tides', parent_class: 'Paladin', features: [{ level: 3, name: 'Tide', description: 'Test.' }] } } }
+      : { data: {} }));
+    renderWorkshop();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /rights|permission|own/i }));
+    fireEvent.change(screen.getByTestId('hb-paste-text'), { target: { value: 'template text' } });
+    fireEvent.click(screen.getByTestId('hb-parse-text-btn'));
+    await waitFor(() => expect(screen.getByTestId('hb-save-btn')).toHaveTextContent('Save to Library'));
+    fireEvent.click(screen.getByTestId('hb-save-btn'));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/homebrew/save', expect.objectContaining({
+      homebrew_id: undefined, visibility: 'private', data: expect.objectContaining({ name: 'Oath of Tides' }),
+    })));
+    confirm.mockRestore();
+  });
+
+  test('cancelled import keeps the current draft and makes no parse request', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    renderWorkshop();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /rights|permission|own/i }));
+    fireEvent.change(screen.getByTestId('hb-paste-text'), { target: { value: 'other notes' } });
+    fireEvent.click(screen.getByTestId('hb-parse-text-btn'));
+    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(screen.getByTestId('hb-save-btn')).toHaveTextContent('Update');
+    confirm.mockRestore();
+  });
 });
 
 describe('HomebrewWorkshop template upload', () => {
