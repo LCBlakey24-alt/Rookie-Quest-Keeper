@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Image as ImageIcon, MapPin, Save } from 'lucide-react';
+import { Check, MapPin, Save } from 'lucide-react';
 import { isReadOnlyDemo } from '@/preview/previewMode';
 import './EnvironmentControl.css';
 import ImageUploadPanel from '@/components/ImageUploadPanel';
@@ -120,7 +120,6 @@ export default function EnvironmentControl({ campaignId }) {
           </label>
         </div>
         <aside className="rqk-environment__backdrop" aria-label="Scene backdrop">
-          <BackdropPreview key={draft.background_image} src={draft.background_image} />
           <ImageUploadPanel title="Scene backdrop" subtitle="Choose an image for the party’s campaign view." uploadLabel="Choose image" selectedImage={draft.background_image} disabled={locked}
             onSelectImage={background_image => change({ background_image, background_prompt: '' })}
             onClearImage={() => change({ background_image: '', background_prompt: '' })} />
@@ -151,10 +150,4 @@ function ControlGroup({ label, options, value, disabled, onChange }) {
       </div>
     </fieldset>
   );
-}
-
-function BackdropPreview({ src }) {
-  const [failed, setFailed] = useState(false);
-  if (src && !failed) return <img className="rqk-environment__image" src={src} alt="Scene backdrop" onError={() => setFailed(true)} />;
-  return <div className="rqk-environment__empty"><ImageIcon size={24} aria-hidden="true" /><span>{failed ? 'Backdrop unavailable' : 'No backdrop selected'}</span></div>;
 }

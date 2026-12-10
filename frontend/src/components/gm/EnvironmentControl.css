@@ -63,20 +63,19 @@
 }
 .rqk-environment :focus-visible, .rqk-environment__option input:focus-visible + span { outline: 2px solid var(--guild-focus-ring); outline-offset: 2px; }
 .rqk-environment__backdrop { min-width: 0; }
-.rqk-environment__image, .rqk-environment__empty {
+.rqk-environment__backdrop .rq-artwork__preview:has(img) {
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rqk-environment__backdrop .rq-artwork__preview img {
+  grid-column: 1 / -1;
   width: 100%;
+  height: auto;
   aspect-ratio: 16 / 9;
   max-height: 230px;
-  margin-bottom: 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--guild-bg-deep);
-  color: var(--guild-muted);
   object-fit: contain;
-  font-size: .8125rem;
 }
 .rqk-environment__footer {
   display: flex;
