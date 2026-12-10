@@ -773,10 +773,10 @@ async def _parse_template_upload(content_type, edition, text, file, *, allow_bun
     source = await _upload_text(file) if file is not None else (text or "")
     if not source.strip():
         raise HTTPException(status_code=400, detail="Text is empty")
+    if not allow_bundle and len(TEMPLATE_BUNDLE_HEADER.findall(source)) >= 2:
+        raise HTTPException(status_code=409, detail="Multiple entries need the updated Homebrew Workshop. Refresh and try again.")
     entries = _template_bundle(source, normalised_edition)
     if entries is not None:
-        if not allow_bundle:
-            raise HTTPException(status_code=409, detail="Multiple entries need the updated Homebrew Workshop. Refresh and try again.")
         return {"entries": entries, "edition": normalised_edition, "parsed_by": "template_bundle"}
     draft = _template_draft(normalised_type, source, normalised_edition)
     if draft is None:

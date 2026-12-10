@@ -165,6 +165,9 @@ def test_template_bundle_separates_types_without_saving_and_rejects_invalid_entr
     with pytest.raises(HTTPException) as legacy:
         asyncio.run(parse_template_upload(content_type='subclass', edition='2024', text=subclass + '\n' + weapon, file=None, username='fixture'))
     assert legacy.value.status_code == 409 and 'updated Homebrew Workshop' in legacy.value.detail
+    with pytest.raises(HTTPException) as legacy_invalid:
+        asyncio.run(parse_template_upload(content_type='subclass', edition='2024', text=subclass + '\n# Rook Homebrew Template: Unknown\n## Name\nThing', file=None, username='fixture'))
+    assert legacy_invalid.value.status_code == 409
     with pytest.raises(HTTPException) as missing:
         asyncio.run(read(subclass + '\n' + _build_template('magic_item', '2024')))
     assert missing.value.status_code == 422 and 'Template 2' in missing.value.detail
