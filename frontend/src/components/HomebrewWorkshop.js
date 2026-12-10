@@ -366,6 +366,9 @@ export default function HomebrewWorkshop() {
   const [completing, setCompleting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [importEntries, setImportEntries] = useState([]);
+  const [selectedImportIndex, setSelectedImportIndex] = useState(null);
+  const [savedImportIndices, setSavedImportIndices] = useState([]);
 
   const currentMeta = typeMeta(type);
   const items = library[type] || [];
@@ -402,6 +405,7 @@ export default function HomebrewWorkshop() {
     const empty = emptyDraft(nextType);
     setDraft(empty);
     setEditingId(null);
+    setSelectedImportIndex(null);
     setPasteText('');
     setContentSource('original');
   };
@@ -409,9 +413,22 @@ export default function HomebrewWorkshop() {
   const switchType = (nextType) => {
     setType(nextType);
     reset(nextType);
+    setSelectedImportIndex(null);
   };
 
-  const applyDraftResponse = (data, successText, { newImport = false } = {}) => {
+  const applyDraftResponse = (data, successText, { newImport = false, keepImportEntries = false } = {}) => {
+    if (newImport && Array.isArray(data?.entries)) {
+      setImportEntries(data.entries);
+      setSelectedImportIndex(null);
+      setSavedImportIndices([]);
+      toast.success(`Found ${data.entries.length} entries. Choose one to review.`);
+      return;
+    }
+    if (newImport && !keepImportEntries) {
+      setImportEntries([]);
+      setSelectedImportIndex(null);
+      setSavedImportIndices([]);
+    }
     const incomingType = data?.content_type || type;
     const incomingDraft = normaliseDraft(incomingType, data?.draft || emptyDraft(incomingType));
     const nextDraft = { ...incomingDraft, image_url: incomingDraft.image_url || (newImport ? '' : draft.image_url) || '' };
@@ -436,6 +453,14 @@ export default function HomebrewWorkshop() {
   const confirmImport = () => (!editingId && JSON.stringify(draft) === JSON.stringify(emptyDraft(type))) || window.confirm(
     'Replace the current draft with this import? Saved homebrew will not be changed. You can review the imported draft before saving.'
   );
+
+  const reviewImportedEntry = (entry, index) => {
+    if (!confirmImport()) return;
+    // Keep the preview list available so each item can be reviewed and saved
+    // separately; merely selecting a row never writes to the library.
+    applyDraftResponse(entry, 'Ready to review.', { newImport: true, keepImportEntries: true });
+    setSelectedImportIndex(index);
+  };
 
   const handleDownloadTemplate = async () => {
     setDownloading(true);
@@ -471,7 +496,7 @@ export default function HomebrewWorkshop() {
       const { data } = await apiClient.post('/homebrew/parse-template', form, { headers: { 'Content-Type': 'multipart/form-data' } });
       return data;
     } catch (error) {
-      if (error?.response?.status === 422) return null;
+      if (error?.response?.status === 422 && error?.response?.data?.detail === 'not_a_template') return null;
       throw error;
     }
   };
@@ -544,6 +569,8 @@ export default function HomebrewWorkshop() {
     setSaving(true);
     try {
       await apiClient.post('/homebrew/save', { content_type: type, edition, visibility, campaign_id: campaignId || undefined, content_source: contentSource, data: type === 'magic_item' ? itemSavePayload(draft) : draft, homebrew_id: editingId || undefined });
+      if (selectedImportIndex !== null) setSavedImportIndices(previous => [...previous, selectedImportIndex]);
+      setSelectedImportIndex(null);
       toast.success(editingId ? 'Homebrew updated' : 'Saved to your library');
       reset(type);
       fetchLibrary();
@@ -554,6 +581,7 @@ export default function HomebrewWorkshop() {
     const next = normaliseDraft(type, item);
     setDraft(next);
     setEditingId(item.id);
+    setSelectedImportIndex(null);
     // Update sends the header's edition, so show the entry's own.
     setEdition(String(item.edition) === '2024' ? '2024' : '2014');
     setVisibility(item.visibility || 'private');
@@ -588,8 +616,15 @@ export default function HomebrewWorkshop() {
           <summary className="hb-start-summary" style={startSummaryStyle}><h2 style={sectionTitleStyle}><Wand2 size={17} /> Start from a file or notes</h2><ChevronDown size={18} className="hb-start-chevron" aria-hidden="true" /></summary>
           <div style={startBodyStyle}>
           <button type="button" onClick={handleDownloadTemplate} disabled={downloading} style={downloadButtonStyle} data-testid="hb-download-template-btn">{downloading ? <Loader2 size={16} className="rq-spin" /> : <Download size={16} />} Download {currentMeta.label} template</button>
+          <p style={helpStyle}>To review several entries from one file, combine completed Keeper templates and keep each “# Rook Homebrew Template:” heading. Choose the rules edition above; it applies to the whole upload.</p>
           <UploadRightsConfirmation checked={rightsConfirmed} onChange={setRightsConfirmed} disabled={parsing} />
           <label htmlFor="hb-file-input" style={rightsConfirmed ? uploadStyle : { ...uploadStyle, opacity: 0.55, cursor: 'not-allowed' }} aria-disabled={!rightsConfirmed} data-testid="hb-upload-label">{parsing ? <Loader2 size={17} className="rq-spin" /> : <Upload size={17} />} {parsing ? 'Reading…' : 'Upload .docx, .txt, .md, or .markdown'}<input id="hb-file-input" ref={fileInputRef} type="file" accept=".docx,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleFile} disabled={parsing || !rightsConfirmed} data-testid="hb-file-input" style={{ display: 'none' }} /></label>
+          {importEntries.length > 0 && <section aria-label="Imported template entries" data-testid="hb-import-entries">
+            <p style={helpStyle}>Review and save each entry separately. Selecting an entry does not save it.</p>
+            {importEntries.map((entry, index) => <button key={index} type="button" disabled={savedImportIndices.includes(index)} onClick={() => reviewImportedEntry(entry, index)} style={{ ...secondaryButtonStyle, width: '100%', marginBottom: 6, textAlign: 'left' }}>
+              {savedImportIndices.includes(index) ? 'Saved' : 'Review'} {formatType(entry.content_type)}: {entry.draft.name}
+            </button>)}
+          </section>}
           <textarea value={pasteText} onChange={event => setPasteText(event.target.value)} placeholder={`Paste ${formatType(type).toLowerCase()} notes, theme, mechanics, or half-written ideas here...`} style={{ ...inputStyle, minHeight: 165, resize: 'vertical' }} data-testid="hb-paste-text" />
           <div style={actionRowStyle}><button type="button" onClick={handleParseText} disabled={parsing || !pasteText.trim() || !rightsConfirmed} style={primaryButtonStyle} data-testid="hb-parse-text-btn">{parsing ? <Loader2 size={15} className="rq-spin" /> : <Bot size={15} />} Parse with Rook</button><button type="button" onClick={handleCompleteDraft} disabled={completing} style={secondaryButtonStyle} data-testid="hb-complete-draft-btn">{completing ? <Loader2 size={15} className="rq-spin" /> : <Sparkles size={15} />} Ask Rook to Fill Gaps</button></div>
           </div>

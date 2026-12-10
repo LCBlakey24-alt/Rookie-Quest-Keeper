@@ -196,6 +196,37 @@ describe('HomebrewWorkshop template upload', () => {
 
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/homebrew/parse-text', expect.objectContaining({ text: 'a paladin who loves the sea' })));
   });
+
+  test('a template bundle previews entries and only creates a draft when selected', async () => {
+    apiClient.post.mockResolvedValue({ data: { entries: [
+      { content_type: 'subclass', draft: { name: 'Tide Knight' } },
+      { content_type: 'magic_item', draft: { name: 'Tide Blade' } },
+    ] } });
+    renderWorkshop();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /rights|permission|own/i }));
+    fireEvent.change(screen.getByTestId('hb-paste-text'), { target: { value: 'two synthetic templates' } });
+    fireEvent.click(screen.getByTestId('hb-parse-text-btn'));
+    expect(await screen.findByTestId('hb-import-entries')).toHaveTextContent('Tide Knight');
+    expect(screen.getByTestId('hb-import-entries')).toHaveTextContent('Tide Blade');
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /Review .*Tide Blade/i }));
+    expect(screen.getByTestId('hb-save-btn')).toHaveTextContent('Save to Library');
+    expect(screen.getByTestId('hb-import-entries')).toHaveTextContent('Tide Knight');
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('hb-save-btn'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Saved .*Tide Blade/i })).toBeDisabled());
+    expect(screen.getByRole('button', { name: /Review .*Tide Knight/i })).toBeEnabled();
+  });
+
+  test('an invalid bundle error is shown without sending its content to Rook', async () => {
+    apiClient.post.mockRejectedValue({ response: { status: 422, data: { detail: 'Template 2 needs a name before it can be reviewed.' } } });
+    renderWorkshop();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /rights|permission|own/i }));
+    fireEvent.change(screen.getByTestId('hb-paste-text'), { target: { value: 'invalid templates' } });
+    fireEvent.click(screen.getByTestId('hb-parse-text-btn'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Template 2')));
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('HomebrewWorkshop send to campaign', () => {

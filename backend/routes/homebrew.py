@@ -703,6 +703,32 @@ async def _upload_text(file: UploadFile) -> str:
 
 
 NOT_A_TEMPLATE = "not_a_template"
+TEMPLATE_BUNDLE_HEADER = re.compile(r"(?im)^#\s+Rook Homebrew Template:\s*(.+?)\s*$")
+
+
+def _template_bundle(source: str, edition: str) -> Optional[List[Dict[str, Any]]]:
+    """Parse explicitly labelled, concatenated Keeper templates without saving.
+
+    Never fall through to single-entry parsing when a bundle contains an
+    unknown or incomplete entry: doing so would silently discard information.
+    """
+    headers = list(TEMPLATE_BUNDLE_HEADER.finditer(source))
+    if len(headers) < 2:
+        return None
+    if len(headers) > 50:
+        raise HTTPException(status_code=400, detail="A template bundle may contain at most 50 entries.")
+    labels = {label.casefold(): key for key, label in TEMPLATE_LABELS.items()}
+    entries = []
+    for index, header in enumerate(headers):
+        kind = labels.get(header.group(1).strip().casefold())
+        if not kind:
+            raise HTTPException(status_code=422, detail=f"Template {index + 1} has an unrecognised type. Use the downloaded Keeper template headings.")
+        end = headers[index + 1].start() if index + 1 < len(headers) else len(source)
+        draft = _template_draft(kind, source[header.start():end], edition)
+        if draft is None:
+            raise HTTPException(status_code=422, detail=f"Template {index + 1} needs a name before it can be reviewed.")
+        entries.append({"content_type": kind, "draft": draft, "missing_fields": _flag_missing(kind, draft)})
+    return entries
 
 
 def _template_draft(content_type: str, text: str, edition: str) -> Optional[Dict[str, Any]]:
@@ -732,6 +758,9 @@ async def parse_template_upload(
     source = await _upload_text(file) if file is not None else (text or "")
     if not source.strip():
         raise HTTPException(status_code=400, detail="Text is empty")
+    entries = _template_bundle(source, normalised_edition)
+    if entries is not None:
+        return {"entries": entries, "edition": normalised_edition, "parsed_by": "template_bundle"}
     draft = _template_draft(normalised_type, source, normalised_edition)
     if draft is None:
         raise HTTPException(status_code=422, detail=NOT_A_TEMPLATE)
