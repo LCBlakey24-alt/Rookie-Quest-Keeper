@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FileDown } from 'lucide-react';
 import { toast } from 'sonner';
+import * as Dialog from '@radix-ui/react-dialog';
 // Its stylesheet is imported once in App.js: this dialog is used by both the
 // hex and classic sheet chunks, and a per-chunk import gives the CSS
 // extractor two conflicting orders.
@@ -35,16 +36,16 @@ export default function HexPdfExport({ character, onClose }) {
   };
 
   return (
-    <div
-      className="hex-pdf-export__overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Export character sheet PDF"
-      onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}
-    >
-      <div className="hex-pdf-export" data-testid="hex-pdf-export">
-        <h2>Export PDF</h2>
-        <p className="hex-pdf-export__hint">An eight-page A4 character sheet in the Keeper style.</p>
+    <Dialog.Root open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <Dialog.Portal>
+      <Dialog.Overlay className="hex-pdf-export__overlay">
+      <Dialog.Content className="hex-pdf-export" data-testid="hex-pdf-export"
+        aria-modal="true" aria-busy={Boolean(busy)}
+        onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
+        onPointerDownOutside={(event) => event.preventDefault()}
+      >
+        <Dialog.Title>Export PDF</Dialog.Title>
+        <Dialog.Description className="hex-pdf-export__hint">An eight-page A4 character sheet in the Keeper style, with space for notes. PDF edits do not update your saved Keeper character.</Dialog.Description>
         {EXPORT_KINDS.map((kind) => (
           <button
             key={kind.id}
@@ -53,7 +54,6 @@ export default function HexPdfExport({ character, onClose }) {
             onClick={() => run(kind.id)}
             disabled={Boolean(busy)}
             data-testid={`hex-pdf-export-${kind.id}`}
-            autoFocus={kind.id === 'filled'}
           >
             <FileDown size={18} aria-hidden="true" />
             <span>
@@ -65,7 +65,9 @@ export default function HexPdfExport({ character, onClose }) {
         <button type="button" className="hex-pdf-export__close" onClick={onClose} disabled={Boolean(busy)}>
           Close
         </button>
-      </div>
-    </div>
+      </Dialog.Content>
+      </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

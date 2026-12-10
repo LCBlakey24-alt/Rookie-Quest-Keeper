@@ -35,6 +35,40 @@ const syntheticDisplayToken = (() => {
   return `${encode({ alg: 'HS256' })}.${encode({ sub: 'responsive-display-user', exp: 4102444800 })}.sig`;
 })();
 
+for (const size of [
+  { width: 390, height: 844 }, { width: 640, height: 320 }, { width: 1024, height: 768 },
+]) {
+  test(`character PDF dialog stays reachable at ${size.width}x${size.height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(size);
+    await avoidThirdPartyRequests(page);
+    await page.addInitScript(token => localStorage.setItem('dm_token', token), syntheticDisplayToken);
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      const data = path.endsWith('/characters/pdf-review') ? {
+        id: 'pdf-review', name: 'Mira Test', character_class: 'Fighter', level: 3,
+        strength: 16, dexterity: 14, constitution: 14, intelligence: 10, wisdom: 12, charisma: 8,
+        max_hp: 28, current_hit_points: 17, rules_edition: '2014',
+      } : path.endsWith('/auth/me') ? { username: 'responsive-display-user' } : {};
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+    });
+    await page.goto('/characters/pdf-review');
+    await page.getByTestId('hex-settings').click();
+    await page.getByTestId('hex-settings-export').click();
+    const dialog = page.getByRole('dialog', { name: 'Export PDF', exact: true });
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
+    await dialog.getByRole('button', { name: 'Close', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('hex-pdf-export-filled')).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath('pdf-dialog.png') });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('hex-settings')).toBeFocused();
+  });
+}
+
 function rectanglesOverlap(left: { x: number; y: number; width: number; height: number } | null, right: { x: number; y: number; width: number; height: number } | null) {
   if (!left || !right) return false;
   return left.x < right.x + right.width
