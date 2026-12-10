@@ -150,7 +150,7 @@ function CheckRow({ label, checked, onChange }) {
 
 function ArtworkField({ contentType, draft, onChange }) {
   const meta = typeMeta(contentType);
-  return <ImageUploadPanel title={`${meta.label} Artwork`} subtitle="Optional." uploadLabel="Upload artwork" selectedImage={draft.image_url || ''} onSelectImage={(src) => onChange({ ...draft, image_url: src })} onClearImage={() => onChange({ ...draft, image_url: '' })} />;
+  return <ImageUploadPanel title={`${meta.label} Artwork`} subtitle="Optional." uploadLabel="Upload artwork" selectedImage={draft.image_url || ''} onSelectImage={(src) => onChange(current => ({ ...current, image_url: src }))} onClearImage={() => onChange({ ...draft, image_url: '' })} />;
 }
 
 function AdvancedMechanics({ draft, onChange }) {
@@ -635,7 +635,7 @@ export default function HomebrewWorkshop() {
 
         <section className="hb-panel" style={type === 'magic_item' ? { ...panelStyle, order: -1 } : panelStyle}>
           <div style={draftHeaderStyle}><div><h2 style={sectionTitleStyle}>{editingId ? 'Editing' : 'Draft'} · {currentMeta.label}</h2><p style={helpStyle}>{currentMeta.help}</p></div>{shownMissing.length > 0 && <span style={missingPillStyle}><AlertTriangle size={14} /> {shownMissing.length} missing</span>}</div>
-          <DraftEditor contentType={type} draft={draft} missing={shownMissing} onChange={setDraft} />
+          <DraftEditor key={JSON.stringify([type, editingId, selectedImportIndex])} contentType={type} draft={draft} missing={shownMissing} onChange={setDraft} />
           <section style={saveOptionsStyle}>
             <HomebrewSharingOptions
               source={contentSource} onSourceChange={setContentSource}
