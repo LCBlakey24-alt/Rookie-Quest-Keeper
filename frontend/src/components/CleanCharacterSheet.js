@@ -18,6 +18,7 @@ import CompactCommandOverview from '@/components/clean-sheet/CompactCommandOverv
 import CleanSheetFeatsTab from '@/components/clean-sheet/CleanSheetFeatsTab';
 import CleanSheetFeaturesTab from '@/components/clean-sheet/CleanSheetFeaturesTab';
 import CleanSheetHeader from '@/components/clean-sheet/CleanSheetHeader';
+import HexPdfExport from '@/components/hex-sheet/HexPdfExport';
 import CleanSheetOverviewTab from '@/components/clean-sheet/CleanSheetOverviewTab';
 import CleanSheetPlayTools from '@/components/clean-sheet/CleanSheetPlayTools';
 import CleanSheetResourceRail from '@/components/clean-sheet/CleanSheetResourceRail';
@@ -102,6 +103,7 @@ export default function CleanCharacterSheet() {
   };
   const [showLevelUpWizard, setShowLevelUpWizard] = useState(false);
   const [showLevelReveal, setShowLevelReveal] = useState(false);
+  const [showPdfExport, setShowPdfExport] = useState(false);
   // A level up the GM granted and the player has not taken yet.
   const levelUpReady = Number(character?.level_up_grant?.to_level || 0) > Number(character?.level || 1);
   // A granted level starts with the D20 reveal; levelling without a grant
@@ -677,11 +679,16 @@ export default function CleanCharacterSheet() {
         subtitle={subtitle}
         resting={savingQuickState}
         onEdit={() => navigate(`/characters/${character.id}/edit`)}
+        onExportPdf={() => setShowPdfExport(true)}
         onLevelUp={startLevelUp}
         levelUpReady={levelUpReady}
         onShortRest={() => handleRest('short')}
         onLongRest={() => handleRest('long')}
       />
+
+      {showPdfExport && (
+        <HexPdfExport character={character} onClose={() => setShowPdfExport(false)} />
+      )}
 
       <CleanSheetCompactStatus
         currentHp={currentHp}

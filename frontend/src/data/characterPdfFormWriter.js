@@ -15,7 +15,8 @@ const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
 
 export async function writeEditableCharacterPdf(templateBytes, mapping, options = {}) {
-  const { pdfLib, expectedEdition, appearanceFont } = options;
+  const { pdfLib, expectedEdition, appearanceFontBytes, fontkit } = options;
+  let { appearanceFont } = options;
   if (!pdfLib?.PDFDocument?.load) throw new Error('A compatible PDF library is required');
   if (!mapping || typeof mapping !== 'object' || mapping.exportReady !== true ||
       !mapping.values || (mapping.overflow?.length || 0) > 0) {
@@ -29,6 +30,15 @@ export async function writeEditableCharacterPdf(templateBytes, mapping, options 
   }
 
   const doc = await pdfLib.PDFDocument.load(templateBytes);
+  // The sheet's own text is Inter; an embedded appearance font makes the
+  // filled values match it and covers names beyond the default Latin set.
+  // Not subset: the exported form stays editable, so a player may later
+  // type characters the original values never used.
+  if (!appearanceFont && appearanceFontBytes) {
+    if (!fontkit) throw new Error('Embedding an appearance font requires fontkit');
+    doc.registerFontkit(fontkit);
+    appearanceFont = await doc.embedFont(appearanceFontBytes, { subset: false });
+  }
   if (doc.getPageCount() !== V7_PAGE_COUNT) {
     throw new Error('Expected an eight-page Keeper V7 template');
   }
