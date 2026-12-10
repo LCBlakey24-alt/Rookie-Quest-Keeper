@@ -1259,3 +1259,36 @@ test('mobile Homebrew artwork picker opens from the keyboard and preserves the p
   await expect(preview).toHaveCount(0);
   await assertFitsViewport(page, 320);
 });
+
+for (const size of [{ width: 320, height: 720 }, { width: 1024, height: 768 }]) {
+  test(`GM environment keeps conditions and backdrop usable at ${size.width}px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await avoidThirdPartyRequests(page);
+    await page.goto('/gm-screen/preview-campaign?demo=1');
+    await expect(page.getByTestId('live-session-grid')).toBeVisible();
+    const menu = page.getByTestId('live-tool-menu');
+    if (await menu.isVisible()) await menu.click();
+    await page.locator('[data-testid="live-tool-filter"]:visible').fill('environment');
+    await page.getByRole('button', { name: 'Environment', exact: true }).click();
+    const form = page.getByRole('form', { name: 'Campaign environment' });
+    await expect(form).toBeVisible();
+    const rain = form.getByRole('radio', { name: 'Rain' });
+    await rain.focus();
+    await rain.press('Space');
+    await expect(rain).toBeChecked();
+    await rain.press('ArrowRight');
+    await expect(form.getByRole('radio', { name: 'Storm' })).toBeChecked();
+    await form.getByLabel('Player-visible notes').fill('Mist over the harbour.');
+    await expect(form.getByRole('button', { name: 'Save environment' })).toBeDisabled();
+    const fields = await form.locator('.rqk-environment__fields').boundingBox();
+    const backdrop = await form.getByRole('complementary', { name: 'Scene backdrop' }).boundingBox();
+    expect(fields).toBeTruthy();
+    expect(backdrop).toBeTruthy();
+    if (size.width === 320) {
+      expect(backdrop!.y).toBeGreaterThanOrEqual(fields!.y + fields!.height - 1);
+    } else {
+      expect(backdrop!.x).toBeGreaterThanOrEqual(fields!.x + fields!.width - 1);
+    }
+    await assertFitsViewport(page, size.width);
+  });
+}
