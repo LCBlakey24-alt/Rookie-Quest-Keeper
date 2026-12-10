@@ -182,7 +182,7 @@ test('filled export writes values, embeds Inter and keeps volatile boxes', async
   const m = mockPdfLib('2014');
   let saved = null;
   const fetched = [];
-  await exportCharacterSheetPdf(baseCharacter, 'filled', {
+  await exportCharacterSheetPdf({ ...baseCharacter, notes: 'My session notes', gm_notes: 'PRIVATE_SENTINEL' }, 'filled', {
     pdfLib: m.pdfLib,
     fontkit: m.fontkit,
     getTemplate: async (url) => { fetched.push(url); return new Uint8Array([1]); },
@@ -195,6 +195,8 @@ test('filled export writes values, embeds Inter and keeps volatile boxes', async
   expect(m.byName.get('identity.name').setText).toHaveBeenCalledWith('Mira Fenwalker');
   expect(m.byName.get('combat.current_hp').setText).toHaveBeenCalledWith('17');
   expect(m.byName.get('combat.inspiration').check).toHaveBeenCalled();
+  expect(m.byName.get('journal.notes.1').setText).toHaveBeenCalledWith('My session notes');
+  expect([...m.byName.values()].flatMap(field => field.setText.mock.calls).flat()).not.toContain('PRIVATE_SENTINEL');
 });
 
 test('non-Latin character names export through the embedded font', async () => {
@@ -240,4 +242,47 @@ test('continuation pages list every overflowing value instead of dropping it', a
   expect(drawn).toContain('CONTINUATION 1');
   expect(m.pages[0].drawRectangle).toHaveBeenCalled();
   expect(await appendContinuationPages(m.pdfLib, m.fontkit, new Uint8Array([9]), [], [], m.fontBytes)).toEqual(new Uint8Array([9]));
+});
+
+test('continuations preserve wrapped spells and all supported details without exporting private metadata', async () => {
+  const m = mockPdfLib('2024');
+  await appendContinuationPages(m.pdfLib, m.fontkit, new Uint8Array([1]), [
+    { field: 'magic.spells', value: [{ spell: { name: 'Test Light', level: 0, ritual: false,
+      concentration: true, range: '60 ft', duration: '1 minute', description: 'Synthetic spell description.',
+      gm_notes: 'PRIVATE_SENTINEL', private_notes: 'PRIVATE_SENTINEL', owner_id: 'PRIVATE_SENTINEL' }, cantrip: true }] },
+    { field: 'inventory.items', value: [{ name: 'Practice staff', quantity: 0, weight: 4, equipped: false,
+      damage: { dice: '1d6', damage_type: 'bludgeoning', private_notes: 'PRIVATE_SENTINEL' },
+      notes: 'A long item description for the printable appendix.' }] },
+  ], [], m.fontBytes);
+  const drawn = m.pages.flatMap(page => page.drawText.mock.calls.map(call => call[0])).join(' ');
+  for (const detail of ['Test Light', 'ritual: false', 'concentration: true', 'Synthetic spell description.',
+    'cantrip: true', 'quantity: 0', 'equipped: false', '1d6', 'bludgeoning', 'printable appendix.']) {
+    expect(drawn).toContain(detail);
+  }
+  expect(drawn).not.toContain('PRIVATE_SENTINEL');
+  expect(drawn).not.toContain('(complex entry)');
+});
+
+test('printable export uses only grayscale on every continuation page and keeps text within page margins', async () => {
+  const m = mockPdfLib('2014');
+  await exportCharacterSheetPdf({ ...baseCharacter, backstory: 'Long synthetic story. '.repeat(500) }, 'printable', {
+    pdfLib: m.pdfLib, fontkit: m.fontkit, getTemplate: async () => new Uint8Array([1]), download: () => {},
+  });
+  expect(m.pages.length).toBeGreaterThan(1);
+  for (const page of m.pages) {
+    for (const [, options] of page.drawText.mock.calls) {
+      expect(options.x).toBeGreaterThanOrEqual(48);
+      expect(options.y).toBeGreaterThanOrEqual(30);
+      expect(options.y).toBeLessThan(841.89 - 48);
+    }
+    const colours = [
+      ...page.drawText.mock.calls.map(([, options]) => options.color),
+      ...page.drawLine.mock.calls.map(([options]) => options.color),
+      ...page.drawRectangle.mock.calls.map(([options]) => options.color),
+    ];
+    for (const { r, g, b } of colours) {
+      expect(r).toBe(g);
+      expect(g).toBe(b);
+    }
+  }
 });

@@ -54,6 +54,19 @@ test('GM/private notes are never printed, while explicitly shared notes may be',
   expect(output).not.toContain('Private author only');
 });
 
+test('exports current carried equipment from every saved source without duplicating mirrored items', () => {
+  const result = mapFullCharacterPdfFields({
+    ...character,
+    inventory: [{ id: 'sword', name: 'Longsword' }, { name: 'Dagger' }, { name: 'Dagger' }],
+    equipment: [{ id: 'sword', name: 'Longsword' }, { name: 'Bedroll' }],
+    starting_equipment: [{ name: 'Dagger' }, { name: 'Rope' }],
+    equipped: { armor: { id: 'armor', name: 'Chain mail' } },
+  });
+  const names = Object.entries(result.values)
+    .filter(([key]) => /^inventory\.items\.\d+\.name$/.test(key)).map(([, value]) => value);
+  expect(names).toEqual(['Longsword', 'Dagger', 'Dagger', 'Bedroll', 'Rope', 'Chain mail']);
+});
+
 test('known spells and separate wizard spellbook are not silently presented as prepared', () => {
   const wizard={
     ...character,character_class:'Wizard',

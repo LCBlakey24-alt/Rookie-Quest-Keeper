@@ -23,7 +23,7 @@ const A4 = [595.28, 841.89];
 export const EXPORT_KINDS = [
   { id: 'filled', label: 'Filled PDF', detail: 'Colour sheet with everything filled in. Edit it on a tablet or computer.' },
   { id: 'printable', label: 'Printable sheet', detail: 'Black and white, with HP and other play boxes left blank to write on.' },
-  { id: 'blank', label: 'Blank sheet', detail: 'An empty black and white sheet.' },
+  { id: 'blank', label: 'Blank sheet', detail: 'Empty black and white fields. Print it or fill it in on a tablet or computer.' },
 ];
 
 /**
@@ -169,19 +169,31 @@ export function actionEconomyFor(character) {
   }
 }
 
+// Overflow can contain complete saved records. Export only player-facing
+// sheet details, never arbitrary metadata or private GM fields. In particular,
+// spell overflow wraps the spell in { spell, cantrip }, so it needs recursion.
+const CONTINUATION_FIELDS = new Set([
+  'spell', 'cantrip', 'level', 'school', 'ritual', 'concentration',
+  'description', 'summary', 'text', 'effect', 'details', 'notes',
+  'quantity', 'qty', 'weight', 'location', 'equipped', 'attuned',
+  'type', 'damage', 'damage_type', 'damageText', 'damage_text',
+  'dice', 'count', 'sides', 'bonus', 'properties', 'range', 'normal', 'long',
+  'attackMod', 'attack_bonus', 'requirement', 'trigger', 'usage', 'uses', 'cost',
+  'casting_time', 'duration', 'components', 'material',
+  'current', 'remaining', 'max', 'maximum', 'total', 'restore', 'recovery', 'refresh',
+]);
 const describeValue = (value) => {
   if (value === null || value === undefined) return '';
   if (typeof value !== 'object') return String(value);
   if (Array.isArray(value)) return value.map(describeValue).filter(Boolean).join('; ');
   const name = value.name || value.title || value.item_name || value.label || '';
   const rest = Object.entries(value)
-    .filter(([key, entry]) => entry !== null && entry !== undefined && entry !== ''
-      && typeof entry !== 'object' && typeof entry !== 'boolean'
-      && !['name', 'title', 'item_name', 'label'].includes(key))
-    .slice(0, 4)
-    .map(([key, entry]) => (['description', 'summary', 'text', 'effect', 'details'].includes(key)
-      ? String(entry) : `${key.replace(/_/g, ' ')} ${entry}`));
-  return [String(name), rest.join(', ')].filter(Boolean).join(' - ') || '(complex entry)';
+    .filter(([key]) => CONTINUATION_FIELDS.has(key))
+    .map(([key, entry]) => [key, describeValue(entry)])
+    .filter(([, entry]) => entry !== '')
+    .map(([key, entry]) => (['spell', 'description', 'summary', 'text', 'effect', 'details'].includes(key)
+      ? entry : `${key.replace(/_/g, ' ')}: ${entry}`));
+  return [String(name), rest.join(', ')].filter(Boolean).join(' - ');
 };
 
 function breakLongWord(word, font, size, maxWidth) {
@@ -221,17 +233,17 @@ export function continuationLabel(field) {
  * Inter face: pdf-lib's subset OTF output is refused by MuPDF-based
  * viewers, and weight contrast is done with size and colour instead.
  */
-export async function appendContinuationPages(pdfLib, fontkit, bytes, overflow, warnings, fontBytes) {
+export async function appendContinuationPages(pdfLib, fontkit, bytes, overflow, warnings, fontBytes, { monochrome = false } = {}) {
   if (!overflow.length && !warnings.length) return bytes;
   const doc = await pdfLib.PDFDocument.load(bytes);
   doc.registerFontkit(fontkit);
   const font = await doc.embedFont(fontBytes, { subset: false });
   const semi = font;
-  const ember = pdfLib.rgb(0.949, 0.6, 0.29);
-  const graphite = pdfLib.rgb(0.102, 0.106, 0.122);
-  const body = pdfLib.rgb(0.24, 0.245, 0.27);
-  const muted = pdfLib.rgb(0.45, 0.45, 0.48);
-  const hairline = pdfLib.rgb(0.85, 0.85, 0.86);
+  const ember = monochrome ? pdfLib.rgb(0.2, 0.2, 0.2) : pdfLib.rgb(0.949, 0.6, 0.29);
+  const graphite = pdfLib.rgb(0.12, 0.12, 0.12);
+  const body = pdfLib.rgb(0.24, 0.24, 0.24);
+  const muted = pdfLib.rgb(0.45, 0.45, 0.45);
+  const hairline = pdfLib.rgb(0.85, 0.85, 0.85);
   const margin = 48;
   const width = A4[0] - margin * 2;
   const size = 9.5;
@@ -245,7 +257,7 @@ export async function appendContinuationPages(pdfLib, fontkit, bytes, overflow, 
     page.drawRectangle({ x: margin, y: A4[1] - 52, width, height: 3, color: ember });
     page.drawText('ROOKIE QUEST KEEPER', { x: margin, y: A4[1] - 68, size: 7, font: semi, color: muted });
     page.drawText('CONTINUATION', { x: margin, y: A4[1] - 88, size: 13, font: semi, color: graphite });
-    page.drawText('Entries that did not fit their printed boxes. Nothing was left out of this export.', {
+    page.drawText('Additional character-sheet details. Space below can be used for handwritten notes.', {
       x: margin, y: A4[1] - 102, size: 8.5, font, color: muted,
     });
     page.drawLine({ start: { x: margin, y: 42 }, end: { x: margin + width, y: 42 }, thickness: 0.5, color: hairline });
@@ -266,7 +278,11 @@ export async function appendContinuationPages(pdfLib, fontkit, bytes, overflow, 
   overflow.forEach((record, index) => {
     ensureRoom(leading * 2.5);
     draw(continuationLabel(record.field), semi, size, graphite);
-    draw(describeValue(record.value), font, size, body, 14);
+    const entries = Array.isArray(record.value) ? record.value : [record.value];
+    for (const entry of entries) {
+      draw(describeValue(entry), font, size, body, 14);
+      if (entries.length > 1) y -= 4;
+    }
     if (index < overflow.length - 1 || warnings.length) {
       y -= 4;
       ensureRoom(leading);
@@ -319,6 +335,8 @@ export async function exportCharacterSheetPdf(character, kind, deps = {}) {
     bonusActions: economy.bonusActions,
     reactions: economy.reactions,
     combatNotes: economy.combatNotes,
+    // This is the player's own Notes panel; never include GM/private notes.
+    playerNotes: typeof character.notes === 'string' ? { notes: character.notes } : undefined,
   });
   const edition = mapping.edition;
   const templateBytes = await getTemplate(templatePathFor(edition, kind));
@@ -343,6 +361,7 @@ export async function exportCharacterSheetPdf(character, kind, deps = {}) {
   }, { pdfLib, expectedEdition: edition, appearanceFontBytes: regularFont, fontkit });
   const finished = await appendContinuationPages(
     pdfLib, fontkit, written, mapping.overflow, mapping.warnings, regularFont,
+    { monochrome: kind === 'printable' },
   );
   download(finished, exportFileName(character, edition, kind));
   return { edition, overflowCount: mapping.overflow.length };
