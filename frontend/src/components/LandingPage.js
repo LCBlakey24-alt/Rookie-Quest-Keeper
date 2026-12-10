@@ -258,6 +258,7 @@ export default function LandingPage() {
           </div>
         </details>
         <p className="landing-footer-note">
+          <a className="landing-parent-brand" href="https://rookie-quest-umber.vercel.app/"><img src="/brand/rookie-quest-emblem.webp" width="24" height="24" alt="" />Rookie Quest</a>
           © {new Date().getFullYear()} Rookie Quest Keeper. Independent tabletop campaign companion, not affiliated with Wizards of the Coast.
           {' '}<a href="/credits" onClick={(event) => { event.preventDefault(); navigate('/credits'); }} data-testid="landing-credits-link">Credits &amp; licences</a>
         </p>

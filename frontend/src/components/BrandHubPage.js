@@ -103,9 +103,7 @@ const BRAND_PRINCIPLES = [
 
 function BrandMark({ compact = false }) {
   return (
-    <span className={`rq-brand-compass${compact ? ' rq-brand-compass-compact' : ''}`} aria-hidden="true">
-      <Compass size={compact ? 22 : 34} strokeWidth={1.6} />
-    </span>
+    <img src="/brand/rookie-quest-emblem.webp" width={compact ? 38 : 58} height={compact ? 38 : 58} alt="" />
   );
 }
 

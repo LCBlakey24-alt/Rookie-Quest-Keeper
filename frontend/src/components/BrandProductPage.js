@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
-  Compass,
   Dices,
   Hammer,
 } from 'lucide-react';
@@ -68,9 +67,7 @@ const TIA_KARTA_SHORTCUT_STYLE = {
 
 function BrandMark() {
   return (
-    <span className="rq-brand-compass rq-brand-compass-compact" aria-hidden="true">
-      <Compass size={22} strokeWidth={1.6} />
-    </span>
+    <img src="/brand/rookie-quest-emblem.webp" width={38} height={38} alt="" />
   );
 }
 
