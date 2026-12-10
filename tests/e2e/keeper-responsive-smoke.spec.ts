@@ -30,6 +30,19 @@ async function avoidThirdPartyRequests(page: Page) {
     ? route.continue() : route.abort());
 }
 
+test('GM Dice opens the full chooser without a floating badge over the tablet tool rail', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await avoidThirdPartyRequests(page);
+  await page.goto('/gm-screen/preview-campaign?demo=1');
+  await expect(page.getByTestId('live-session-grid')).toBeVisible();
+  await expect(page.getByTestId('dice-roller-toggle')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dice', exact: true }).click();
+  await page.getByRole('button', { name: 'Dice styles and custom rolls' }).click();
+  await expect(page.getByRole('dialog', { name: 'Dice wheel', exact: true })).toBeVisible();
+  await page.getByTestId('dice-roller-close').click();
+  await expect(page.getByRole('dialog', { name: 'Dice wheel', exact: true })).toHaveCount(0);
+});
+
 const syntheticDisplayToken = (() => {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   return `${encode({ alg: 'HS256' })}.${encode({ sub: 'responsive-display-user', exp: 4102444800 })}.sig`;

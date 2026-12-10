@@ -139,6 +139,9 @@ export default function FloatingDiceRoller() {
   const [displayState, setDisplayState] = useState(null);
   const revealedRollIdsRef = useRef(new Set());
   const isCharacterSheet = Boolean(characterIdFromPath(location.pathname || ''));
+  // Live Play provides an in-flow Dice tool. A second fixed badge covers
+  // its tablet/desktop tool rail; keep the shared chooser listener available.
+  const isGmLive = /^\/gm-screen\/[^/]+\/?$/.test(location.pathname || '');
 
   useEffect(() => {
     const openDice = () => {
@@ -433,7 +436,7 @@ export default function FloatingDiceRoller() {
         document.body,
       )}
 
-      <button
+      {!isGmLive && <button
         type="button"
         className="rq-floating-dice__toggle"
         data-testid="dice-roller-toggle"
@@ -445,7 +448,7 @@ export default function FloatingDiceRoller() {
         onClick={() => setOpen(current => !current)}
       >
         <Dices size={25} />
-      </button>
+      </button>}
 
       {rollFlicker && (
         <DiceRollFlicker

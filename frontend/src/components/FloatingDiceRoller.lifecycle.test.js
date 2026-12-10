@@ -93,6 +93,14 @@ async function openRoller(confirmStyle = true) {
   if (confirmStyle) fireEvent.click(screen.getByTestId('dice-dye-confirm'));
 }
 
+test('GM Live Play keeps the shared chooser available without a floating badge covering its tool rail', async () => {
+  render(<MemoryRouter initialEntries={['/gm-screen/test-campaign']}><FloatingDiceRoller /></MemoryRouter>);
+  expect(screen.queryByTestId('dice-roller-toggle')).not.toBeInTheDocument();
+  fireEvent(window, new Event('rq-dice-open'));
+  expect(await screen.findByTestId('mock-dye-picker-3d')).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Dice wheel' })).toBeVisible();
+});
+
 describe('fresh physical dice presentation', () => {
   beforeEach(() => {
     window.localStorage.clear();

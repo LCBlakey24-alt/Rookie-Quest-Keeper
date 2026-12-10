@@ -1,6 +1,8 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import LiveSessionGridMode from './LiveSessionGridMode';
+import { requestDiceOpen } from '@/lib/diceOpenRequest';
+jest.mock('@/lib/diceOpenRequest', () => ({ requestDiceOpen: jest.fn() }));
 
 jest.mock('./LiveEncounterLauncher', () => () => <div>Encounter launcher</div>);
 // The Run screen's quest panel loads quests over the network; this suite is
@@ -9,6 +11,16 @@ jest.mock('./LiveActiveQuests', () => () => null);
 
 describe('Live Play wax-seal navigation', () => {
   beforeEach(() => localStorage.clear());
+
+  test('the in-flow Dice tool opens the shared chooser and preserves quick rolls', () => {
+    const onRollDice = jest.fn();
+    render(<LiveSessionGridMode campaignId="dice-test" onRollDice={onRollDice} renderTool={() => null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dice', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dice styles and custom rolls' }));
+    expect(requestDiceOpen).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'D20', exact: true }));
+    expect(onRollDice).toHaveBeenCalledWith('1d20', 'D20');
+  });
 
 
   test('shows the next prepared encounter and jumps straight to Encounter Review', () => {
