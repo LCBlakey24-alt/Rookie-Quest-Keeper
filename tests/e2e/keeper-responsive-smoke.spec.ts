@@ -1228,3 +1228,34 @@ for (const size of [
     await assertFitsViewport(page, size.width);
   });
 }
+
+test('mobile Homebrew artwork picker opens from the keyboard and preserves the preview on a bad replacement', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await avoidThirdPartyRequests(page);
+  await page.addInitScript(token => localStorage.setItem('dm_token', token), syntheticDisplayToken);
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path === '/api/auth/me' ? { username: 'responsive-display-user' }
+      : path === '/api/homebrew' ? { homebrew: {} } : {};
+    return route.fulfill({ json: data });
+  });
+  await page.goto('/homebrew');
+  const upload = page.getByRole('button', { name: 'Upload artwork' });
+  await upload.focus();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser', { timeout: 5000 }), upload.press('Enter'),
+  ]);
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+  await chooser.setFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  const preview = page.getByRole('img', { name: 'Selected upload' });
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveJSProperty('naturalWidth', 300);
+  const original = await preview.getAttribute('src');
+  const [replacement] = await Promise.all([page.waitForEvent('filechooser'), upload.click()]);
+  await replacement.setFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') });
+  await expect(page.getByRole('alert').filter({ hasText: /image/i })).toBeVisible();
+  await expect(preview).toHaveAttribute('src', original!);
+  await page.getByRole('button', { name: 'Clear selected image' }).click();
+  await expect(preview).toHaveCount(0);
+  await assertFitsViewport(page, 320);
+});
