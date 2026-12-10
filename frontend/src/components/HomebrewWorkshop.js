@@ -493,7 +493,9 @@ export default function HomebrewWorkshop() {
     if (file) form.append('file', file);
     else form.append('text', text);
     try {
-      const { data } = await apiClient.post('/homebrew/parse-template', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      // A separate endpoint prevents an older backend from silently reading
+      // only the first entry during a staggered deployment.
+      const { data } = await apiClient.post('/homebrew/parse-template-v2', form, { headers: { 'Content-Type': 'multipart/form-data' } });
       return data;
     } catch (error) {
       if (error?.response?.status === 422 && error?.response?.data?.detail === 'not_a_template') return null;

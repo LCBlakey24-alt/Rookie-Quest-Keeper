@@ -747,6 +747,21 @@ async def parse_template_upload(
     file: Optional[UploadFile] = File(None),
     username: str = Depends(get_current_user),
 ):
+    return await _parse_template_upload(content_type, edition, text, file, allow_bundle=False)
+
+
+@router.post("/homebrew/parse-template-v2")
+async def parse_template_upload_v2(
+    content_type: str = Form(...),
+    edition: str = Form("2014"),
+    text: Optional[str] = Form(None),
+    file: Optional[UploadFile] = File(None),
+    username: str = Depends(get_current_user),
+):
+    return await _parse_template_upload(content_type, edition, text, file, allow_bundle=True)
+
+
+async def _parse_template_upload(content_type, edition, text, file, *, allow_bundle):
     """Read the Workshop's own template without AI.
 
     Nothing leaves the server and no AI quota is used. Answers 422 with
@@ -760,6 +775,8 @@ async def parse_template_upload(
         raise HTTPException(status_code=400, detail="Text is empty")
     entries = _template_bundle(source, normalised_edition)
     if entries is not None:
+        if not allow_bundle:
+            raise HTTPException(status_code=409, detail="Multiple entries need the updated Homebrew Workshop. Refresh and try again.")
         return {"entries": entries, "edition": normalised_edition, "parsed_by": "template_bundle"}
     draft = _template_draft(normalised_type, source, normalised_edition)
     if draft is None:

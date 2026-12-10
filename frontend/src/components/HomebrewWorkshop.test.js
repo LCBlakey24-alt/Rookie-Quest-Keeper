@@ -134,7 +134,7 @@ describe('HomebrewWorkshop editing', () => {
 
   test('importing while editing saves a new private entry rather than overwriting the original', async () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
-    apiClient.post.mockImplementation(url => Promise.resolve(url === '/homebrew/parse-template'
+    apiClient.post.mockImplementation(url => Promise.resolve(url === '/homebrew/parse-template-v2'
       ? { data: { content_type: 'subclass', draft: { name: 'Oath of Tides', parent_class: 'Paladin', features: [{ level: 3, name: 'Tide', description: 'Test.' }] } } }
       : { data: {} }));
     renderWorkshop();
@@ -170,7 +170,7 @@ describe('HomebrewWorkshop template upload', () => {
   });
 
   test('a pasted template is read without Rook', async () => {
-    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template'
+    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template-v2'
       ? Promise.resolve({ data: { content_type: 'subclass', draft: { name: 'Oath of Tides', parent_class: 'Paladin', features: [{ level: 3, name: 'Undertow', description: 'Pull.' }] }, parsed_by: 'template' } })
       : Promise.reject(new Error(`unexpected ${url}`))));
     renderWorkshop();
@@ -181,11 +181,11 @@ describe('HomebrewWorkshop template upload', () => {
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Read your template.'));
     expect(apiClient.post).toHaveBeenCalledTimes(1);
-    expect(apiClient.post.mock.calls[0][0]).toBe('/homebrew/parse-template');
+    expect(apiClient.post.mock.calls[0][0]).toBe('/homebrew/parse-template-v2');
   });
 
   test('notes that are not a template still go to Rook', async () => {
-    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template'
+    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template-v2'
       ? Promise.reject(Object.assign(new Error('422'), { response: { status: 422, data: { detail: 'not_a_template' } } }))
       : Promise.resolve({ data: { content_type: 'subclass', draft: { name: 'Oath of Tides' } } })));
     renderWorkshop();
