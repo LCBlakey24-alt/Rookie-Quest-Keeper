@@ -5,11 +5,9 @@ import './HexLoader.css';
 import '@/styles/hexLoadingScreens.css';
 
 /*
- * The app's loading mark: a hexagon turning slowly one way with the sheet's
- * wheel (six wedges round a centre hexagon) turning the other way inside it.
- * The hexagon's edge is the ordinary pink -> violet -> blue Neon Coast edge,
- * the wheel's the warm peach -> pink -> gold, each with a soft glow kept
- * inside the shape (DESIGN_SYSTEM §3). It stands still for reduced motion.
+ * Slate and Ember loading mark: a quiet circular case, six turning wedges
+ * and a stationary central hexagon. Only the active wedges use ember;
+ * the neutral outer case has no decorative glow. Reduced motion is static.
  *
  * It never claims progress: there is no percentage, only movement.
  */
@@ -20,8 +18,6 @@ const point = (radius, degrees) => {
 const fmt = ([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`;
 const hexagon = (radius) => [0, 1, 2, 3, 4, 5].map((step) => fmt(point(radius, step * 60 - 90))).join(' ');
 
-const OUTER_HEX = hexagon(100);
-const OUTER_GLOW = hexagon(93);
 const CENTRE_HEX = hexagon(30);
 const RING_OUTER = 70;
 const RING_INNER = 40;
@@ -68,8 +64,12 @@ export default function HexLoader({ size = 'md', label = '', withLogo = false, c
         <clipPath id={`${id}-centre`}><polygon points={CENTRE_HEX} /></clipPath>
       </defs>
       <g className="rq-hex-loader__case">
-        <polygon className="rq-hex-loader__case-glow" points={OUTER_GLOW} stroke={`url(#${id}-cool)`} />
-        <polygon className="rq-hex-loader__case-edge" points={OUTER_HEX} stroke={`url(#${id}-cool)`} />
+        <circle className="rq-hex-loader__case-edge" r="100" stroke={`url(#${id}-cool)`} />
+        {[0, 1, 2, 3, 4, 5].map(index => {
+          const [x1, y1] = point(91, index * 60 - 90);
+          const [x2, y2] = point(97, index * 60 - 90);
+          return <line key={index} className="rq-hex-loader__notch" x1={x1} y1={y1} x2={x2} y2={y2} />;
+        })}
       </g>
       <g className="rq-hex-loader__wheel">
         {WEDGES.map((d, index) => (

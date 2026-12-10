@@ -3,19 +3,19 @@ import path from 'path';
 
 const source = fs.readFileSync(path.join(__dirname, 'PlayerDisplayPage.js'), 'utf8');
 
-describe('Guild Ledger player-display visual contract', () => {
+describe('Slate and Ember player-display visual contract', () => {
   test('uses approved core palette instead of legacy black/red theme fallbacks', () => {
-    expect(source).toContain("bg: 'var(--rq-bg-main, #0a2342)'");
-    expect(source).toContain("panel: 'var(--rq-bg-panel, #0a2342)'");
-    expect(source).toContain("card: 'var(--rq-card, #0a2342)'");
-    expect(source).toContain("text: 'var(--rq-text-primary, #ffffff)'");
-    expect(source).toContain("red: 'var(--rq-primary, var(--guild-c1))'");
+    expect(source).toContain("bg: 'var(--rq-bg-main, #111214)'");
+    expect(source).toContain("panel: 'var(--rq-bg-panel, #1A1B1F)'");
+    expect(source).toContain("card: 'var(--rq-card, #1F2024)'");
+    expect(source).toContain("text: 'var(--rq-text-primary, #EDEDEF)'");
+    expect(source).toContain("red: 'var(--rq-primary, #F2994A)'");
     expect(source).not.toContain("'var(--rq-primary, #d00000)'");
     expect(source).not.toContain("'var(--rq-bg-deep, #080808)'");
   });
 
-  test('uses dark navy and slate for the player frame and NPC cards', () => {
-    expect(source).toContain("isTable(target) ? 'var(--rq-bg-deep, #0a2342)' : theme.bg");
+  test('uses graphite surfaces for the player frame and NPC cards', () => {
+    expect(source).toContain("isTable(target) ? 'var(--rq-bg-deep, #141517)' : theme.bg");
     expect(source).toContain('const npcCardStyle = (target) => ({ background: theme.card');
     expect(source).toContain("const footerStyle = (target) => ({");
     expect(source).not.toContain('linear-gradient(135deg, #050505');
