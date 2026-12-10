@@ -134,7 +134,7 @@ describe('HomebrewWorkshop editing', () => {
 
   test('importing while editing saves a new private entry rather than overwriting the original', async () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
-    apiClient.post.mockImplementation(url => Promise.resolve(url === '/homebrew/parse-template'
+    apiClient.post.mockImplementation(url => Promise.resolve(url === '/homebrew/parse-template-v2'
       ? { data: { content_type: 'subclass', draft: { name: 'Oath of Tides', parent_class: 'Paladin', features: [{ level: 3, name: 'Tide', description: 'Test.' }] } } }
       : { data: {} }));
     renderWorkshop();
@@ -170,7 +170,7 @@ describe('HomebrewWorkshop template upload', () => {
   });
 
   test('a pasted template is read without Rook', async () => {
-    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template'
+    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template-v2'
       ? Promise.resolve({ data: { content_type: 'subclass', draft: { name: 'Oath of Tides', parent_class: 'Paladin', features: [{ level: 3, name: 'Undertow', description: 'Pull.' }] }, parsed_by: 'template' } })
       : Promise.reject(new Error(`unexpected ${url}`))));
     renderWorkshop();
@@ -181,11 +181,11 @@ describe('HomebrewWorkshop template upload', () => {
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Read your template.'));
     expect(apiClient.post).toHaveBeenCalledTimes(1);
-    expect(apiClient.post.mock.calls[0][0]).toBe('/homebrew/parse-template');
+    expect(apiClient.post.mock.calls[0][0]).toBe('/homebrew/parse-template-v2');
   });
 
   test('notes that are not a template still go to Rook', async () => {
-    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template'
+    apiClient.post.mockImplementation((url) => (url === '/homebrew/parse-template-v2'
       ? Promise.reject(Object.assign(new Error('422'), { response: { status: 422, data: { detail: 'not_a_template' } } }))
       : Promise.resolve({ data: { content_type: 'subclass', draft: { name: 'Oath of Tides' } } })));
     renderWorkshop();
@@ -195,6 +195,37 @@ describe('HomebrewWorkshop template upload', () => {
     fireEvent.click(screen.getByTestId('hb-parse-text-btn'));
 
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/homebrew/parse-text', expect.objectContaining({ text: 'a paladin who loves the sea' })));
+  });
+
+  test('a template bundle previews entries and only creates a draft when selected', async () => {
+    apiClient.post.mockResolvedValue({ data: { entries: [
+      { content_type: 'subclass', draft: { name: 'Tide Knight' } },
+      { content_type: 'magic_item', draft: { name: 'Tide Blade' } },
+    ] } });
+    renderWorkshop();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /rights|permission|own/i }));
+    fireEvent.change(screen.getByTestId('hb-paste-text'), { target: { value: 'two synthetic templates' } });
+    fireEvent.click(screen.getByTestId('hb-parse-text-btn'));
+    expect(await screen.findByTestId('hb-import-entries')).toHaveTextContent('Tide Knight');
+    expect(screen.getByTestId('hb-import-entries')).toHaveTextContent('Tide Blade');
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /Review .*Tide Blade/i }));
+    expect(screen.getByTestId('hb-save-btn')).toHaveTextContent('Save to Library');
+    expect(screen.getByTestId('hb-import-entries')).toHaveTextContent('Tide Knight');
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('hb-save-btn'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Saved .*Tide Blade/i })).toBeDisabled());
+    expect(screen.getByRole('button', { name: /Review .*Tide Knight/i })).toBeEnabled();
+  });
+
+  test('an invalid bundle error is shown without sending its content to Rook', async () => {
+    apiClient.post.mockRejectedValue({ response: { status: 422, data: { detail: 'Template 2 needs a name before it can be reviewed.' } } });
+    renderWorkshop();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /rights|permission|own/i }));
+    fireEvent.change(screen.getByTestId('hb-paste-text'), { target: { value: 'invalid templates' } });
+    fireEvent.click(screen.getByTestId('hb-parse-text-btn'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Template 2')));
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
   });
 });
 

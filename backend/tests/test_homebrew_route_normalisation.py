@@ -148,6 +148,53 @@ def _fill(template, heading, answer):
     return '\n'.join(lines)
 
 
+def test_template_bundle_separates_types_without_saving_and_rejects_invalid_entries():
+    import asyncio
+    import pytest
+    from fastapi import HTTPException
+    from routes.homebrew import parse_template_upload, parse_template_upload_v2
+
+    subclass = _fill(_build_template('subclass', '2024'), 'Name', 'Synthetic Tide')
+    weapon = _fill(_build_template('magic_item', '2024'), 'Name', 'Synthetic Blade')
+    async def read(text):
+        return await parse_template_upload_v2(content_type='subclass', edition='2024', text=text, file=None, username='fixture')
+    result = asyncio.run(read(subclass + '\n' + weapon))
+    assert [(entry['content_type'], entry['draft']['name']) for entry in result['entries']] == [
+        ('subclass', 'Synthetic Tide'), ('magic_item', 'Synthetic Blade')]
+    assert all(entry['draft']['edition'] == '2024' for entry in result['entries'])
+    with pytest.raises(HTTPException) as legacy:
+        asyncio.run(parse_template_upload(content_type='subclass', edition='2024', text=subclass + '\n' + weapon, file=None, username='fixture'))
+    assert legacy.value.status_code == 409 and 'updated Homebrew Workshop' in legacy.value.detail
+    with pytest.raises(HTTPException) as legacy_invalid:
+        asyncio.run(parse_template_upload(content_type='subclass', edition='2024', text=subclass + '\n# Rook Homebrew Template: Unknown\n## Name\nThing', file=None, username='fixture'))
+    assert legacy_invalid.value.status_code == 409
+    with pytest.raises(HTTPException) as missing:
+        asyncio.run(read(subclass + '\n' + _build_template('magic_item', '2024')))
+    assert missing.value.status_code == 422 and 'Template 2' in missing.value.detail
+    with pytest.raises(HTTPException) as unknown:
+        asyncio.run(read(subclass + '\n# Rook Homebrew Template: Unknown\n## Name\nThing'))
+    assert unknown.value.status_code == 422 and 'Template 2' in unknown.value.detail
+
+
+def test_template_bundle_reads_a_real_word_document():
+    import asyncio
+    import io
+    from docx import Document
+    from fastapi import UploadFile
+    from routes.homebrew import parse_template_upload_v2
+
+    document = Document()
+    for line in (_fill(_build_template('subclass'), 'Name', 'Word subclass') + '\n' +
+                 _fill(_build_template('magic_item'), 'Name', 'Word weapon')).splitlines():
+        document.add_paragraph(line)
+    contents = io.BytesIO()
+    document.save(contents)
+    contents.seek(0)
+    upload = UploadFile(filename='homebrew.docx', file=contents)
+    result = asyncio.run(parse_template_upload_v2(content_type='subclass', edition='2014', text=None, file=upload, username='fixture'))
+    assert [entry['draft']['name'] for entry in result['entries']] == ['Word subclass', 'Word weapon']
+
+
 def test_every_downloaded_template_reads_back_without_ai():
     import asyncio
     from fastapi import HTTPException
