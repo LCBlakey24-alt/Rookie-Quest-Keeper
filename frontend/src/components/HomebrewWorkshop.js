@@ -621,7 +621,7 @@ export default function HomebrewWorkshop() {
           <label htmlFor="hb-file-input" style={rightsConfirmed ? uploadStyle : { ...uploadStyle, opacity: 0.55, cursor: 'not-allowed' }} aria-disabled={!rightsConfirmed} data-testid="hb-upload-label">{parsing ? <Loader2 size={17} className="rq-spin" /> : <Upload size={17} />} {parsing ? 'Reading…' : 'Upload .docx, .txt, .md, or .markdown'}<input id="hb-file-input" ref={fileInputRef} type="file" accept=".docx,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleFile} disabled={parsing || !rightsConfirmed} data-testid="hb-file-input" style={{ display: 'none' }} /></label>
           {importEntries.length > 0 && <section aria-label="Imported template entries" data-testid="hb-import-entries">
             <p style={helpStyle}>Review and save each entry separately. Selecting an entry does not save it.</p>
-            {importEntries.map((entry, index) => <button key={index} type="button" disabled={savedImportIndices.includes(index)} onClick={() => reviewImportedEntry(entry, index)} style={{ ...secondaryButtonStyle, width: '100%', marginBottom: 6, textAlign: 'left' }}>
+            {importEntries.map((entry, index) => <button key={index} type="button" disabled={savedImportIndices.includes(index)} onClick={() => reviewImportedEntry(entry, index)} style={{ ...secondaryButtonStyle, width: '100%', minWidth: 0, marginBottom: 6, textAlign: 'left', overflowWrap: 'anywhere', whiteSpace: 'normal' }}>
               {savedImportIndices.includes(index) ? 'Saved' : 'Review'} {formatType(entry.content_type)}: {entry.draft.name}
             </button>)}
           </section>}
