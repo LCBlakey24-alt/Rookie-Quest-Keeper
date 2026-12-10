@@ -108,6 +108,25 @@ export async function writeEditableCharacterPdf(templateBytes, mapping, options 
       field.setText(String(value));
     }
   }
+  // A value can pass the mapper's length cap yet still be wider than its
+  // printed box at the template's font size, which clips it ("Common,
+  // Elvish, Draconic, C"). Font size 0 makes pdf-lib lay the text out at
+  // the largest size that fits the box, so the whole value stays visible.
+  if (appearanceFont) {
+    for (const { field, value } of resolved) {
+      if (typeof value === 'boolean') continue;
+      if (typeof field.isMultiline === 'function' && field.isMultiline()) continue;
+      const defaultAppearance = field.acroField?.getDefaultAppearance?.();
+      const match = typeof defaultAppearance === 'string'
+        ? defaultAppearance.match(/\/\S+\s+([\d.]+)\s+Tf/) : null;
+      const templateSize = match ? Number(match[1]) : 0;
+      const rect = field.acroField?.getWidgets?.()?.[0]?.getRectangle?.();
+      if (templateSize > 0 && rect?.width &&
+          appearanceFont.widthOfTextAtSize(String(value), templateSize) > rect.width - 5) {
+        field.setFontSize(0);
+      }
+    }
+  }
   // Retain editable AcroForm fields; do not flatten the exported PDF.
   if (appearanceFont) form.updateFieldAppearances(appearanceFont);
   return doc.save({ updateFieldAppearances: true });

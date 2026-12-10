@@ -8,7 +8,11 @@
  * on appended continuation pages instead.
  */
 import { mod } from '@/components/clean-sheet/cleanSheetUtils';
-import { gatherEquippedWeapons } from '@/components/clean-sheet/cleanCombatTabUtils';
+import {
+  fmt, gatherEquippedWeapons, getAttacksPerAction, getMonkBonusUnarmedAction,
+  getOpportunityAttackProfile, getUnarmedStrikeProfile,
+} from '@/components/clean-sheet/cleanCombatTabUtils';
+import { gatherActionFeatures } from '@/components/clean-sheet/CleanCombatTab';
 import { proficiencyBonusFor } from '@/components/hex-sheet/hexSheetModel';
 import { mapFullCharacterPdfFields } from '@/data/characterPdfExtendedMapper';
 import { writeEditableCharacterPdf } from '@/data/characterPdfFormWriter';
@@ -98,11 +102,70 @@ export function attackProfilesFor(character) {
   try {
     const strength = mod(character?.strength);
     const dexterity = mod(character?.dexterity);
-    return gatherEquippedWeapons(
-      character, strength, dexterity, Math.max(strength, dexterity), proficiencyBonusFor(character),
-    );
+    const best = Math.max(strength, dexterity);
+    const proficiency = proficiencyBonusFor(character);
+    return [
+      ...gatherEquippedWeapons(character, strength, dexterity, best, proficiency),
+      getUnarmedStrikeProfile(character, strength, dexterity, proficiency),
+    ].filter(Boolean);
   } catch {
     return [];
+  }
+}
+
+const hitLine = (profile) => [
+  `${fmt(Number(profile.attackMod || 0))} to hit`, profile.damageText,
+].filter(Boolean).join(', ');
+
+/**
+ * The Actions / Bonus Actions / Reactions page, from the same combat rules
+ * the sheet's own combat tab uses: real attacks, the character's saved
+ * features with an action type, the Monk bonus strike and the opportunity
+ * attack. Nothing is invented beyond what those helpers derive.
+ */
+export function actionEconomyFor(character) {
+  try {
+    const strength = mod(character?.strength);
+    const dexterity = mod(character?.dexterity);
+    const best = Math.max(strength, dexterity);
+    const proficiency = proficiencyBonusFor(character);
+    const attacks = attackProfilesFor(character);
+    const features = gatherActionFeatures(character);
+    const byType = (type) => features.filter((feature) => feature.actionType === type);
+    const unarmed = getUnarmedStrikeProfile(character, strength, dexterity, proficiency);
+    const monkBonus = getMonkBonusUnarmedAction(character, unarmed);
+    const opportunity = getOpportunityAttackProfile(character, strength, dexterity, best, proficiency);
+    const attacksPerAction = getAttacksPerAction(character);
+    return {
+      attacks,
+      actions: [
+        ...attacks.map((profile) => ({
+          name: `Attack: ${profile.title}`, range: profile.range, effect: hitLine(profile),
+        })),
+        ...byType('action'),
+      ],
+      bonusActions: [
+        ...(monkBonus ? [{
+          name: monkBonus.title,
+          requirement: 'After an unarmed or monk-weapon Attack',
+          effect: hitLine(monkBonus),
+        }] : []),
+        ...byType('bonus'),
+      ],
+      reactions: [
+        ...(opportunity ? [{
+          name: `Opportunity Attack: ${opportunity.title}`,
+          trigger: 'A creature leaves your reach',
+          range: opportunity.range,
+          effect: hitLine(opportunity),
+        }] : []),
+        ...byType('reaction'),
+      ],
+      combatNotes: attacksPerAction > 1
+        ? { extraAttacks: `The Attack action makes ${attacksPerAction} attacks.` } : undefined,
+    };
+  } catch {
+    return { attacks: attackProfilesFor(character), actions: [], bonusActions: [], reactions: [] };
   }
 }
 
@@ -113,9 +176,11 @@ const describeValue = (value) => {
   const name = value.name || value.title || value.item_name || value.label || '';
   const rest = Object.entries(value)
     .filter(([key, entry]) => entry !== null && entry !== undefined && entry !== ''
-      && typeof entry !== 'object' && !['name', 'title', 'item_name', 'label'].includes(key))
+      && typeof entry !== 'object' && typeof entry !== 'boolean'
+      && !['name', 'title', 'item_name', 'label'].includes(key))
     .slice(0, 4)
-    .map(([key, entry]) => `${key.replace(/_/g, ' ')} ${entry}`);
+    .map(([key, entry]) => (['description', 'summary', 'text', 'effect', 'details'].includes(key)
+      ? String(entry) : `${key.replace(/_/g, ' ')} ${entry}`));
   return [String(name), rest.join(', ')].filter(Boolean).join(' - ') || '(complex entry)';
 };
 
@@ -247,8 +312,13 @@ export async function exportCharacterSheetPdf(character, kind, deps = {}) {
   const getTemplate = deps.getTemplate || fetchTemplate;
   const download = deps.download || downloadBytes;
 
+  const economy = actionEconomyFor(character);
   const mapping = mapFullCharacterPdfFields(character, {
-    attacks: attackProfilesFor(character),
+    attacks: economy.attacks,
+    actions: economy.actions,
+    bonusActions: economy.bonusActions,
+    reactions: economy.reactions,
+    combatNotes: economy.combatNotes,
   });
   const edition = mapping.edition;
   const templateBytes = await getTemplate(templatePathFor(edition, kind));

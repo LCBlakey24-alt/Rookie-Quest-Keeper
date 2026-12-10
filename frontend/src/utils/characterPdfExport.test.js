@@ -1,5 +1,5 @@
 import {
-  appendContinuationPages, attackProfilesFor, exportCharacterSheetPdf,
+  actionEconomyFor, appendContinuationPages, attackProfilesFor, exportCharacterSheetPdf,
   exportFileName, normalizePunctuation, stripVolatileValues, templatePathFor,
 } from './characterPdfExport';
 import { V7_FIELD_NAMES, V7_CHECKBOX_NAMES } from '@/data/characterPdfV7FieldSchema';
@@ -121,6 +121,50 @@ test('derives attack profiles from equipped weapons through the combat rules', (
   const attacks = attackProfilesFor(character);
   expect(attacks.length).toBeGreaterThan(0);
   expect(attacks[0].title.toLowerCase()).toContain('longsword');
+});
+
+test('builds the action economy from weapons, features and standard combat rules', () => {
+  const character = {
+    ...baseCharacter,
+    equipment: [{ name: 'Longsword', type: 'weapon', equipped: true, damage: '1d8', damage_type: 'slashing' }],
+    class_features: [
+      { name: 'Cunning Action', action_type: 'bonus action', description: 'Dash, Disengage or Hide.' },
+      { name: 'Protection', action_type: 'reaction', description: 'Impose disadvantage on an attack.' },
+      // Resource-backed features stay off the list: they live in the trackers.
+      { name: 'Second Wind', action_type: 'bonus action', description: 'Regain 1d10 + level HP.' },
+    ],
+  };
+  const economy = actionEconomyFor(character);
+  const names = (list) => list.map((entry) => entry.name || entry.title);
+  expect(names(economy.actions).some((name) => name.includes('Attack: ') && name.toLowerCase().includes('longsword'))).toBe(true);
+  expect(names(economy.bonusActions)).toContain('Cunning Action');
+  expect(names(economy.bonusActions)).not.toContain('Second Wind');
+  expect(names(economy.reactions).some((name) => name.startsWith('Opportunity Attack:'))).toBe(true);
+  expect(names(economy.reactions)).toContain('Protection');
+  expect(economy.attacks.length).toBeGreaterThan(0);
+});
+
+test('filled export fills the Actions page rows', async () => {
+  const m = mockPdfLib('2014');
+  const character = {
+    ...baseCharacter,
+    equipment: [{ name: 'Longsword', type: 'weapon', equipped: true, damage: '1d8', damage_type: 'slashing' }],
+    class_features: [{ name: 'Cunning Action', action_type: 'bonus action', description: 'Dash, Disengage or Hide.' }],
+  };
+  await exportCharacterSheetPdf(character, 'filled', {
+    pdfLib: m.pdfLib,
+    fontkit: m.fontkit,
+    getTemplate: async () => new Uint8Array([1]),
+    download: () => {},
+  });
+  expect(m.byName.get('actions.action.1.name').setText)
+    .toHaveBeenCalledWith(expect.stringContaining('Attack:'));
+  expect(m.byName.get('actions.action.1.effect').setText)
+    .toHaveBeenCalledWith(expect.stringContaining('to hit'));
+  const reactionNames = [1, 2].map((n) => m.byName.get(`actions.reaction.${n}.name`).setText.mock.calls.flat()).flat();
+  expect(reactionNames.some((name) => String(name).startsWith('Opportunity Attack:'))).toBe(true);
+  const bonusNames = [1, 2].map((n) => m.byName.get(`actions.bonus.${n}.name`).setText.mock.calls.flat()).flat();
+  expect(bonusNames).toContain('Cunning Action');
 });
 
 test('blank export downloads the untouched template without pdf-lib', async () => {

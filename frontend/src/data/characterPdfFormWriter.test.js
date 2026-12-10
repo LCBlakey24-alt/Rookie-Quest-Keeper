@@ -158,6 +158,38 @@ test('embeds supplied appearance font bytes without subsetting and uses them', a
     { pdfLib: m.pdfLib, appearanceFontBytes: bytes })).rejects.toThrow(/fontkit/);
 });
 
+test('auto-fits only single-line values too wide for their printed box', async () => {
+  const m = mockedPDF();
+  const font = { name: 'inter', widthOfTextAtSize: (text, size) => text.length * size * 0.55 };
+  const boxOf = (width) => ({
+    getDefaultAppearance: () => '0.1 0.1 0.12 rg /Helv 7.5 Tf',
+    getWidgets: () => [{ getRectangle: () => ({ x: 0, y: 0, width, height: 14 }) }],
+  });
+  const wide = m.byName.get('identity.languages');
+  wide.acroField = boxOf(101);
+  wide.isMultiline = () => false;
+  wide.setFontSize = jest.fn();
+  const fits = m.byName.get('identity.name');
+  fits.acroField = boxOf(101);
+  fits.isMultiline = () => false;
+  fits.setFontSize = jest.fn();
+  const multiline = m.byName.get('story.backstory');
+  multiline.acroField = boxOf(101);
+  multiline.isMultiline = () => true;
+  multiline.setFontSize = jest.fn();
+  await writeEditableCharacterPdf(new Uint8Array([1]), {
+    ...mapping,
+    values: {
+      'identity.name': 'Mira',
+      'identity.languages': 'Common, Elvish, Draconic, Celestial',
+      'story.backstory': 'A very long backstory that would not fit one line but wraps instead.',
+    },
+  }, { pdfLib: m.pdfLib, appearanceFont: font });
+  expect(wide.setFontSize).toHaveBeenCalledWith(0);
+  expect(fits.setFontSize).not.toHaveBeenCalled();
+  expect(multiline.setFontSize).not.toHaveBeenCalled();
+});
+
 test('accepts an explicit embedded Unicode appearance font', async () => {
   const m = mockedPDF();
   const font = { name: 'test-embedded' };

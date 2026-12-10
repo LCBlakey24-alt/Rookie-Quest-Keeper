@@ -113,7 +113,7 @@ function normaliseFeature(feature) {
   };
 }
 
-function gatherActionFeatures(character = {}) {
+export function gatherActionFeatures(character = {}) {
   const featureSources = [
     getCharacterActionFeatures(character),
     character?.features,
