@@ -90,6 +90,43 @@ function rectanglesOverlap(left: { x: number; y: number; width: number; height: 
     && left.y + left.height > right.y;
 }
 
+test('narrow character sheet keeps a long name and dice controls clear of neighbouring controls', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await avoidThirdPartyRequests(page);
+  await page.addInitScript(token => localStorage.setItem('dm_token', token), syntheticDisplayToken);
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path.endsWith('/characters/layout-test') ? {
+      id: 'layout-test', name: 'Alexandria Longcharactername Example', character_class: 'Fighter',
+      subclass: 'Champion of the Really Long Name', level: 3, strength: 16, dexterity: 14,
+      constitution: 14, intelligence: 10, wisdom: 12, charisma: 8, max_hp: 28,
+      current_hit_points: 17, rules_edition: '2014',
+    } : path.endsWith('/auth/me') ? { username: 'responsive-display-user' } : {};
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  await page.goto('/characters/layout-test');
+  const name = page.getByRole('heading', { name: 'Alexandria Longcharactername Example' });
+  const portrait = page.locator('.hex-sheet__header .hex-portrait');
+  await expect(name).toBeVisible();
+  const [nameBox, portraitBox] = await Promise.all([name.boundingBox(), portrait.boundingBox()]);
+  expect(rectanglesOverlap(nameBox, portraitBox)).toBe(false);
+  const anchor = page.getByTestId('hex-wheel-anchor');
+  const before = await anchor.boundingBox();
+  await page.getByTestId('hex-centre').click();
+  const after = await anchor.boundingBox();
+  expect(Math.abs(before!.y - after!.y)).toBeLessThan(1);
+  const back = page.getByTestId('hex-back');
+  expect(rectanglesOverlap(await back.boundingBox(), after)).toBe(false);
+  const controls = page.getByTestId('hex-dice-more');
+  const footer = page.locator('.hex-sheet__footer');
+  expect(rectanglesOverlap(await controls.boundingBox(), await footer.boundingBox())).toBe(false);
+  await controls.click();
+  await expect(page.getByTestId('hex-dice-count')).toContainText('2 × D20');
+  await back.click();
+  await expect(page.getByTestId('hex-sheet')).toHaveAttribute('data-view', 'main');
+  await assertFitsViewport(page, 320);
+});
+
 test('Player Display shows no app buttons, and Fullscreen never covers its security and sync status', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.addInitScript(token => {
