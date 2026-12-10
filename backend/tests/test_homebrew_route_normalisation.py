@@ -216,3 +216,26 @@ def test_every_downloaded_template_reads_back_without_ai():
         assert result['draft']['edition'] == '2024'
         # The worked example at the end of some templates is never read.
         assert 'Gilded Scarab' not in str(result['draft'])
+
+
+def test_single_labelled_template_uses_its_own_type_in_another_workshop_tab():
+    import asyncio
+    from routes.homebrew import parse_template_upload_v2
+
+    source = _fill(_fill(_build_template('subclass'), 'Name', 'Harbour Warden'), 'Parent Class', 'Fighter')
+    result = asyncio.run(parse_template_upload_v2(content_type='spell', edition='2014', text=source, file=None, username='fixture'))
+    assert result['content_type'] == 'subclass'
+    assert result['draft']['parent_class'] == 'Fighter'
+
+
+def test_single_unknown_or_unnamed_labelled_template_returns_an_actionable_error():
+    import asyncio
+    import pytest
+    from fastapi import HTTPException
+    from routes.homebrew import parse_template_upload_v2
+
+    for source in ['# Rook Homebrew Template: Unknown\n## Name\nMystery', '# Rook Homebrew Template:\n## Name\nMystery', _build_template('spell')]:
+        with pytest.raises(HTTPException) as error:
+            asyncio.run(parse_template_upload_v2(content_type='spell', edition='2014', text=source, file=None, username='fixture'))
+        assert error.value.status_code == 422
+        assert error.value.detail != 'not_a_template'

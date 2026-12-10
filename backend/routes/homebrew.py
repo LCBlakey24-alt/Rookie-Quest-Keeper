@@ -703,18 +703,11 @@ async def _upload_text(file: UploadFile) -> str:
 
 
 NOT_A_TEMPLATE = "not_a_template"
-TEMPLATE_BUNDLE_HEADER = re.compile(r"(?im)^#\s+Rook Homebrew Template:\s*(.+?)\s*$")
+TEMPLATE_BUNDLE_HEADER = re.compile(r"(?im)^#[ \t]+Rook Homebrew Template:[ \t]*(.*?)[ \t]*\r?$")
 
 
-def _template_bundle(source: str, edition: str) -> Optional[List[Dict[str, Any]]]:
-    """Parse explicitly labelled, concatenated Keeper templates without saving.
-
-    Never fall through to single-entry parsing when a bundle contains an
-    unknown or incomplete entry: doing so would silently discard information.
-    """
-    headers = list(TEMPLATE_BUNDLE_HEADER.finditer(source))
-    if len(headers) < 2:
-        return None
+def _labelled_template_entries(source: str, edition: str, headers: List[re.Match]) -> List[Dict[str, Any]]:
+    """Read each labelled entry using its declared schema before previewing it."""
     if len(headers) > 50:
         raise HTTPException(status_code=400, detail="A template bundle may contain at most 50 entries.")
     labels = {label.casefold(): key for key, label in TEMPLATE_LABELS.items()}
@@ -773,14 +766,21 @@ async def _parse_template_upload(content_type, edition, text, file, *, allow_bun
     source = await _upload_text(file) if file is not None else (text or "")
     if not source.strip():
         raise HTTPException(status_code=400, detail="Text is empty")
-    if not allow_bundle and len(TEMPLATE_BUNDLE_HEADER.findall(source)) >= 2:
+    headers = list(TEMPLATE_BUNDLE_HEADER.finditer(source))
+    if not allow_bundle and len(headers) >= 2:
         raise HTTPException(status_code=409, detail="Multiple entries need the updated Homebrew Workshop. Refresh and try again.")
-    entries = _template_bundle(source, normalised_edition)
-    if entries is not None:
-        return {"entries": entries, "edition": normalised_edition, "parsed_by": "template_bundle"}
-    draft = _template_draft(normalised_type, source, normalised_edition)
-    if draft is None:
-        raise HTTPException(status_code=422, detail=NOT_A_TEMPLATE)
+    if allow_bundle and headers:
+        entries = _labelled_template_entries(source, normalised_edition, headers)
+        if len(entries) > 1:
+            return {"entries": entries, "edition": normalised_edition, "parsed_by": "template_bundle"}
+        # Keep the single-draft response used by the editor, even when the
+        # file belongs to a different type from the open Workshop tab.
+        normalised_type = entries[0]["content_type"]
+        draft = entries[0]["draft"]
+    else:
+        draft = _template_draft(normalised_type, source, normalised_edition)
+        if draft is None:
+            raise HTTPException(status_code=422, detail=NOT_A_TEMPLATE)
     return {
         "content_type": normalised_type,
         "edition": normalised_edition,
