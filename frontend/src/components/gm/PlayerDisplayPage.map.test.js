@@ -60,6 +60,39 @@ describe('visible map token alignment', () => {
     expect(screen.getByText('Battle map waiting')).toBeInTheDocument();
   });
 
+  test('a scene image can be retried without losing its public caption', () => {
+    loadDisplayState.mockReturnValue({
+      mode: 'image',
+      payload: { image_url: '/fixture-scene.png', title: 'Harbour', caption: 'At low tide' },
+    });
+    render(<MemoryRouter initialEntries={['/campaign/example/player-display']}>
+      <Routes><Route path="/campaign/:campaignId/player-display" element={<PlayerDisplayPage />} /></Routes>
+    </MemoryRouter>);
+    fireEvent.error(screen.getByRole('img', { name: 'Harbour' }));
+    expect(screen.getByText('Scene image unavailable')).toBeVisible();
+    expect(screen.getByText('At low tide')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry image' }));
+    expect(screen.getByRole('img', { name: 'Harbour' })).toHaveAttribute('src', '/fixture-scene.png');
+  });
+
+  test('a failed map can be retried and tokens wait for its dimensions', () => {
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 960, bottom: 540, width: 960, height: 540,
+    });
+    renderTable('/fixture-map.png');
+    const map = () => screen.getByRole('img', { name: 'Battle map' });
+    fireEvent.error(map());
+    expect(screen.getByRole('status', { name: 'Artwork' })).toHaveTextContent('Battle map unavailable');
+    expect(screen.queryByTestId('combat-map-token-overlay')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry image' }));
+    expect(map()).toHaveAttribute('src', '/fixture-map.png');
+    expect(screen.queryByTestId('combat-map-token-overlay')).toBeNull();
+    Object.defineProperty(map(), 'naturalWidth', { value: 960 });
+    Object.defineProperty(map(), 'naturalHeight', { value: 540 });
+    fireEvent.load(map());
+    expect(screen.getByTestId('combat-map-token-goblin')).toBeVisible();
+  });
+
   test('hidden enemies are absent from the player map, roster and token shelf', () => {
     renderTable('', [
       { id: 'hidden-map', name: 'Secret Beholder', x: 40, y: 40, hidden: true },

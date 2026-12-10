@@ -416,7 +416,42 @@ function PlayerBanner({ banner, target }) {
 function BlankDisplay({ payload, target }) { return <section style={blankStyle(target)}><div style={sigilStyle(target)}><Monitor size={isTable(target) ? 34 : 54} /></div><p style={eyebrowStyle(target)}>{isTable(target) ? 'Virtual table ready' : 'Player screen ready'}</p><h1 style={blankTitleStyle(target)}>{payload?.title || 'Waiting for the GM'}</h1><p style={blankTextStyle(target)}>{payload?.subtitle || 'Scenes, maps, handouts, NPCs, combat reveals, and table results will appear here.'}</p><div style={readyGridStyle(target)}><span>Clean player view</span><span>No GM notes</span><span>Live synced</span></div></section>; }
 function TitleDisplay({ payload, target, hasPartySidebar }) { return <section style={titleDisplayStyle(target, hasPartySidebar)}><div className="rqk-player-display__title-plate" style={titlePlateStyle(target)}><p style={eyebrowStyle(target)}>{payload.eyebrow || 'Scene'}</p><h1 style={sceneTitleStyle(target, hasPartySidebar)}>{payload.title || 'Untitled Scene'}</h1>{payload.subtitle && <p style={sceneSubtitleStyle(target)}>{payload.subtitle}</p>}</div></section>; }
 function TableResultDisplay({ payload, target }) { return <section style={tableResultShellStyle(target)}><div style={diceSealStyle(target)}><Dice6 size={isTable(target) ? 32 : 54} /></div><p style={eyebrowStyle(target)}>{payload.eyebrow || 'Table Roll'}</p><h1 style={tableResultTitleStyle(target)}>{payload.title || 'Roll Table'}</h1><strong style={tableRollNumberStyle(target)}>{payload.die || 'd20'} → {payload.roll || '?'}</strong><p style={tableResultTextStyle(target)}>{payload.result || 'No result sent yet.'}</p></section>; }
-function ImageDisplay({ payload, target, hasPartySidebar }) { return <section style={imageShellStyle(target, hasPartySidebar)}><div style={imageStageStyle(target)}>{payload.image_url ? <img src={payload.image_url} alt={payload.title || 'Player display image'} style={mainImageStyle(target)} /> : <div style={missingImageStyle(target)}>No image selected</div>}</div>{(payload.title || payload.caption) && <div style={imageCaptionPanelStyle(target)}>{payload.title && <h1 style={imageTitleStyle(target)}>{payload.title}</h1>}{payload.caption && <p style={captionStyle(target)}>{payload.caption}</p>}</div>}</section>; }
+function DisplayArtwork({ src, alt, target, style, unavailable, onLoad, onError }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div style={missingImageStyle(target)}>
+        <div className="rqk-display-artwork-error">
+          <span role="status" aria-label="Artwork">{unavailable}</span>
+          <button type="button" onClick={() => setFailed(false)}>Retry image</button>
+        </div>
+      </div>
+    );
+  }
+  return <img src={src} alt={alt} style={style} onLoad={onLoad} onError={() => {
+    setFailed(true);
+    onError?.();
+  }} />;
+}
+
+function ImageDisplay({ payload, target, hasPartySidebar }) {
+  return (
+    <section style={imageShellStyle(target, hasPartySidebar)}>
+      <div style={imageStageStyle(target)}>
+        {payload.image_url
+          ? <DisplayArtwork key={payload.image_url} src={payload.image_url} alt={payload.title || 'Player display image'}
+              target={target} style={mainImageStyle(target)} unavailable="Scene image unavailable" />
+          : <div style={missingImageStyle(target)}>No image selected</div>}
+      </div>
+      {(payload.title || payload.caption) && (
+        <div style={imageCaptionPanelStyle(target)}>
+          {payload.title && <h1 style={imageTitleStyle(target)}>{payload.title}</h1>}
+          {payload.caption && <p style={captionStyle(target)}>{payload.caption}</p>}
+        </div>
+      )}
+    </section>
+  );
+}
 
 function NPCGridDisplay({ payload, target }) {
   const npcs = Array.isArray(payload.npcs) ? payload.npcs : [];
@@ -649,7 +684,7 @@ function CombatMapArtwork({ mapUrl, title, target, tokens }) {
   return (
     <div ref={layerRef} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }} data-testid="combat-map-artwork">
       {mapUrl
-        ? <img key={mapUrl} src={mapUrl} alt={title || 'Battle map'} style={combatMapImageStyle(target)}
+        ? <DisplayArtwork key={mapUrl} target={target} unavailable="Battle map unavailable" src={mapUrl} alt={title || 'Battle map'} style={combatMapImageStyle(target)}
             onLoad={event => setLoadedImage({
               url: mapUrl,
               width: event.currentTarget.naturalWidth,
