@@ -16,6 +16,7 @@ import { useDeviceLayout } from '@/layouts/deviceLayout';
 import './LiveSessionGridMode.css';
 import LiveActiveQuests from '@/components/gm/LiveActiveQuests';
 import LiveCampaignFinder from './LiveCampaignFinder';
+import { requestDiceOpen } from '@/lib/diceOpenRequest';
 
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 const rq = {
@@ -360,6 +361,9 @@ function QuickDicePanel({ onRollDice }) {
   return (
     <div style={dicePanelStyle}>
       <h3 style={{ margin: 0, color: rq.text }}>Quick Dice</h3>
+      <button type="button" onClick={() => requestDiceOpen()} style={quickButtonStyle}>
+        <Dices size={16} aria-hidden="true" /> Dice styles and custom rolls
+      </button>
       <div className="rqk-live-grid__dice-grid" style={diceGridStyle}>
         {['d4', 'd6', 'd8', 'd10', 'd12', 'd20'].map(die => <button key={die} type="button" onClick={() => onRollDice?.(`1${die}`, die.toUpperCase())} style={diceButtonStyle}>{die.toUpperCase()}</button>)}
       </div>

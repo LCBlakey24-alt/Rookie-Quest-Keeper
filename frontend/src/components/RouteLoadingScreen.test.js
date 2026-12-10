@@ -41,7 +41,7 @@ describe('RouteLoadingScreen', () => {
     expect(screen.getByText('Every great story begins at the table.')).toBeInTheDocument();
   });
 
-  test('sits on the dusk sky in the approved look, with a reduced-motion fallback', () => {
+  test('uses the shared Slate and Ember backdrop, with a reduced-motion fallback', () => {
     const styles = readFileSync(join(__dirname, 'RouteLoadingScreen.css'), 'utf8');
     expect(styles).toContain('background: transparent !important');
     expect(styles).toContain('--guild-text');

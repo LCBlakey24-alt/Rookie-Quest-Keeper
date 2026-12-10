@@ -14,16 +14,16 @@ import { rollActorDisplayName } from '@/lib/rollActorLabels';
 import { clampMapPercent, getCombatTokenMapPosition, isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
 import './PlayerDisplayPage.css';
 
-const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
-const titleFont = 'var(--rq-font-display, Fraunces, Georgia, serif)';
+const fontStack = 'var(--rq-body-font, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
+const titleFont = 'var(--rq-font-display, Inter, system-ui, sans-serif)';
 const theme = {
-  bg: 'var(--rq-bg-main, #0a2342)',
-  panel: 'var(--rq-bg-panel, #0a2342)',
-  card: 'var(--rq-card, #0a2342)',
+  bg: 'var(--rq-bg-main, #111214)',
+  panel: 'var(--rq-bg-panel, #1A1B1F)',
+  card: 'var(--rq-card, #1F2024)',
   // Compatibility alias: historical code calls the brand accent 'red'.
-  red: 'var(--rq-primary, var(--guild-c1))',
+  red: 'var(--rq-primary, #F2994A)',
   danger: 'var(--rq-danger, #B94A4F)',
-  text: 'var(--rq-text-primary, #ffffff)',
+  text: 'var(--rq-text-primary, #EDEDEF)',
   soft: 'var(--rq-text-secondary, rgba(255, 255, 255,0.78))',
   muted: 'var(--rq-text-muted, rgba(255, 255, 255,0.60))',
   line: 'var(--rq-line, rgba(156, 156, 163,0.14))',
@@ -696,7 +696,7 @@ function MapToken({ token, target }) {
 function VisibleCreatureCard({ token, compact = false, target }) { return <article style={compact ? tokenShelfCardStyle(target) : visibleCreatureCardStyle}>{token.image_url ? <img src={token.image_url} alt={token.name} style={creatureImageStyle(compact, target)} /> : <div style={creatureInitialStyle(compact, target)}>{String(token.name || '?').slice(0, 1).toUpperCase()}</div>}<div style={{ minWidth: 0 }}><strong>{token.name || 'Visible Enemy'}</strong>{!compact && <span>Visible to players</span>}</div></article>; }
 
 const pageStyle = (target) => ({ height: '100dvh', maxHeight: '100dvh', minHeight: 0, width: '100%', maxWidth: '100vw', boxSizing: 'border-box', background: `${theme.bg}`, color: theme.text, fontFamily: fontStack, display: 'grid', gridTemplateRows: 'minmax(0, 1fr) auto', position: 'relative', overflow: 'hidden' });
-const chromeFrameStyle = (target) => ({ minHeight: 0, height: '100%', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', padding: isTable(target) ? 8 : 'clamp(12px, 1.8vw, 24px)', background: isTable(target) ? 'var(--rq-bg-deep, #0a2342)' : theme.bg, boxShadow: 'inset 0 0 120px rgba(0,0,0,0.9)', position: 'relative', overflow: 'hidden' });
+const chromeFrameStyle = (target) => ({ minHeight: 0, height: '100%', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', padding: isTable(target) ? 8 : 'clamp(12px, 1.8vw, 24px)', background: isTable(target) ? 'var(--rq-bg-deep, #141517)' : theme.bg, boxShadow: 'inset 0 0 120px rgba(0,0,0,0.9)', position: 'relative', overflow: 'hidden' });
 const displayGridStyle = (target, showParty) => ({ minHeight: 0, height: '100%', display: 'grid', gridTemplateColumns: !isTable(target) && showParty ? 'minmax(155px, 205px) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: !isTable(target) && showParty ? 12 : 0, paddingTop: !isTable(target) && showParty ? 12 : 0 });
 /**
  * What the footer may honestly claim. "Synced" only after a successful
@@ -734,7 +734,7 @@ function AccessNotice({ status, tvMode = false }) {
   );
 }
 
-const accessNoticeStyle = { gridColumn: '1 / -1', alignSelf: 'center', justifySelf: 'center', maxWidth: 560, display: 'grid', gap: 10, padding: '24px 22px', background: 'var(--rq-bg-panel, #0a2342)', border: '1px solid var(--rq-secondary, #3C92E0)', color: 'var(--rq-text-primary, #ffffff)', textAlign: 'center' };
+const accessNoticeStyle = { gridColumn: '1 / -1', alignSelf: 'center', justifySelf: 'center', maxWidth: 560, display: 'grid', gap: 10, padding: '24px 22px', background: 'var(--rq-bg-panel, #1A1B1F)', border: '1px solid var(--rq-secondary, #3C92E0)', color: 'var(--rq-text-primary, #EDEDEF)', textAlign: 'center' };
 const accessTitleStyle = { fontSize: 20, fontWeight: 900 };
 const accessBodyStyle = { fontSize: 14, lineHeight: 1.5, color: 'var(--rq-text-secondary, rgba(255, 255, 255,.78))' };
 // The fullscreen control is fixed top-right over the status bar. The bar

@@ -1,7 +1,5 @@
-/* Keeper route fallback in the approved look: Neon Coast on a Dusk sky
-   (DESIGN_SYSTEM §3). The turning HexLoader is the mark; the dusk sky and the
-   background hexagons show behind it. Decorative movement never stands in for
-   a measured loading percentage. */
+/* Slate and Ember route fallback. Decorative movement never stands in for
+   a measured loading percentage. The page's graphite backdrop shows through. */
 #root .loading-screen.route-loading-screen {
   position: relative !important;
   isolation: isolate !important;
@@ -18,7 +16,7 @@
   overflow-y: auto !important;
   background: transparent !important;
   background-image: none !important;
-  color: var(--guild-text, #ffffff) !important;
+  color: var(--guild-text, #EDEDEF) !important;
   text-align: center !important;
 }
 
@@ -51,7 +49,7 @@
 
 #root .route-loading-screen .rqk-route-eyebrow {
   margin: 0 0 5px !important;
-  color: var(--guild-hi, var(--guild-hi)) !important;
+  color: var(--guild-accent, #F2994A) !important;
   font-family: var(--guild-font-body, 'Inter', system-ui, sans-serif) !important;
   font-size: .78rem !important;
   font-weight: 700 !important;
@@ -62,8 +60,9 @@
 #root .route-loading-screen .rqk-route-heading {
   margin: 0 !important;
   max-width: 100% !important;
-  color: var(--guild-text, #ffffff) !important;
-  font-family: var(--guild-font-display, 'Cinzel', Georgia, serif) !important;
+  color: var(--guild-text, #EDEDEF) !important;
+  /* Cinzel is reserved for this wordmark; ordinary headings use Inter. */
+  font-family: 'Cinzel', Georgia, serif !important;
   font-size: clamp(2.8rem, 9vw, 4.1rem) !important;
   font-weight: 700 !important;
   letter-spacing: .075em !important;
@@ -73,7 +72,7 @@
 
 #root .route-loading-screen .rqk-route-status-copy {
   margin: 29px 0 0 !important;
-  color: var(--guild-text, #ffffff) !important;
+  color: var(--guild-text, #EDEDEF) !important;
   font-family: var(--guild-font-body, 'Inter', system-ui, sans-serif) !important;
   font-size: .94rem !important;
   font-weight: 600 !important;
@@ -82,7 +81,7 @@
 
 #root .route-loading-screen .rqk-route-description {
   margin: 17px 0 0 !important;
-  color: var(--rq-text-muted, rgba(255, 255, 255, .60)) !important;
+  color: var(--guild-muted, #9C9CA3) !important;
   font-family: var(--guild-font-body, 'Inter', system-ui, sans-serif) !important;
   font-size: .82rem !important;
   font-weight: 400 !important;
@@ -111,11 +110,11 @@
 #root .route-loading-screen .rqk-route-recovery button {
   min-height: 46px !important;
   padding: 10px 19px !important;
-  border: 1px solid var(--guild-line, rgba(176, 77, 255, .45)) !important;
+  border: 1px solid var(--guild-line, rgba(255, 255, 255, .14)) !important;
   border-radius: 12px !important;
-  background: var(--guild-bg, #0a2342) !important;
+  background: var(--guild-bg, #1A1B1F) !important;
   box-shadow: var(--guild-control-glow, none) !important;
-  color: var(--guild-text, #ffffff) !important;
+  color: var(--guild-text, #EDEDEF) !important;
   -webkit-text-fill-color: currentColor !important;
   font: inherit !important;
   font-size: .9rem !important;
@@ -126,17 +125,12 @@
 
 #root .route-loading-screen .rqk-route-recovery button:hover,
 #root .route-loading-screen .rqk-route-recovery button:focus-visible {
-  border-color: var(--guild-line-hot, rgba(255, 176, 102, .85)) !important;
+  border-color: var(--guild-line-hot, #F2994A) !important;
   box-shadow: var(--guild-control-glow-hot, none) !important;
 }
 
 #root .route-loading-screen .rqk-route-recovery button:focus-visible {
-  outline: 2px solid var(--guild-hi, var(--guild-hi)) !important;
-  outline-offset: 3px !important;
-}
-
-#root .route-loading-screen .rqk-route-recovery button:focus-visible {
-  outline: 3px solid var(--rq-secondary, #3C92E0) !important;
+  outline: 2px solid var(--guild-accent, #F2994A) !important;
   outline-offset: 3px !important;
 }
 

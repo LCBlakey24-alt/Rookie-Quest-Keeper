@@ -204,7 +204,7 @@
   padding: clamp(15px, 2vw, 23px);
   color: var(--rq-text-primary);
   background:
-    linear-gradient(90deg, #e0ac45 0%, #da903a 35%, #b53e41 72%, #a73345 100%) left top / 100% 3px no-repeat,
+    linear-gradient(var(--guild-accent, #F2994A), var(--guild-accent, #F2994A)) left top / 100% 2px no-repeat,
     var(--rq-card);
   border: 1px solid var(--rq-border-default);
   border-radius: 12px;

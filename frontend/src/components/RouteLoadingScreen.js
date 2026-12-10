@@ -3,8 +3,8 @@ import HexLoader from '@/components/guild-motif/HexLoader';
 import './RouteLoadingScreen.css';
 
 /**
- * The shared route-level loading fallback: the turning hexagon with the wheel
- * inside, the Rookie mark at its centre. Loading movement is indeterminate:
+ * Shared route fallback: the circular wheel with a central Rookie hexagon.
+ * Loading movement is indeterminate:
  * no invented percentage, staged API claims, or delay before showing the route.
  */
 export default function RouteLoadingScreen({

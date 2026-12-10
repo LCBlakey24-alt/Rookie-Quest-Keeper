@@ -1,13 +1,12 @@
-/* Loading screens in the approved look: Neon Coast on a Dusk sky
- * (DESIGN_SYSTEM §3). The screens sit on the page's dusk sky (with the turning
- * background hexagons showing through) and the turning HexLoader is the only
- * mark. brandedLoading.css keeps the older layout rules; this file overrides
+/* Slate and Ember loading screens sit on the shared graphite backdrop.
+ * The circular wheel with a central hexagon is the only loading mark.
+ * brandedLoading.css keeps the older layout rules; this file overrides
  * its colours, and is loaded with HexLoader so every loader screen gets it. */
 #root .loading-screen.loading-screen,
 #root .clean-sheet-loading.clean-sheet-loading {
   background: transparent !important;
   background-image: none !important;
-  color: var(--guild-text, #fff) !important;
+  color: var(--guild-text, #EDEDEF) !important;
   font-family: var(--guild-font-body, 'Inter', system-ui, sans-serif);
 }
 #root .loading-screen.loading-screen::before,
@@ -27,20 +26,20 @@
 #root .loading-screen .loading-spinner { display: none !important; }
 #root .loading-screen :is(.loading-title, h1, h2) {
   margin: 0;
-  font-family: var(--guild-font-display, 'Cinzel', Georgia, serif) !important;
+  font-family: var(--guild-font-body, 'Inter', system-ui, sans-serif) !important;
   font-weight: 700 !important;
   font-size: clamp(1.3rem, 4.6vw, 1.75rem) !important;
-  color: var(--guild-text, #fff) !important;
-  -webkit-text-fill-color: var(--guild-text, #fff) !important;
+  color: var(--guild-text, #EDEDEF) !important;
+  -webkit-text-fill-color: var(--guild-text, #EDEDEF) !important;
   background: none !important;
   letter-spacing: 0.02em;
 }
 #root .loading-screen .loading-kicker {
   margin: 0;
-  color: var(--guild-hi, var(--guild-hi)) !important;
+  color: var(--guild-accent, #F2994A) !important;
   font-size: 0.75rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
 }
 #root .loading-screen :is(.loading-tip, p:not(.loading-title):not(.loading-kicker):not(.rq-hex-loader__label)) {
-  color: var(--guild-muted, #c9d2e6) !important;
+  color: var(--guild-muted, #9C9CA3) !important;
 }
-#root .clean-sheet-loading.clean-sheet-loading p { color: var(--guild-muted, #c9d2e6) !important; }
+#root .clean-sheet-loading.clean-sheet-loading p { color: var(--guild-muted, #9C9CA3) !important; }
