@@ -1,0 +1,31 @@
+/* Export PDF dialog. Self-contained: it reads the hex sheet's theme
+   variables when they are set, with Slate and Ember fallbacks so the same
+   dialog works on the classic sheet, which does not define them. */
+.hex-pdf-export__overlay {
+  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  background: rgba(var(--hex-bg-rgb, 17, 18, 20), 0.94);
+}
+.hex-pdf-export {
+  display: grid; gap: 10px; width: min(420px, calc(100vw - 32px)); padding: 18px;
+  border-radius: var(--hex-radius, 14px); border: 1px solid var(--hex-resting-edge, rgba(255, 255, 255, 0.14));
+  background: var(--hex-bg, #1A1B1F); box-shadow: var(--hex-glow, 0 18px 48px rgba(0, 0, 0, 0.5));
+  color: var(--hex-text, #EDEDEF);
+}
+.hex-pdf-export h2 { margin: 0; font-size: 1.15rem; color: inherit; }
+.hex-pdf-export__hint { margin: 0 0 4px; color: var(--hex-muted, #9C9CA3); font-size: 0.85rem; }
+.hex-pdf-export__choice {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; text-align: left;
+  border-radius: 12px; border: 1px solid var(--hex-resting-edge, rgba(255, 255, 255, 0.14));
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.hex-pdf-export__choice:hover:not(:disabled), .hex-pdf-export__choice:focus-visible { background: rgba(var(--hex-glow-rgb, 242, 153, 74), 0.12); }
+.hex-pdf-export__choice:focus-visible { outline: 2px solid var(--hex-orange, #F2994A); outline-offset: 2px; }
+.hex-pdf-export__choice:disabled { opacity: 0.6; cursor: default; }
+.hex-pdf-export__choice span { display: grid; }
+.hex-pdf-export__choice small { color: var(--hex-muted, #9C9CA3); font-size: 0.8rem; }
+.hex-pdf-export__close {
+  justify-self: center; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px;
+  border-radius: 999px; border: 1px solid var(--hex-resting-edge, rgba(255, 255, 255, 0.14)); background: transparent;
+  color: inherit; font: inherit; font-weight: 600; cursor: pointer;
+}
+.hex-pdf-export__close:focus-visible { outline: 2px solid var(--hex-orange, #F2994A); outline-offset: 2px; }

@@ -8,7 +8,11 @@
  * on appended continuation pages instead.
  */
 import { mod } from '@/components/clean-sheet/cleanSheetUtils';
-import { gatherEquippedWeapons } from '@/components/clean-sheet/cleanCombatTabUtils';
+import {
+  fmt, gatherEquippedWeapons, getAttacksPerAction, getMonkBonusUnarmedAction,
+  getOpportunityAttackProfile, getUnarmedStrikeProfile,
+} from '@/components/clean-sheet/cleanCombatTabUtils';
+import { gatherActionFeatures } from '@/components/clean-sheet/CleanCombatTab';
 import { proficiencyBonusFor } from '@/components/hex-sheet/hexSheetModel';
 import { mapFullCharacterPdfFields } from '@/data/characterPdfExtendedMapper';
 import { writeEditableCharacterPdf } from '@/data/characterPdfFormWriter';
@@ -71,8 +75,24 @@ export function templatePathFor(edition, kind) {
   return `${process.env.PUBLIC_URL || ''}/pdf-templates/RQK_Character_Sheet_V8_${ed}_${style}_Editable.pdf`;
 }
 
+/** The sheet's own typeface (OFL, licence alongside the file). */
+export const FONT_PATH = `${process.env.PUBLIC_URL || ''}/pdf-templates/fonts/Inter-Regular.otf`;
+
+// Chromium ignores a download attribute holding any non-ASCII character on
+// blob links and saves the file as "download", so the FILENAME is
+// transliterated to ASCII. The character's real name inside the PDF keeps
+// its exact spelling through the embedded Inter font.
+const TRANSLITERATIONS = {
+  'Ł': 'L', 'ł': 'l', 'Ø': 'O', 'ø': 'o', 'Æ': 'AE', 'æ': 'ae', 'Œ': 'OE', 'œ': 'oe',
+  'Þ': 'Th', 'þ': 'th', 'Ð': 'D', 'ð': 'd', 'Đ': 'D', 'đ': 'd', 'ß': 'ss', 'Ĳ': 'IJ', 'ĳ': 'ij',
+};
 export function exportFileName(character, edition, kind) {
-  const name = String(character?.name || '').replace(/[^\w \-']/g, '').replace(/\s+/g, ' ').trim() || 'Character';
+  const name = String(character?.name || '')
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[ŁłØøÆæŒœÞþÐðĐđßĲĳ]/g, (letter) => TRANSLITERATIONS[letter])
+    .replace(/[^A-Za-z0-9 \-']/g, '')
+    .replace(/\s+/g, ' ').trim() || 'Character';
   const suffix = kind === 'blank' ? 'blank' : kind === 'printable' ? 'print' : 'sheet';
   return `${name} - Keeper ${suffix} ${edition}.pdf`;
 }
@@ -82,15 +102,73 @@ export function attackProfilesFor(character) {
   try {
     const strength = mod(character?.strength);
     const dexterity = mod(character?.dexterity);
-    return gatherEquippedWeapons(
-      character, strength, dexterity, Math.max(strength, dexterity), proficiencyBonusFor(character),
-    );
+    const best = Math.max(strength, dexterity);
+    const proficiency = proficiencyBonusFor(character);
+    return [
+      ...gatherEquippedWeapons(character, strength, dexterity, best, proficiency),
+      getUnarmedStrikeProfile(character, strength, dexterity, proficiency),
+    ].filter(Boolean);
   } catch {
     return [];
   }
 }
 
-const toLatin1 = (text) => String(text).replace(/[^ -ÿ]/g, '?').replace(/\s+/g, ' ').trim();
+const hitLine = (profile) => [
+  `${fmt(Number(profile.attackMod || 0))} to hit`, profile.damageText,
+].filter(Boolean).join(', ');
+
+/**
+ * The Actions / Bonus Actions / Reactions page, from the same combat rules
+ * the sheet's own combat tab uses: real attacks, the character's saved
+ * features with an action type, the Monk bonus strike and the opportunity
+ * attack. Nothing is invented beyond what those helpers derive.
+ */
+export function actionEconomyFor(character) {
+  try {
+    const strength = mod(character?.strength);
+    const dexterity = mod(character?.dexterity);
+    const best = Math.max(strength, dexterity);
+    const proficiency = proficiencyBonusFor(character);
+    const attacks = attackProfilesFor(character);
+    const features = gatherActionFeatures(character);
+    const byType = (type) => features.filter((feature) => feature.actionType === type);
+    const unarmed = getUnarmedStrikeProfile(character, strength, dexterity, proficiency);
+    const monkBonus = getMonkBonusUnarmedAction(character, unarmed);
+    const opportunity = getOpportunityAttackProfile(character, strength, dexterity, best, proficiency);
+    const attacksPerAction = getAttacksPerAction(character);
+    return {
+      attacks,
+      actions: [
+        ...attacks.map((profile) => ({
+          name: `Attack: ${profile.title}`, range: profile.range, effect: hitLine(profile),
+        })),
+        ...byType('action'),
+      ],
+      bonusActions: [
+        ...(monkBonus ? [{
+          name: monkBonus.title,
+          requirement: 'After an unarmed or monk-weapon Attack',
+          effect: hitLine(monkBonus),
+        }] : []),
+        ...byType('bonus'),
+      ],
+      reactions: [
+        ...(opportunity ? [{
+          name: `Opportunity Attack: ${opportunity.title}`,
+          trigger: 'A creature leaves your reach',
+          range: opportunity.range,
+          effect: hitLine(opportunity),
+        }] : []),
+        ...byType('reaction'),
+      ],
+      combatNotes: attacksPerAction > 1
+        ? { extraAttacks: `The Attack action makes ${attacksPerAction} attacks.` } : undefined,
+    };
+  } catch {
+    return { attacks: attackProfilesFor(character), actions: [], bonusActions: [], reactions: [] };
+  }
+}
+
 const describeValue = (value) => {
   if (value === null || value === undefined) return '';
   if (typeof value !== 'object') return String(value);
@@ -98,60 +176,109 @@ const describeValue = (value) => {
   const name = value.name || value.title || value.item_name || value.label || '';
   const rest = Object.entries(value)
     .filter(([key, entry]) => entry !== null && entry !== undefined && entry !== ''
-      && typeof entry !== 'object' && !['name', 'title', 'item_name', 'label'].includes(key))
+      && typeof entry !== 'object' && typeof entry !== 'boolean'
+      && !['name', 'title', 'item_name', 'label'].includes(key))
     .slice(0, 4)
-    .map(([key, entry]) => `${key.replace(/_/g, ' ')} ${entry}`);
+    .map(([key, entry]) => (['description', 'summary', 'text', 'effect', 'details'].includes(key)
+      ? String(entry) : `${key.replace(/_/g, ' ')} ${entry}`));
   return [String(name), rest.join(', ')].filter(Boolean).join(' - ') || '(complex entry)';
 };
 
-function wrapLine(text, width) {
-  const words = toLatin1(text).split(' ');
+function breakLongWord(word, font, size, maxWidth) {
+  if (font.widthOfTextAtSize(word, size) <= maxWidth) return [word];
+  const pieces = [];
+  let piece = '';
+  for (const letter of word) {
+    if (piece && font.widthOfTextAtSize(piece + letter, size) > maxWidth) { pieces.push(piece); piece = letter; } else { piece += letter; }
+  }
+  if (piece) pieces.push(piece);
+  return pieces;
+}
+function wrapToWidth(text, font, size, maxWidth) {
+  const words = String(text).replace(/\s+/g, ' ').trim().split(' ')
+    .flatMap((word) => breakLongWord(word, font, size, maxWidth));
   const lines = [];
   let line = '';
   for (const word of words) {
     const next = line ? `${line} ${word}` : word;
-    if (next.length > width && line) { lines.push(line); line = word; } else { line = next; }
+    if (font.widthOfTextAtSize(next, size) > maxWidth && line) { lines.push(line); line = word; } else { line = next; }
   }
   if (line) lines.push(line);
   return lines;
 }
 
+/** 'combat.details.attacks' -> 'Combat / details / attacks'. */
+export function continuationLabel(field) {
+  const plain = String(field).replace(/_/g, ' ').replace(/\./g, ' / ');
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
 /**
  * Appends continuation pages listing every mapped value that did not fit a
- * printed box, so no character data is silently lost from the export.
+ * printed box, so no character data is silently lost from the export. The
+ * pages follow the printed sheet's look: white paper, graphite text, an
+ * ember rule, Inter type and the standard footer. One full (not subset)
+ * Inter face: pdf-lib's subset OTF output is refused by MuPDF-based
+ * viewers, and weight contrast is done with size and colour instead.
  */
-export async function appendContinuationPages(pdfLib, bytes, overflow, warnings) {
+export async function appendContinuationPages(pdfLib, fontkit, bytes, overflow, warnings, fontBytes) {
   if (!overflow.length && !warnings.length) return bytes;
   const doc = await pdfLib.PDFDocument.load(bytes);
-  const font = await doc.embedFont(pdfLib.StandardFonts.Helvetica);
-  const bold = await doc.embedFont(pdfLib.StandardFonts.HelveticaBold);
+  doc.registerFontkit(fontkit);
+  const font = await doc.embedFont(fontBytes, { subset: false });
+  const semi = font;
+  const ember = pdfLib.rgb(0.949, 0.6, 0.29);
+  const graphite = pdfLib.rgb(0.102, 0.106, 0.122);
+  const body = pdfLib.rgb(0.24, 0.245, 0.27);
+  const muted = pdfLib.rgb(0.45, 0.45, 0.48);
+  const hairline = pdfLib.rgb(0.85, 0.85, 0.86);
   const margin = 48;
+  const width = A4[0] - margin * 2;
   const size = 9.5;
-  const leading = 13;
-  let page = doc.addPage(A4);
-  let y = A4[1] - margin;
-  const ensureRoom = (needed) => {
-    if (y - needed < margin) { page = doc.addPage(A4); y = A4[1] - margin; }
+  const leading = 13.5;
+  let page;
+  let pageNumber = 0;
+  let y = 0;
+  const newPage = () => {
+    pageNumber += 1;
+    page = doc.addPage(A4);
+    page.drawRectangle({ x: margin, y: A4[1] - 52, width, height: 3, color: ember });
+    page.drawText('ROOKIE QUEST KEEPER', { x: margin, y: A4[1] - 68, size: 7, font: semi, color: muted });
+    page.drawText('CONTINUATION', { x: margin, y: A4[1] - 88, size: 13, font: semi, color: graphite });
+    page.drawText('Entries that did not fit their printed boxes. Nothing was left out of this export.', {
+      x: margin, y: A4[1] - 102, size: 8.5, font, color: muted,
+    });
+    page.drawLine({ start: { x: margin, y: 42 }, end: { x: margin + width, y: 42 }, thickness: 0.5, color: hairline });
+    page.drawText('ROOKIE QUEST KEEPER', { x: margin, y: 30, size: 7, font: semi, color: muted });
+    const label = `CONTINUATION ${pageNumber}`;
+    page.drawText(label, { x: margin + width - semi.widthOfTextAtSize(label, 7), y: 30, size: 7, font: semi, color: muted });
+    y = A4[1] - 126;
   };
-  const draw = (text, useBold = false, indent = 0) => {
-    for (const line of wrapLine(text, 100 - indent / 4)) {
+  newPage();
+  const ensureRoom = (needed) => { if (y - needed < 56) newPage(); };
+  const draw = (text, drawFont, drawSize, color, indent = 0) => {
+    for (const line of wrapToWidth(text, drawFont, drawSize, width - indent)) {
       ensureRoom(leading);
-      page.drawText(line, { x: margin + indent, y, size, font: useBold ? bold : font });
+      page.drawText(line, { x: margin + indent, y, size: drawSize, font: drawFont, color });
       y -= leading;
     }
   };
-  draw('Continuation - entries that did not fit their boxes on the sheet', true);
-  y -= leading / 2;
-  for (const record of overflow) {
-    ensureRoom(leading * 2);
-    draw(String(record.field), true);
-    draw(describeValue(record.value), false, 12);
-    y -= leading / 2;
-  }
+  overflow.forEach((record, index) => {
+    ensureRoom(leading * 2.5);
+    draw(continuationLabel(record.field), semi, size, graphite);
+    draw(describeValue(record.value), font, size, body, 14);
+    if (index < overflow.length - 1 || warnings.length) {
+      y -= 4;
+      ensureRoom(leading);
+      page.drawLine({ start: { x: margin, y: y + 4 }, end: { x: margin + width, y: y + 4 }, thickness: 0.5, color: hairline });
+      y -= 8;
+    }
+  });
   if (warnings.length) {
-    ensureRoom(leading * 2);
-    draw('Notes', true);
-    for (const warning of warnings) draw(String(warning), false, 12);
+    ensureRoom(leading * 2.5);
+    draw('NOTES', semi, 8, muted);
+    y -= 2;
+    for (const warning of warnings) draw(String(warning), font, size, body, 14);
   }
   return doc.save();
 }
@@ -185,8 +312,13 @@ export async function exportCharacterSheetPdf(character, kind, deps = {}) {
   const getTemplate = deps.getTemplate || fetchTemplate;
   const download = deps.download || downloadBytes;
 
+  const economy = actionEconomyFor(character);
   const mapping = mapFullCharacterPdfFields(character, {
-    attacks: attackProfilesFor(character),
+    attacks: economy.attacks,
+    actions: economy.actions,
+    bonusActions: economy.bonusActions,
+    reactions: economy.reactions,
+    combatNotes: economy.combatNotes,
   });
   const edition = mapping.edition;
   const templateBytes = await getTemplate(templatePathFor(edition, kind));
@@ -195,7 +327,12 @@ export async function exportCharacterSheetPdf(character, kind, deps = {}) {
     return { edition, overflowCount: 0 };
   }
 
-  const pdfLib = deps.pdfLib || await import('pdf-lib');
+  const [pdfLib, fontkitModule, regularFont] = await Promise.all([
+    deps.pdfLib || import('pdf-lib'),
+    deps.fontkit || import('@pdf-lib/fontkit'),
+    getTemplate(FONT_PATH),
+  ]);
+  const fontkit = fontkitModule.default || fontkitModule;
   const values = normalizePunctuation(
     kind === 'printable' ? stripVolatileValues(mapping.values) : mapping.values,
   );
@@ -203,8 +340,10 @@ export async function exportCharacterSheetPdf(character, kind, deps = {}) {
   // continuation pages below, so the writer receives an export-ready mapping.
   const written = await writeEditableCharacterPdf(templateBytes, {
     edition, values, overflow: [], warnings: mapping.warnings, exportReady: true,
-  }, { pdfLib, expectedEdition: edition });
-  const finished = await appendContinuationPages(pdfLib, written, mapping.overflow, mapping.warnings);
+  }, { pdfLib, expectedEdition: edition, appearanceFontBytes: regularFont, fontkit });
+  const finished = await appendContinuationPages(
+    pdfLib, fontkit, written, mapping.overflow, mapping.warnings, regularFont,
+  );
   download(finished, exportFileName(character, edition, kind));
   return { edition, overflowCount: mapping.overflow.length };
 }

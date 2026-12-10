@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { FileDown } from 'lucide-react';
 import { toast } from 'sonner';
+// Its stylesheet is imported once in App.js: this dialog is used by both the
+// hex and classic sheet chunks, and a per-chunk import gives the CSS
+// extractor two conflicting orders.
 import { EXPORT_KINDS, exportCharacterSheetPdf } from '@/utils/characterPdfExport';
 
 /**
@@ -33,7 +36,7 @@ export default function HexPdfExport({ character, onClose }) {
 
   return (
     <div
-      className="hex-sheet__overlay"
+      className="hex-pdf-export__overlay"
       role="dialog"
       aria-modal="true"
       aria-label="Export character sheet PDF"
@@ -59,8 +62,8 @@ export default function HexPdfExport({ character, onClose }) {
             </span>
           </button>
         ))}
-        <button type="button" className="hex-sheet__text-button" onClick={onClose} disabled={Boolean(busy)}>
-          <span className="hex-glass" aria-hidden="true" />Close
+        <button type="button" className="hex-pdf-export__close" onClick={onClose} disabled={Boolean(busy)}>
+          Close
         </button>
       </div>
     </div>

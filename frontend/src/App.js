@@ -9,6 +9,9 @@ import '@/App.css';
 // family moves into its isolated desktop/tablet/mobile presentation layer.
 import '@/styles/designSystem.css';
 import '@/styles/featurePresentationStack.css';
+// Shared by the hex and classic sheet chunks; imported once here so the CSS
+// extractor sees a single order.
+import '@/components/hex-sheet/HexPdfExport.css';
 import { installRollBurstPersistence } from '@/utils/persistRollBurst';
 import { Toaster } from '@/components/ui/sonner';
 import RouteLoadingScreen from '@/components/RouteLoadingScreen';

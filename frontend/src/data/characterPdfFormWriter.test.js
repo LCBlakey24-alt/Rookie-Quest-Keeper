@@ -48,6 +48,8 @@ function mockedPDF({
     getPages: () => Array.from({ length: pageCount }, () => ({ getSize: () => ({ width, height }) })),
     getTitle: () => title,
     getForm: () => form,
+    registerFontkit: jest.fn(),
+    embedFont: jest.fn(async (bytes, embedOptions) => ({ embedded: bytes, embedOptions })),
     save: jest.fn(async () => new Uint8Array([37, 80, 68, 70])),
   };
   const pdfLib = { PDFDocument: { load: jest.fn(async () => document) } };
@@ -137,6 +139,55 @@ test('requires a Unicode font when the default field font cannot print a name', 
     { ...mapping, values: { 'identity.name': 'Łukasz' } },
     { pdfLib: m.pdfLib })).rejects.toThrow(/Unicode/);
   expect(m.byName.get('identity.name').value).toBe('');
+});
+
+test('embeds supplied appearance font bytes without subsetting and uses them', async () => {
+  const m = mockedPDF();
+  const bytes = new Uint8Array([7, 7]);
+  const fontkit = { tag: 'fontkit' };
+  await writeEditableCharacterPdf(new Uint8Array([1]), {
+    ...mapping, values: { 'identity.name': 'Łukasz' },
+  }, { pdfLib: m.pdfLib, appearanceFontBytes: bytes, fontkit });
+  expect(m.document.registerFontkit).toHaveBeenCalledWith(fontkit);
+  expect(m.document.embedFont).toHaveBeenCalledWith(bytes, { subset: false });
+  expect(m.form.updateFieldAppearances).toHaveBeenCalledWith(
+    expect.objectContaining({ embedded: bytes }),
+  );
+  expect(m.byName.get('identity.name').value).toBe('Łukasz');
+  await expect(writeEditableCharacterPdf(new Uint8Array([1]), mapping,
+    { pdfLib: m.pdfLib, appearanceFontBytes: bytes })).rejects.toThrow(/fontkit/);
+});
+
+test('auto-fits only single-line values too wide for their printed box', async () => {
+  const m = mockedPDF();
+  const font = { name: 'inter', widthOfTextAtSize: (text, size) => text.length * size * 0.55 };
+  const boxOf = (width) => ({
+    getDefaultAppearance: () => '0.1 0.1 0.12 rg /Helv 7.5 Tf',
+    getWidgets: () => [{ getRectangle: () => ({ x: 0, y: 0, width, height: 14 }) }],
+  });
+  const wide = m.byName.get('identity.languages');
+  wide.acroField = boxOf(101);
+  wide.isMultiline = () => false;
+  wide.setFontSize = jest.fn();
+  const fits = m.byName.get('identity.name');
+  fits.acroField = boxOf(101);
+  fits.isMultiline = () => false;
+  fits.setFontSize = jest.fn();
+  const multiline = m.byName.get('story.backstory');
+  multiline.acroField = boxOf(101);
+  multiline.isMultiline = () => true;
+  multiline.setFontSize = jest.fn();
+  await writeEditableCharacterPdf(new Uint8Array([1]), {
+    ...mapping,
+    values: {
+      'identity.name': 'Mira',
+      'identity.languages': 'Common, Elvish, Draconic, Celestial',
+      'story.backstory': 'A very long backstory that would not fit one line but wraps instead.',
+    },
+  }, { pdfLib: m.pdfLib, appearanceFont: font });
+  expect(wide.setFontSize).toHaveBeenCalledWith(0);
+  expect(fits.setFontSize).not.toHaveBeenCalled();
+  expect(multiline.setFontSize).not.toHaveBeenCalled();
 });
 
 test('accepts an explicit embedded Unicode appearance font', async () => {
