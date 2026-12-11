@@ -1,3 +1,4 @@
+import { previewCalendarView } from './previewCalendar';
 import { createPreviewApi } from './previewApi';
 import { PREVIEW_CAMPAIGN_ID as campaignId } from './previewSeed';
 import { PREVIEW_STORAGE_KEY, PREVIEW_USER } from './previewMode';
@@ -115,4 +116,36 @@ test('public demo mode serves sample data but rejects every write without persis
     .toThrow('Demo mode is read-only');
   expect(api.request('get', '/characters/demo-fighter-1').current_hit_points).toBe(12);
   expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBeNull();
+});
+
+test('local calendar advances, expires daily overrides and preserves manual weather', () => {
+  const api = createPreviewApi(memoryStorage());
+  const campaign = api.request('post', '/campaigns', { name: 'Local weather' });
+  const path = '/campaigns/' + campaign.id;
+  expect(api.request('get', path + '/calendar').weather_patterns).toContain('rainy');
+  api.request('put', path + '/environment', { weather: 'fog' });
+  api.request('put', path + '/calendar', {
+    current_year: 8, custom_months: [
+      { name: 'Longrain', season: 'Floodtide', days: 2, weather_pattern: 'rainy' }, { name: 'Hearth', days: 1 },
+    ],
+  });
+  const normal = api.request('get', path + '/environment');
+  expect(normal.forecast.overridden).toBe(false);
+  api.request('put', path + '/environment', { weather: 'ash', weather_action: 'override', forecast_date: '8/1/1' });
+  expect(api.request('get', '/player/campaign/' + campaign.id).environment).toEqual({ weather: 'ash', season: 'Floodtide' });
+  const resumed = api.request('put', path + '/environment', { weather_action: 'resume', forecast_date: '8/1/1' });
+  expect(resumed).toEqual(normal);
+  api.request('put', path + '/environment', { weather: 'ash', weather_action: 'override', forecast_date: '8/1/1' });
+  api.request('post', path + '/calendar/advance?days=1');
+  expect(api.request('get', path + '/environment').forecast).toMatchObject({ overridden: false, date: '8/1/2' });
+  expect(() => api.request('put', path + '/environment', { weather_action: 'resume', forecast_date: '8/1/1' })).toThrow(/changed/);
+  api.request('post', path + '/calendar/advance?days=1');
+  expect(api.request('get', path + '/environment')).toEqual({ weather: 'fog' });
+});
+
+test('a hosted and local table use the same daily roll', () => {
+  expect(previewCalendarView({
+    campaign_id: 'test-world', current_year: 8, current_month: 1, current_day: 1,
+    custom_months: [{ name: 'Longrain', season: 'Floodtide', days: 2, weather_pattern: 'rainy' }],
+  }).seasonal_forecast.weather).toBe('storm');
 });

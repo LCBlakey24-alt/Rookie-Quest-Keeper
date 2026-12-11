@@ -19,7 +19,7 @@ for key, value in {
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from models import TimelineEventCreate
+from models import TimelineEventCreate, CampaignEnvironmentUpdate
 from utils import auth
 from utils.player_views import player_campaign_summary
 
@@ -134,6 +134,7 @@ class PlayerWorkspaceTests(unittest.IsolatedAsyncioTestCase):
             'environment': {'weather': 'Rain', 'gm_notes': 'SECRET'},
         }
         self.db = Database(
+            calendars=Collection([]),
             campaigns=Collection([self.campaign, {'id': 'c2', 'dm_user_id': 'other-gm'}]),
             player_characters=Collection([
                 {'id': 'p1', 'campaign_id': 'c1', 'user_id': 'player', 'name': 'Hero', 'level': 3, 'notes': 'PRIVATE'},
@@ -189,6 +190,31 @@ class PlayerWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('SECRET', str(result))
         self.assertNotIn('PRIVATE', str(result))
         self.assertNotIn('user_id', str(result))
+
+    async def test_seasonal_scene_is_campaign_scoped_and_overrides_are_owner_only(self):
+        calendar = {'campaign_id': 'c1', 'current_year': 3, 'current_month': 1, 'current_day': 1,
+                    'custom_months': [{'name': 'Mist', 'season': 'Floodtide', 'days': 2, 'weather_pattern': 'rainy'}]}
+        self.db.calendars.rows.extend([{**calendar, 'campaign_id': 'c2', 'current_day': 2}, calendar])
+        self.db.campaigns.rows[0]['campaign_environment'] = {
+            'weather': 'fog', 'weather_override_date': '3/1/1', 'weather_override_value': 'ash', 'notes': 'scene notes', 'gm_notes': 'PRIVATE',
+        }
+        current = await campaigns.get_campaign_environment('c1', 'gm')
+        self.assertTrue(current['forecast']['overridden'])
+        self.assertNotIn('weather_override_value', current)
+        self.assertNotIn('gm_notes', current)
+        player = await players.get_player_campaign('c1', 'player')
+        self.assertEqual(player['environment'], {'season': 'Floodtide', 'weather': 'ash'})
+        for user in ('outsider', 'player'):
+            with self.assertRaises(HTTPException) as denied:
+                await campaigns.update_campaign_environment('c1', CampaignEnvironmentUpdate(weather_action='resume', forecast_date='3/1/1'), user)
+            self.assertEqual(denied.exception.status_code, 404)
+        calendar['current_day'] = 2
+        with self.assertRaises(HTTPException) as stale:
+            await campaigns.update_campaign_environment('c1', CampaignEnvironmentUpdate(weather_action='override', forecast_date='3/1/1'), 'gm')
+        self.assertEqual(stale.exception.status_code, 409)
+        next_weather = await campaigns.get_campaign_environment('c1', 'gm')
+        self.assertFalse(next_weather['forecast']['overridden'])
+        self.assertEqual((await players.get_player_campaign('c1', 'player'))['environment']['weather'], next_weather['weather'])
 
     async def test_outsider_cannot_read_campaign_or_timeline(self):
         for route in (players.get_player_campaign, notes.get_campaign_timeline):

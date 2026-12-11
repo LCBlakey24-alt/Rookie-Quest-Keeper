@@ -139,6 +139,8 @@ class CampaignWorldSettingUpdate(BaseModel):
     world_setting_notes: str = ""  # GM-authored context for the AI
 
 class CampaignEnvironmentUpdate(BaseModel):
+    weather_action: Optional[Literal["override", "resume"]] = None
+    forecast_date: Optional[str] = None
     weather: str = "clear"
     lighting: str = "daylight"
     mood: str = "neutral"
@@ -260,6 +262,11 @@ class Calendar(BaseModel):
     current_year: int = 1
     custom_months: List[Dict[str, Any]] = []  # [{"name": "January", "days": 31}]
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+class CalendarView(Calendar):
+    weather_patterns: List[str]
+    seasonal_forecast: Optional[Dict[str, Any]] = None
+
 
 class CalendarUpdate(BaseModel):
     calendar_type: Optional[str] = None

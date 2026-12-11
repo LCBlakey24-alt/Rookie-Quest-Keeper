@@ -31,6 +31,7 @@ from utils.auth import get_current_user, verify_campaign_ownership
 from utils.campaign_workbook import (
     MAX_FILE_BYTES, WorkbookError, generate_template, parse_markdown_workbook, parse_workbook,
 )
+from utils.seasonal_weather import WEATHER_PATTERNS
 from utils.custom_calendar_rules import check_calendar, validate_day
 
 router = APIRouter()
@@ -81,13 +82,21 @@ def _calendar_values(raw: dict, campaign_id: str) -> dict:
             continue
         if ":" not in line:
             raise WorkbookError("Custom months must be written one per line as Month name: number of days.")
-        name, days = line.rsplit(":", 1)
+        name, details = line.rsplit(":", 1)
+        parts = [value.strip() for value in details.split("|")]
+        if len(parts) > 3:
+            raise WorkbookError("Use Month name: days | season name | weather pattern.")
+        days, season, pattern = (parts + ["", ""])[:3]
         if not name.strip() or len(name.strip()) > 100:
             raise WorkbookError("A custom month needs a name of at most 100 characters.")
-        months.append({
-            "name": name.strip(),
-            "days": _integer(days, f"Days in {name.strip()}", 30, 1, 400),
-        })
+        month = {"name": name.strip(), "days": _integer(days, f"Days in {name.strip()}", 30, 1, 100)}
+        if season:
+            month["season"] = season
+        if pattern:
+            if pattern.lower() not in WEATHER_PATTERNS:
+                raise WorkbookError(f"Choose a weather pattern for {name.strip()} from {', '.join(WEATHER_PATTERNS)}.")
+            month["weather_pattern"] = pattern.lower()
+        months.append(month)
     if len(months) > 36:
         raise WorkbookError("A custom calendar supports at most 36 months.")
     values = {

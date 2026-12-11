@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from config import db, logger
 from utils.auth import get_current_user, verify_campaign_ownership
 from models import (
-    God, GodCreate, GodUpdate, Calendar, CalendarUpdate,
+    God, GodCreate, GodUpdate, Calendar, CalendarView, CalendarUpdate,
     CalendarEvent, CalendarEventCreate, CalendarEventUpdate,
     Location, LocationCreate, LocationUpdate,
     PlaceOfInterest, PlaceOfInterestCreate, PlaceOfInterestUpdate
@@ -11,6 +11,7 @@ from models import (
 from typing import Optional, Dict, Any, List
 import uuid
 from datetime import datetime, timezone
+from utils.seasonal_weather import WEATHER_PATTERNS, calendar_forecast, resolve_weather
 from utils.custom_calendar_rules import check_calendar, validate_day, advance_calendar_date
 from utils.resilient_records import serialise_records
 
@@ -63,7 +64,7 @@ async def delete_god(campaign_id: str, god_id: str, username: str = Depends(get_
 
 # ==================== CALENDAR ROUTES ====================
 
-@router.get("/campaigns/{campaign_id}/calendar", response_model=Optional[Calendar])
+@router.get("/campaigns/{campaign_id}/calendar", response_model=CalendarView)
 async def get_calendar(campaign_id: str, username: str = Depends(get_current_user)):
     await verify_campaign_ownership(campaign_id, username)
     
@@ -81,8 +82,18 @@ async def get_calendar(campaign_id: str, username: str = Depends(get_current_use
         calendar_obj = Calendar(campaign_id=campaign_id, calendar_type="gregorian", custom_months=default_months)
         doc = calendar_obj.model_dump()
         await db.calendars.insert_one(doc)
-        return calendar_obj
-    return calendar
+        calendar = doc
+    forecast = calendar_forecast(campaign_id, calendar)
+    if forecast:
+        campaign = await db.campaigns.find_one(
+            {"id": campaign_id, "dm_user_id": username},
+            {"campaign_environment.weather_override_date": 1, "campaign_environment.weather_override_value": 1},
+        )
+        if not campaign:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+        scene = resolve_weather(campaign.get("campaign_environment") or {}, forecast)
+        forecast = {**scene["forecast"], "current_weather": scene["weather"]}
+    return CalendarView(**calendar, weather_patterns=list(WEATHER_PATTERNS), seasonal_forecast=forecast)
 
 @router.put("/campaigns/{campaign_id}/calendar", response_model=Calendar)
 async def update_calendar(campaign_id: str, calendar_data: CalendarUpdate, username: str = Depends(get_current_user)):

@@ -195,7 +195,7 @@ export default function MobilePlayerCampaignView() {
     });
   }, [partyQuery, roster]);
   const visibleRoster = showFullParty ? filteredRoster : filteredRoster.slice(0, 12);
-  const environment = campaign?.campaign_environment || {};
+  const environment = campaign?.campaign_environment || campaign?.environment || {};
   const pageBackgroundStyle = environment.background_image
     ? {
         ...pageStyle,

@@ -4,6 +4,7 @@ All methods are pure so the API and offline/personalized paths use identical
 month boundaries without assuming Gregorian seven-day weeks.
 """
 from fastapi import HTTPException
+from utils.seasonal_weather import WEATHER_PATTERNS
 
 
 def valid_months(months):
@@ -20,6 +21,10 @@ def check_calendar(calendar):
     months = calendar.get("custom_months") or []
     if not valid_months(months):
         raise HTTPException(status_code=422, detail="Calendar needs 1–24 named months, each 1–100 days.")
+    for month in months:
+        pattern = month.get("weather_pattern")
+        if pattern is not None and (not isinstance(pattern, str) or pattern not in WEATHER_PATTERNS):
+            raise HTTPException(status_code=422, detail="Choose a supported monthly weather pattern or leave it unset.")
     week = calendar.get("days_per_week", 7)
     if type(week) is not int or not 1 <= week <= 10:
         raise HTTPException(status_code=422, detail="A custom week must have between 1 and 10 days.")
