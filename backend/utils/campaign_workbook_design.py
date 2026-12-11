@@ -202,7 +202,10 @@ def build_design_template(fields, format_label):
                 "Unspecified scores remain unverified; do not treat suggested combat stats as established.",
             ]
         elif section_name == "CALENDAR":
-            hints = ["Custom months: one per line: Sunswake: 30"]
+            hints = [
+                "Enter one month per line, e.g. Sunswake: 30 or Rainfall: 28 | Floodtide | rainy.",
+                "Optional weather patterns are spring, summer, autumn, winter, rainy and dry.",
+            ]
         elif section_name == "QUEST":
             hints = [
                 "Objectives: one objective on each line.",

@@ -89,7 +89,7 @@ export default function CalendarTab({ campaignId }) {
   const viewMonth = viewDate?.month ?? calendar?.current_month ?? 1;
   const selectedMonth = calendar?.custom_months?.[viewMonth - 1];
   const currentMonth = selectedMonth?.name || 'Month';
-  const daysThisMonth = Math.max(1, Math.min(45, Number(selectedMonth?.days) || 30));
+  const daysThisMonth = Math.max(1, Math.min(100, Number(selectedMonth?.days) || 30));
   const daysPerWeek = Math.max(1, Math.min(10, Number(calendar?.days_per_week) || 7));
   const monthStartOffset = calendarWeekdayOffset(calendar, viewYear, viewMonth) ?? 0;
   const jumpToCurrentMonth = () => {
@@ -204,7 +204,8 @@ export default function CalendarTab({ campaignId }) {
       return;
     }
     const candidate = { ...calendar, custom_months: custom_months.map(month => ({
-      name: String(month.name).trim(), days: Number(month.days), season: String(month.season || '').trim(),
+      ...month, name: String(month.name).trim(), days: Number(month.days), season: String(month.season || '').trim(),
+      weather_pattern: month.weather_pattern || undefined,
     })), days_per_week: Number(days_per_week) };
     if (calendarOrdinal(candidate, calendar.current_year, calendar.current_month, calendar.current_day) === null ||
         events.some(item => calendarOrdinal(candidate, item.year, item.month, item.day) === null)) {
@@ -250,6 +251,10 @@ export default function CalendarTab({ campaignId }) {
 
         <section className="rqk-calendar-panel rqk-calendar-current">
           <h3 style={{ color: '#ffffff', fontSize: 34, margin: '0 0 6px' }}>{calendar?.current_day || 1} {calendar?.custom_months?.[(calendar?.current_month || 1) - 1]?.name || 'Month'}, {calendar?.current_year || 1}{calendar?.calendar_type === 'custom' ? ' PC' : ''}</h3>
+          {calendar.seasonal_forecast && <p>
+            Today’s weather: <strong>{calendar.seasonal_forecast.current_weather}</strong>
+            {calendar.seasonal_forecast.overridden && ` · GM override (seasonal forecast: ${calendar.seasonal_forecast.weather})`}
+          </p>}
           {calendar?.custom_months?.[(calendar?.current_month || 1) - 1]?.season &&
             <p style={{ color: '#C8BDA8', margin: '0 0 8px' }}>
               {calendar.custom_months[calendar.current_month - 1].season} · {daysPerWeek}-day week · {calendar?.custom_months?.length || 12}-month year
@@ -306,6 +311,7 @@ export default function CalendarTab({ campaignId }) {
             <form className="rqk-calendar-structure-form" onSubmit={saveCalendarSettings}>
               <p>Edit month names, lengths and seasons, or the number of days in a week.
                 This affects only this campaign. Create a custom calendar for any world or game system.</p>
+              {calendar.weather_patterns?.length > 0 && <p>Choose a weather pattern for each month that should generate a daily forecast. You can override today’s weather in GM Environment.</p>}
               <label>Days per week
                 <input data-testid="calendar-week-length" type="number" min="1" max="10"
                   value={structureDraft.days_per_week}
@@ -341,6 +347,16 @@ export default function CalendarTab({ campaignId }) {
                             i === index ? { ...item, season: event.target.value } : item),
                         }))}/>
                     </label>
+                    {calendar.weather_patterns?.length > 0 && <label>Weather pattern
+                      <select aria-label={`Month ${index + 1} weather pattern`} value={month.weather_pattern || ''}
+                        onChange={event => setStructureDraft(previous => ({
+                          ...previous, custom_months: previous.custom_months.map((item, i) =>
+                            i === index ? { ...item, weather_pattern: event.target.value } : item),
+                        }))}>
+                        <option value="">Manual weather</option>
+                        {calendar.weather_patterns.map(pattern => <option value={pattern} key={pattern}>{pattern[0].toUpperCase() + pattern.slice(1)}</option>)}
+                      </select>
+                    </label>}
                   </div>
                 ))}
               </div>

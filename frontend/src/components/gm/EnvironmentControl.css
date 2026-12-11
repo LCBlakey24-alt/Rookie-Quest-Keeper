@@ -92,3 +92,12 @@
 @container (min-width: 640px) {
   .rqk-environment__scene { grid-template-columns: minmax(0, 1.6fr) minmax(225px, 1fr); align-items: start; gap: 20px; }
 }
+.rqk-environment__forecast {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-inline-start: 2px solid var(--guild-h2);
+  background: var(--guild-panel);
+}
+.rqk-environment__forecast span { color: var(--guild-muted); }
+.rqk-environment__forecast button { justify-self: start; min-height: 44px; }

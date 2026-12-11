@@ -1,6 +1,7 @@
 """Campaign routes: CRUD, settings, custom rules, invites, members."""
 from fastapi import APIRouter, HTTPException, Depends, status, UploadFile, File
 from config import db, logger
+from pymongo import ReturnDocument
 from utils.auth import (
     get_current_user, verify_campaign_ownership, verify_campaign_membership,
 )
@@ -15,6 +16,7 @@ import secrets
 import json
 from datetime import datetime, timezone
 from utils.ws_manager import ws_manager
+from utils.seasonal_weather import read_forecast, resolve_weather
 from utils.uploads import read_upload_capped
 from utils.ruleset_sharing import ACTIVE_MEMBER_QUERY, account_ids_for_usernames, active_member_usernames
 from utils.resilient_records import serialise_records
@@ -521,7 +523,7 @@ async def get_campaign_world_setting(campaign_id: str, username: str = Depends(g
 async def get_campaign_environment(campaign_id: str, username: str = Depends(get_current_user)):
     """Get the current shared table environment for GM and player views."""
     campaign = await verify_campaign_membership(campaign_id, username)
-    return campaign.get('campaign_environment') or {
+    environment = {
         "weather": "clear",
         "lighting": "daylight",
         "mood": "neutral",
@@ -529,7 +531,10 @@ async def get_campaign_environment(campaign_id: str, username: str = Depends(get
         "notes": "",
         "background_image": "",
         "background_prompt": "",
+        **(campaign.get("campaign_environment") or {}),
     }
+    return resolve_weather(environment, await read_forecast(db, campaign_id))
+
 
 @router.put("/campaigns/{campaign_id}/environment")
 async def update_campaign_environment(
@@ -540,16 +545,36 @@ async def update_campaign_environment(
     """Update the shared table environment. GM-only; players read it from their campaign page."""
     await verify_campaign_ownership(campaign_id, username)
 
-    environment = data.model_dump()
-    environment['updated_at'] = datetime.now(timezone.utc).isoformat()
-    environment['updated_by'] = username
+    forecast = await read_forecast(db, campaign_id)
+    current_date = forecast["date"] if forecast else None
+    checks_date = data.weather_action is not None or "forecast_date" in data.model_fields_set
+    if (data.weather_action and not forecast) or (checks_date and data.forecast_date != current_date):
+        raise HTTPException(status_code=409, detail="The campaign forecast changed. Reload the current environment before saving.")
 
-    result = await db.campaigns.update_one(
-        {'id': campaign_id, 'dm_user_id': username},
-        {'$set': {'campaign_environment': environment}}
+    # Generated weather is a read-time view. Keep the GM's underlying manual
+    # weather for months with no pattern and for older saved campaigns.
+    fields = data.model_dump(exclude={"weather_action", "forecast_date"})
+    if forecast:
+        fields.pop("weather")
+    fields["updated_at"] = datetime.now(timezone.utc).isoformat()
+    fields["updated_by"] = username
+    if data.weather_action == "override":
+        fields["weather_override_date"] = forecast["date"]
+        fields["weather_override_value"] = data.weather
+    # Merge into the current document atomically, including legacy null scenes.
+    # $literal keeps GM text beginning with a dollar sign as plain text.
+    update = [{"$set": {"campaign_environment": {"$mergeObjects": [
+        {"weather": "clear"}, "$campaign_environment", {"$literal": fields},
+    ]}}}]
+    if data.weather_action == "resume" or not forecast:
+        update.append({"$unset": ["campaign_environment.weather_override_date", "campaign_environment.weather_override_value"]})
+    campaign = await db.campaigns.find_one_and_update(
+        {"id": campaign_id, "dm_user_id": username}, update,
+        projection={"campaign_environment": 1}, return_document=ReturnDocument.AFTER,
     )
-    if result.matched_count == 0:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    environment = resolve_weather(campaign["campaign_environment"], forecast)
 
     await ws_manager.broadcast_to_campaign(campaign_id, {
         "type": "environment_updated",

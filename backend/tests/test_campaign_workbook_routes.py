@@ -67,3 +67,16 @@ def test_preview_for_a_new_campaign_only_counts_repeats_in_the_file(monkeypatch)
     prepared = {"entries": {"QUEST": [{"title": "The Vault"}, {"title": "The vault"}]}}
 
     assert asyncio.run(workbook_routes._already_in_campaign("", prepared)) == {"QUEST": 1}
+
+
+def test_import_keeps_custom_season_names_weather_patterns_and_plain_months():
+    values = workbook_routes._calendar_values({
+        'custom_months': 'Sun | Moon: 18\nMist: 3 | Floodtide | RAINY\nFrost: 9 | Long Night',
+    }, 'fixture')
+    assert values['custom_months'] == [
+        {'name': 'Sun | Moon', 'days': 18},
+        {'name': 'Mist', 'days': 3, 'season': 'Floodtide', 'weather_pattern': 'rainy'},
+        {'name': 'Frost', 'days': 9, 'season': 'Long Night'},
+    ]
+    with pytest.raises(workbook_routes.WorkbookError, match='weather pattern'):
+        workbook_routes._calendar_values({'custom_months': 'Rainfall: 30 | Wet | typo'}, 'fixture')

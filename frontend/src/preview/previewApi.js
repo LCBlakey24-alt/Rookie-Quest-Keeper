@@ -2,6 +2,7 @@ import { buildLongRestUpdates, buildShortRestUpdates } from '../data/characterRe
 import { canonicalisePreviewCreatedCharacter } from './previewCharacterCreation';
 import { createPreviewSeed } from './previewSeed';
 import { isReadOnlyDemo, PREVIEW_STORAGE_KEY, PREVIEW_USER } from './previewMode';
+import { defaultPreviewCalendar, previewCalendarView, previewScene } from './previewCalendar';
 import { advanceCustomCalendar } from '@/data/campaignCalendarMath';
 
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -38,6 +39,8 @@ export function createPreviewApi(
 
   const findCampaign = id => state.campaigns.find(item => item.id === id) || fail('Preview campaign not found.', 404);
   const findCharacter = id => state.characters.find(item => item.id === id) || fail('Preview character not found.', 404);
+  const localCalendar = id => state.objects[id + '/calendar'] || defaultPreviewCalendar(id);
+  const localForecast = id => previewCalendarView(localCalendar(id)).seasonal_forecast;
   const party = id => state.characters.filter(character => character.campaign_id === id);
   const records = (id, collection) => {
     findCampaign(id);
@@ -156,7 +159,13 @@ export function createPreviewApi(
       return { campaign_id: parts[1], join_code: campaign.join_code };
     }
     if (parts[0] === 'player' && parts[1] === 'campaign' && parts.length === 3 && method === 'get') {
-      return { ...publicCampaign(findCampaign(parts[2])), party: party(parts[2]).map(({ id, name, character_class, level }) => ({ id, name, character_class, level })) };
+      const campaign = publicCampaign(findCampaign(parts[2]));
+      const forecast = localForecast(campaign.id);
+      const scene = previewScene(state.objects[campaign.id + '/environment'] || campaign.environment || {}, forecast);
+      const environment = { ...campaign.environment, weather: scene.weather };
+      if (scene.background_image) environment.background_image = scene.background_image;
+      if (forecast?.season) environment.season = forecast.season;
+      return { ...campaign, environment, party: party(parts[2]).map(({ id, name, character_class, level }) => ({ id, name, character_class, level })) };
     }
     if (path === '/player/timeline' && method === 'get') return state.campaigns.flatMap(campaign => records(campaign.id, 'timeline'));
     if (path === '/player/session-recaps' && method === 'get') return state.recaps;
@@ -218,17 +227,49 @@ export function createPreviewApi(
       }
       if (resource === 'calendar' && id === 'advance' && method === 'post') {
         const key = `${campaignId}/calendar`;
-        if (!state.objects[key]) fail('Set up the campaign calendar first.', 404);
-        const advanced = advanceCustomCalendar(state.objects[key], Number(body.days));
-        state.objects[key] = { ...state.objects[key], ...advanced };
+        const calendar = localCalendar(campaignId);
+        state.objects[key] = { ...calendar, ...advanceCustomCalendar(calendar, Number(body.days)) };
         return state.objects[key];
       }
       if (OBJECTS.has(resource) && !id) {
         const key = `${campaignId}/${resource}`;
-        if (method === 'get') return state.objects[key] || (resource === 'environment' ? campaign.environment : resource === 'calendar' || resource === 'combat' ? null : {});
+        if (resource === 'calendar') {
+          const calendar = localCalendar(campaignId);
+          if (method === 'get') {
+            const view = previewCalendarView(calendar);
+            if (view.seasonal_forecast) {
+              const scene = previewScene(state.objects[campaignId + '/environment'] || {}, view.seasonal_forecast);
+              view.seasonal_forecast = { ...scene.forecast, current_weather: scene.weather };
+            }
+            return view;
+          }
+          if (method === 'put') return (state.objects[key] = { ...calendar, ...body });
+        }
+        if (resource === 'environment') {
+          const scene = state.objects[key] || campaign.environment || {};
+          const forecast = localForecast(campaignId);
+          if (method === 'get') return previewScene(scene, forecast);
+          if (method === 'put') {
+            const { weather_action, forecast_date, weather, ...fields } = body;
+            if ((weather_action && !forecast) || ((weather_action || Object.hasOwn(body, 'forecast_date')) && forecast_date !== (forecast?.date ?? null))) {
+              fail('The campaign date changed. Reload the current forecast.', 409);
+            }
+            const next = { ...scene, ...fields };
+            if (!forecast && weather !== undefined) next.weather = weather;
+            if (weather_action === 'override') {
+              next.weather_override_date = forecast.date;
+              next.weather_override_value = weather;
+            } else if (!forecast || weather_action === 'resume') {
+              delete next.weather_override_date;
+              delete next.weather_override_value;
+            }
+            state.objects[key] = next;
+            return previewScene(next, forecast);
+          }
+        }
+        if (method === 'get') return state.objects[key] || (resource === 'combat' ? null : {});
         if (method === 'put' || method === 'patch') {
           state.objects[key] = { ...state.objects[key], ...body };
-          if (resource === 'environment') campaign.environment = state.objects[key];
           return state.objects[key];
         }
       }
@@ -261,7 +302,8 @@ export function createPreviewApi(
       }
       const before = verb === 'get' ? null : copy(state);
       try {
-        const result = dispatch(verb, path, body);
+        const days = new URL(url, 'https://preview.invalid').searchParams.get('days');
+        const result = dispatch(verb, path, days !== null && path.endsWith('/calendar/advance') ? { ...body, days } : body);
         if (!readOnly && verb !== 'get' && storage) {
           try { storage.setItem(storageKey, JSON.stringify(state)); }
           catch { fail('This browser could not save your preview change. Free some storage and try again.', 507); }

@@ -51,7 +51,7 @@
 #root .rqk-calendar-settings-panel > p, #root .rqk-calendar-structure-form > p { color: #b8c8d4; font-size: 13px; line-height: 1.5; margin: 0; }
 .rqk-calendar-date-controls { display: grid; grid-template-columns: minmax(72px,.7fr) minmax(100px,1.4fr) minmax(88px,1fr) auto; align-items: end; gap: 9px; }
 .rqk-calendar-date-controls label, .rqk-calendar-structure-form label, .rqk-calendar-repeat-label { display: grid; gap: 5px; min-width: 0; color: #ffffff; font-size: 12px; font-weight: 800; }
-.rqk-calendar-date-controls :is(input,select), .rqk-calendar-structure-form input, .rqk-calendar-repeat-label select {
+.rqk-calendar-date-controls :is(input,select), .rqk-calendar-structure-form :is(input,select), .rqk-calendar-repeat-label select {
   box-sizing: border-box; min-width: 0; width: 100%; min-height: 41px; padding: 8px;
   background: #091a29; border: 1px solid #738392; border-radius: 5px; color: #f2e4d1;
   font: inherit; font-size: 14px;
@@ -62,7 +62,7 @@
 .rqk-calendar-structure-form { display: grid; gap: 12px; border-top: 1px solid #455b6c; padding-top: 12px; }
 .rqk-calendar-structure-form > label { max-width: 160px; }
 .rqk-calendar-structure-months { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-.rqk-calendar-structure-month { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(72px,.6fr) minmax(0,1fr); gap: 8px; align-items: end; background: #122a3d; padding: 10px; border: 1px solid #3f5366; border-radius: 6px; }
+.rqk-calendar-structure-month { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; align-items: end; background: #122a3d; padding: 10px; border: 1px solid #3f5366; border-radius: 6px; }
 .rqk-calendar-structure-month > strong { grid-column: 1 / -1; color: #e9c28e; font-size: 12px; }
 .rqk-calendar-structure-form > button { justify-self: start; }
 .rqk-calendar-repeat-label { max-width: 330px; }
@@ -73,8 +73,7 @@
 @media (max-width: 600px) {
   .rqk-calendar-date-controls { grid-template-columns: minmax(0,1fr) minmax(0,1.4fr); }
   .rqk-calendar-date-controls > button { grid-column: 1 / -1; }
-  .rqk-calendar-structure-month { grid-template-columns: minmax(0,1fr) minmax(70px,.55fr); }
-  .rqk-calendar-structure-month label:last-child { grid-column: 1 / -1; }
+  .rqk-calendar-structure-month { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .rqk-calendar-month-actions { width: 100%; }
   .rqk-calendar-month-actions > button { flex: 1 1 90px; }
 }

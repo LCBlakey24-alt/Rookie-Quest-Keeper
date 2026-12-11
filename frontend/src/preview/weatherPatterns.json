@@ -1,0 +1,8 @@
+{
+  "spring": ["rain", "rain", "clear", "clear", "fog", "storm"],
+  "summer": ["clear", "clear", "clear", "clear", "rain", "storm"],
+  "autumn": ["fog", "fog", "rain", "rain", "clear", "storm"],
+  "winter": ["snow", "snow", "snow", "clear", "fog", "storm"],
+  "rainy": ["rain", "rain", "rain", "rain", "storm", "fog"],
+  "dry": ["clear", "clear", "clear", "clear", "clear", "fog"]
+}

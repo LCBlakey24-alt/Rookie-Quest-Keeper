@@ -58,3 +58,40 @@ test('a failed reconnect preserves the cached scene', async () => {
   expect(screen.getByLabelText('Location')).toHaveValue('Harbour');
   expect(screen.getByLabelText('Location')).toBeDisabled();
 });
+
+const forecast = { date: '8/1/1', year: 8, month: 'Longrain', day: 1, season: 'Floodtide', pattern: 'rainy', weather: 'rain', overridden: false };
+
+test('a GM can override one forecast and restore the seasonal value', async () => {
+  const automatic = { ...saved, weather: 'rain', forecast };
+  apiClient.get.mockResolvedValue({ data: automatic });
+  apiClient.put.mockResolvedValueOnce({ data: { ...automatic, weather: 'snow', forecast: { ...forecast, overridden: true } } })
+    .mockResolvedValueOnce({ data: automatic });
+  render(<EnvironmentControl campaignId="test" />);
+  expect(await screen.findByText(/1 Longrain, 8/)).toHaveTextContent('Floodtide');
+  fireEvent.click(screen.getByLabelText('Snow'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save environment' }));
+  await screen.findByText('Environment saved');
+  expect(apiClient.put).toHaveBeenLastCalledWith('/campaigns/test/environment', expect.objectContaining({
+    weather: 'snow', forecast_date: '8/1/1', weather_action: 'override',
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Use seasonal forecast' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save environment' }));
+  await screen.findByText('Environment saved');
+  expect(screen.getByLabelText('Rain')).toBeChecked();
+  expect(apiClient.put).toHaveBeenLastCalledWith('/campaigns/test/environment', expect.objectContaining({
+    weather: 'rain', forecast_date: '8/1/1', weather_action: 'resume',
+  }));
+});
+
+test('a stale date requires reloading the current forecast before another edit', async () => {
+  apiClient.get.mockResolvedValueOnce({ data: { ...saved, forecast } })
+    .mockResolvedValueOnce({ data: { ...saved, forecast: { ...forecast, day: 2, date: '8/1/2' } } });
+  apiClient.put.mockRejectedValue({ response: { status: 409 } });
+  render(<EnvironmentControl campaignId="test" />);
+  fireEvent.click(await screen.findByLabelText('Snow'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save environment' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('forecast changed');
+  fireEvent.click(screen.getByRole('button', { name: 'Reload current environment' }));
+  await screen.findByText(/2 Longrain, 8/);
+  expect(screen.getByRole('button', { name: 'Save environment' })).toBeDisabled();
+});

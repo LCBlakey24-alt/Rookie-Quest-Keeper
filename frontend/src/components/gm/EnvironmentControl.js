@@ -73,8 +73,10 @@ export default function EnvironmentControl({ campaignId }) {
 
   const offline = phase === 'offline' || phase === 'refreshing';
   const demo = isReadOnlyDemo();
-  const locked = offline || phase === 'saving';
-  const dirty = Object.keys(DEFAULT_ENVIRONMENT).some(key => draft[key] !== saved[key]);
+  const locked = offline || phase === 'date-changed' || phase === 'saving';
+  const forecast = saved.forecast;
+  const hasOverride = Boolean(draft.forecast?.overridden);
+  const dirty = hasOverride !== Boolean(forecast?.overridden) || Object.keys(DEFAULT_ENVIRONMENT).some(key => draft[key] !== saved[key]);
   const change = patch => {
     setDraft(current => ({ ...current, ...patch }));
     setPhase('ready');
@@ -85,6 +87,11 @@ export default function EnvironmentControl({ campaignId }) {
     setPhase('saving');
     try {
       const fields = Object.fromEntries(Object.keys(DEFAULT_ENVIRONMENT).map(key => [key, draft[key]]));
+      fields.forecast_date = forecast?.date ?? null;
+      if (forecast) {
+        if (hasOverride && (!forecast.overridden || draft.weather !== saved.weather)) fields.weather_action = 'override';
+        if (!hasOverride && forecast.overridden) fields.weather_action = 'resume';
+      }
       const { data } = await apiClient.put(`/campaigns/${campaignId}/environment`, fields);
       if (!active.current) return;
       if (typeof data?.weather !== 'string') throw new Error('Missing saved scene');
@@ -92,8 +99,8 @@ export default function EnvironmentControl({ campaignId }) {
       setSaved(scene);
       setDraft(scene);
       setPhase('saved');
-    } catch {
-      if (active.current) setPhase('save-error');
+    } catch (error) {
+      if (active.current) setPhase(error?.response?.status === 409 ? 'date-changed' : 'save-error');
     }
   };
 
@@ -111,7 +118,12 @@ export default function EnvironmentControl({ campaignId }) {
             <span><MapPin size={16} aria-hidden="true" /> Location</span>
             <input value={draft.location} disabled={locked} placeholder="Forest road, city docks…" onChange={e => change({ location: e.target.value })} />
           </label>
-          <ControlGroup label="Weather" options={WEATHER_OPTIONS} value={draft.weather} disabled={locked} onChange={weather => change({ weather })} />
+          {forecast && <div className="rqk-environment__forecast">
+            <strong>{forecast.day} {forecast.month}, {forecast.year}{forecast.season && ` · ${forecast.season}`}</strong>
+            <span>Seasonal forecast: {forecast.weather}. {hasOverride ? 'Manual override for this date.' : 'Changes with the campaign date.'}</span>
+            {hasOverride && <button type="button" disabled={locked} onClick={() => change({ weather: forecast.weather, forecast: { ...forecast, overridden: false } })}>Use seasonal forecast</button>}
+          </div>}
+          <ControlGroup label="Weather" options={WEATHER_OPTIONS} value={draft.weather} disabled={locked} onChange={weather => change(forecast ? { weather, forecast: { ...forecast, overridden: true } } : { weather })} />
           <ControlGroup label="Light" options={LIGHTING_OPTIONS} value={draft.lighting} disabled={locked} onChange={lighting => change({ lighting })} />
           <ControlGroup label="Mood" options={MOOD_OPTIONS} value={draft.mood} disabled={locked} onChange={mood => change({ mood })} />
           <label>
@@ -126,10 +138,11 @@ export default function EnvironmentControl({ campaignId }) {
         </aside>
       </div>
       <div className="rqk-environment__footer">
-        {phase === 'save-error'
+        {phase === 'date-changed' ? <span role="alert">The campaign forecast changed. Your changes could not be saved.</span> : phase === 'save-error'
           ? <span role="alert">The environment could not be saved. Your edits are still here.</span>
           : <span role="status">{status}</span>}
-        {offline ? <button type="button" onClick={retry} disabled={phase === 'refreshing'}>Retry</button>
+        {phase === 'date-changed' ? <button type="button" onClick={retry}>Reload current environment</button>
+          : offline ? <button type="button" onClick={retry} disabled={phase === 'refreshing'}>Retry</button>
           : <button className="rqk-environment__save" type="submit" disabled={locked || demo || !dirty}><Save size={16} aria-hidden="true" />Save environment</button>}
       </div>
     </form>

@@ -49,13 +49,13 @@ def test_ai_can_fill_table_values_without_changing_headings_or_labels():
     _fill(doc, "LOCATION", "Name", "Port Aurora")
     _fill(doc, "QUEST", "Title", "The Lighthouse")
     _fill(doc, "QUEST", "Objectives", "Find the key\nInvestigate the tower")
-    _fill(doc, "CALENDAR", "Custom months", "Sunswake: 24\nRainfall: 28")
+    _fill(doc, "CALENDAR", "Custom months", "Sunswake: 24\nRainfall: 28 | Floodtide | rainy")
     parsed = parse_workbook(_save(doc))
     assert parsed["format"] == FORMAT
     assert parsed["records"]["CAMPAIGN"][0]["name"] == "The Glass Archipelago"
     assert parsed["records"]["NPC"][0]["backstory"] == "Former harbour captain.\nKnown for hidden charts."
     assert parsed["records"]["QUEST"][0]["objectives"] == "Find the key\nInvestigate the tower"
-    assert parsed["records"]["CALENDAR"][0]["custom_months"] == "Sunswake: 24\nRainfall: 28"
+    assert parsed["records"]["CALENDAR"][0]["custom_months"] == "Sunswake: 24\nRainfall: 28 | Floodtide | rainy"
     assert parsed["total_records"] == 5
 
 
