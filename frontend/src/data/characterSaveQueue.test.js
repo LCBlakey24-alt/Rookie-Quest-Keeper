@@ -291,3 +291,57 @@ test('waiting on pending writes is isolated by character ID', async () => {
   held.resolve({ data: { id: 'hero-1', current_hit_points: 9 } });
   expect(await old).toBe(true);
 });
+
+test('sends expected_updated_at from the confirmed copy when it has one', async () => {
+  const t = setup({ id: 'hero-1', current_hit_points: 20, updated_at: '2026-12-01T10:00:00+00:00' });
+  t.patchRequest.mockResolvedValueOnce({ data: { id: 'hero-1', current_hit_points: 14, updated_at: '2026-12-01T10:01:00+00:00' } });
+  expect(await t.queue.patch({ current_hit_points: 14 })).toBe(true);
+  expect(t.patchRequest).toHaveBeenCalledWith('hero-1', {
+    current_hit_points: 14,
+    expected_updated_at: '2026-12-01T10:00:00+00:00',
+  });
+  // The next save is guarded by the server's new stamp, not the old one.
+  t.patchRequest.mockResolvedValueOnce({ data: { id: 'hero-1', current_hit_points: 13, updated_at: 'later' } });
+  await t.queue.patch({ current_hit_points: 13 });
+  expect(t.patchRequest).toHaveBeenLastCalledWith('hero-1', {
+    current_hit_points: 13,
+    expected_updated_at: '2026-12-01T10:01:00+00:00',
+  });
+});
+
+test('a record without updated_at saves unguarded, as before', async () => {
+  const t = setup();
+  t.patchRequest.mockResolvedValueOnce({ data: { id: 'hero-1', current_hit_points: 14 } });
+  expect(await t.queue.patch({ current_hit_points: 14 })).toBe(true);
+  expect(t.patchRequest).toHaveBeenCalledWith('hero-1', { current_hit_points: 14 });
+});
+
+test('409 conflict shows the latest server copy and tells the caller', async () => {
+  const visible = [];
+  const latest = { id: 'hero-1', current_hit_points: 3, notes: 'GM save', updated_at: 'newer' };
+  const patchRequest = jest.fn().mockRejectedValueOnce({
+    response: { status: 409, data: { detail: { message: 'Character changed elsewhere', character: latest } } },
+  });
+  const onConflict = jest.fn();
+  const onError = jest.fn();
+  const queue = createCharacterSaveQueue({
+    publish: state => visible.push(state), patchRequest, onError, onConflict,
+  });
+  queue.reset('hero-1', { id: 'hero-1', current_hit_points: 20, updated_at: 'older' });
+
+  expect(await queue.patch({ current_hit_points: 14 })).toBe(false);
+  // The sheet now shows the other device's save, not the refused edit.
+  expect(visible[visible.length - 1]).toMatchObject({ current_hit_points: 3, notes: 'GM save' });
+  expect(onConflict).toHaveBeenCalledWith(latest, expect.any(Object));
+  expect(onError).not.toHaveBeenCalled();
+});
+
+test('409 conflict without an onConflict handler still reports through onError', async () => {
+  const latest = { id: 'hero-1', current_hit_points: 3, updated_at: 'newer' };
+  const error = { response: { status: 409, data: { detail: { character: latest } } } };
+  const t = setup({ id: 'hero-1', current_hit_points: 20, updated_at: 'older' });
+  t.patchRequest.mockRejectedValueOnce(error);
+  expect(await t.queue.patch({ current_hit_points: 14 })).toBe(false);
+  expect(t.onError).toHaveBeenCalledWith(error, expect.any(Object));
+  expect(t.current()).toMatchObject({ current_hit_points: 3 });
+});
