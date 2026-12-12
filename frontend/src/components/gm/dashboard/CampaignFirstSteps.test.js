@@ -36,3 +36,15 @@ test('it goes away when everything is done, or when hidden', async () => {
   expect(screen.queryByTestId('campaign-first-steps')).toBeNull();
   expect(localStorage.getItem('rqk.firstSteps.hidden.camp-2')).toBe('1');
 });
+
+test('finished steps fold into one line of links; only open steps get full rows', async () => {
+  apiClient.get.mockResolvedValue({ data: [] });
+  const onOpenTab = jest.fn();
+  await act(async () => { render(<CampaignFirstSteps campaignId="camp-1" counts={{ players: 2, quests: 1, npcs: 1 }} onOpenTab={onOpenTab} />); });
+  const done = screen.getByTestId('first-steps-done');
+  expect(done).toHaveTextContent('Done:Invite your playersAdd a first questAdd an NPC or two');
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  expect(screen.getByText('Ready to start in one tap during play.')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('first-step-quests'));
+  expect(onOpenTab).toHaveBeenCalledWith('story-arcs');
+});
