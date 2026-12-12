@@ -28,8 +28,12 @@ jobs:
       # The whole directory, not a hand-picked list: a named list silently
       # left 85 of 181 test files out of CI, and new test files were never
       # picked up. Integration tests skip themselves without a live server.
+      # Run from inside backend/ so `tests` resolves to backend/tests; from
+      # the repo root the top-level tests/ package shadows it and collection
+      # fails with ModuleNotFoundError.
       - name: Run full backend test suite
-        run: python -m pytest -q backend/tests
+        run: python -m pytest -q tests
+        working-directory: backend
 
   frontend-build:
     name: Frontend tests and build
