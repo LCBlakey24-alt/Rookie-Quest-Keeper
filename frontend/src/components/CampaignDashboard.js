@@ -687,9 +687,11 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
 
   return (
     <div className="campaign-home-simple guild-command-home">
-      <section className="campaign-home-command" aria-labelledby="campaign-home-title">
+      <section className="campaign-home-command campaign-home-command--toolbar" aria-labelledby="campaign-home-title">
         <div className="campaign-home-command-copy">
-          <h2 id="campaign-home-title">Campaign Command Centre</h2>
+          {/* The page header already names the campaign and mode; this heading
+              stays for screen readers and the row is just the two actions. */}
+          <h2 className="sr-only" id="campaign-home-title">Campaign Command Centre</h2>
           {homeLoading && <span>Loading your campaign notes and quests…</span>}
         </div>
         <div className="campaign-home-command-actions">
