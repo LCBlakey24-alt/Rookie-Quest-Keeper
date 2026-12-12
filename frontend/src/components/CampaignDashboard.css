@@ -1619,6 +1619,52 @@
   }
 }
 
+/* GM Home counts as one strip of 44px chips (icon, number, label on one
+   line) instead of five ~118px tiles, and focus cards sized to their text
+   instead of a 163px minimum. In rq-controls for the same reason as above. */
+@layer rq-controls {
+  html body #root .campaign-dashboard-simple.campaign-dashboard-simple .guild-command-home .campaign-home-overview.campaign-home-overview--strip {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+  html body #root .campaign-dashboard-simple.campaign-dashboard-simple .guild-command-home .campaign-home-overview--strip .campaign-home-overview-item {
+    flex: 1 1 auto !important;
+    min-height: 44px !important;
+    padding: 0 12px !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 7px !important;
+  }
+  html body #root .campaign-dashboard-simple.campaign-dashboard-simple .guild-command-home .campaign-home-overview--strip .campaign-home-overview-item > svg {
+    width: 16px !important;
+    height: 16px !important;
+    flex-shrink: 0 !important;
+  }
+  html body #root .campaign-dashboard-simple.campaign-dashboard-simple .guild-command-home .campaign-home-overview--strip .campaign-home-overview-item > strong {
+    font-size: 1.05rem !important;
+    line-height: 1 !important;
+  }
+  html body #root .campaign-dashboard-simple.campaign-dashboard-simple .guild-command-home .campaign-home-overview--strip .campaign-home-overview-item > span {
+    font-size: .78rem !important;
+    white-space: nowrap !important;
+  }
+  html body #root .campaign-dashboard-simple.campaign-dashboard-simple .guild-command-home .campaign-home-focus-grid--compact .campaign-home-focus-card {
+    min-height: 0 !important;
+    padding: 12px 14px !important;
+    gap: 4px !important;
+  }
+  /* Desktop: Location, Next Scene and Date share one row under the quest,
+     so Date no longer sits alone beside an empty gap. */
+  @media (min-width: 1180px) {
+    html body #root .campaign-dashboard-simple.campaign-dashboard-simple .guild-command-home .campaign-home-workbench > .campaign-home-focus-grid--compact {
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+  }
+}
+
 /* Import, export and invites: one closed section across the full width;
    when open, document and export cards sit side by side on desktop. */
 #root .campaign-dashboard-simple .campaign-home-join-code.campaign-home-tools-drawer {

@@ -77,7 +77,7 @@ describe('Campaign Dashboard presentation ownership', () => {
 
   test('home overview uses data-backed counts and reports partial loading failures', () => {
     const source = read('../components/CampaignDashboard.js');
-    expect(source).toContain('className="campaign-home-overview"');
+    expect(source).toContain('className="campaign-home-overview campaign-home-overview--strip"');
     expect(source).toContain('Promise.allSettled');
     expect(source).toContain('unavailableSections.includes(item.key)');
     expect(source).toContain('Some campaign records could not be loaded');
@@ -99,7 +99,7 @@ describe('GM Home table-ready session UX', () => {
   test('puts table tools before overview cards without duplicating prep shortcuts', () => {
     const source = read('../components/CampaignDashboard.js');
     const toolsStart = source.indexOf('className="campaign-home-session-rail"');
-    const overviewStart = source.indexOf('className="campaign-home-overview"');
+    const overviewStart = source.indexOf('className="campaign-home-overview campaign-home-overview--strip"');
     expect(toolsStart).toBeGreaterThan(0);
     expect(overviewStart).toBeGreaterThan(toolsStart);
     expect(source).toContain('aria-label="Quick tools for a live session"');
