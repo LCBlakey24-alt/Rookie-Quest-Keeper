@@ -20,6 +20,7 @@ import uuid
 import secrets
 import re
 from pymongo.errors import DuplicateKeyError
+from starlette.concurrency import run_in_threadpool
 from datetime import datetime, timezone, timedelta
 import resend
 from utils.ws_session import end_live_sessions
@@ -263,10 +264,12 @@ async def register(user_data: UserRegister):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
 
     stem = requested_username or username_stem_from_email(normalized_email)
+    # bcrypt takes ~100ms by design; keep it off the event loop.
+    password_hash = await run_in_threadpool(hash_password, user_data.password)
     user_doc = {
         'id': str(uuid.uuid4()),
         'email': normalized_email,
-        'password_hash': hash_password(user_data.password),
+        'password_hash': password_hash,
         'password_login_enabled': True,
         'created_at': datetime.now(timezone.utc).isoformat(),
     }
@@ -317,7 +320,10 @@ async def login(user_data: UserLogin):
         if user:
             break
 
-    if not user or not verify_password(user_data.password, user['password_hash']):
+    password_matches = bool(user) and await run_in_threadpool(
+        verify_password, user_data.password, user['password_hash']
+    )
+    if not password_matches:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     
     token = create_user_token(user)
@@ -432,7 +438,7 @@ async def reset_password(request: ResetPasswordRequest):
     if datetime.now(timezone.utc) > expires_at:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired")
     
-    password_hash = hash_password(request.new_password)
+    password_hash = await run_in_threadpool(hash_password, request.new_password)
     # Bumping token_version signs out every existing session for this account.
     # Older accounts may store it as a string (or omit it). Convert and bump
     # in one atomic update so concurrent password changes cannot reuse a
@@ -471,10 +477,13 @@ async def reset_password(request: ResetPasswordRequest):
 async def change_password(request: ChangePasswordRequest, current_username: str = Depends(get_current_user)):
     """Change password for authenticated user"""
     user = await db.users.find_one({'username': current_username})
-    if not user or not verify_password(request.current_password, user['password_hash']):
+    password_ok = bool(user) and await run_in_threadpool(
+        verify_password, request.current_password, user['password_hash']
+    )
+    if not password_ok:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Current password is incorrect")
-    
-    new_hash = hash_password(request.new_password)
+
+    new_hash = await run_in_threadpool(hash_password, request.new_password)
     # Sign out every other session (stolen or forgotten devices) by bumping the
     # session version, and hand this device a fresh token so it stays signed in.
     new_version = session_version(user) + 1
