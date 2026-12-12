@@ -740,7 +740,7 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
         </div>
       </nav>
 
-      <section className="campaign-home-overview" aria-label="Campaign library at a glance">
+      <section className="campaign-home-overview campaign-home-overview--strip" aria-label="Campaign library at a glance">
         {overview.map(item => {
           const Icon = item.icon;
           return (
@@ -755,7 +755,7 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
       </section>
 
       <div className="campaign-home-workbench">
-      <section className="campaign-home-focus-grid" aria-label="Campaign focus">
+      <section className="campaign-home-focus-grid campaign-home-focus-grid--compact" aria-label="Campaign focus">
         <button type="button" className="campaign-home-focus-card campaign-home-focus-card--wide" onClick={() => onOpenTab('story-arcs')}>
           <span className="campaign-home-focus-label">Current Quest</span>
           <strong>{currentQuest?.title || 'No current quest selected'}</strong>
