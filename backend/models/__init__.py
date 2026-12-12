@@ -886,7 +886,11 @@ class PlayerCharacterUpdate(BaseModel):
     backstory: Optional[str] = None
     appearance: Optional[str] = None
     notes: Optional[str] = None
-    campaign_id: Optional[str] = None  # For linking to campaign
+    # campaign_id is deliberately NOT updatable here. verify_campaign_membership
+    # counts "owns a character carrying this campaign_id" as membership (its
+    # legacy fallback), so accepting it on PUT/PATCH would let any user mint
+    # membership of any campaign whose id they knew. Linking goes through
+    # POST /characters/{id}/join-campaign and the join-code/invite flows only.
 
 class CampaignJoinRequest(BaseModel):
     join_code: str
