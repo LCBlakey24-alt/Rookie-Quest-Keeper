@@ -232,7 +232,9 @@ export default function LiveSecondScreenDock({ campaignId }) {
 
       <section style={buttonGroupStyle}>
         <p style={sectionLabelStyle}>Quick reveals</p>
-        {genericSecondScreenPresets.slice(0, 10).map(preset => <button key={preset.id} type="button" onClick={() => sendPreset(preset)} disabled={busy === preset.id} style={revealButtonStyle}><Send size={13} /> {preset.title}</button>)}
+        <div style={revealGridStyle} data-testid="quick-reveal-grid">
+          {genericSecondScreenPresets.slice(0, 10).map(preset => <button key={preset.id} type="button" onClick={() => sendPreset(preset)} disabled={busy === preset.id} style={presetButtonStyle}><Send size={13} aria-hidden="true" style={{ flexShrink: 0 }} /> {preset.title}</button>)}
+        </div>
       </section>
 
       <section style={buttonGroupStyle}>
@@ -289,7 +291,10 @@ const smallButtonStyle = { minHeight: 30, border: 0, background: theme.card, col
 const warningStyle = { display: 'flex', alignItems: 'flex-start', gap: 6, padding: 7, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.45)', color: theme.soft, fontSize: 10, lineHeight: 1.4 };
 const buttonGroupStyle = { display: 'grid', gap: 6, borderTop: `1px solid ${theme.line}`, paddingTop: 8 };
 const sectionLabelStyle = { margin: 0, color: theme.muted, fontSize: 10, fontWeight: 950, letterSpacing: '0.1em', textTransform: 'uppercase' };
+// Quick reveals sit two to a row: seven full-width bars took ~350px of the dock.
+const revealGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 5 };
 const revealButtonStyle = { minHeight: 34, border: `1px solid ${theme.pink}`, background: theme.card, color: theme.text, padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: 6, textAlign: 'left', justifyContent: 'flex-start', fontSize: 12, fontWeight: 900, cursor: 'pointer' };
+const presetButtonStyle = { ...revealButtonStyle, minHeight: 44, minWidth: 0, lineHeight: 1.2, padding: '4px 8px', whiteSpace: 'normal', overflowWrap: 'anywhere' };
 const mediaButtonStyle = { minHeight: 32, border: 0, background: theme.card, color: theme.text, padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: 6, textAlign: 'left', justifyContent: 'flex-start', fontSize: 12, fontWeight: 850, cursor: 'pointer', overflow: 'hidden' };
 const mutedStyle = { margin: 0, color: theme.muted, fontSize: 12, lineHeight: 1.35 };
 const npcSearchStyle = { boxSizing: 'border-box', width: '100%', minHeight: 46, fontSize: 16, background: theme.bg, color: theme.text, border: `1px solid ${theme.line}`, borderRadius: 5, padding: '0 10px' };
