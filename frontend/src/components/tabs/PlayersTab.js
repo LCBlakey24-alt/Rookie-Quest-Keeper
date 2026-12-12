@@ -103,6 +103,31 @@ const DND_DATA = {
   ]
 };
 
+// The templated Race/Background/Traits lines double as storage (handleEdit
+// parses them back out), so a save rebuilds them. The template is always the
+// leading block of the notes in that fixed order, once each, so only that is
+// dropped; a GM's own later line that happens to start with "Traits:" (or
+// another label) is their text and must survive an edit.
+export function preservedGmNotes(existingNotes) {
+  const lines = String(existingNotes || '').split('\n');
+  let start = 0;
+  for (const label of ['Race', 'Background', 'Traits']) {
+    if (start < lines.length && new RegExp(`^\\s*${label}:`, 'i').test(lines[start])) {
+      start += 1;
+    }
+  }
+  return lines.slice(start).join('\n').trim();
+}
+
+// Editing a player must not heal them: keep their current HP (0 counts),
+// clamped to the possibly lowered new maximum. New players start at full.
+export function preservedCurrentHp(editingPlayer, maxHp) {
+  if (!editingPlayer) return maxHp;
+  const existing = Number(editingPlayer.hp);
+  if (!Number.isFinite(existing)) return maxHp;
+  return Math.max(0, Math.min(existing, maxHp));
+}
+
 const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
 const STAT_NAMES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const STAT_LABELS = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
@@ -342,15 +367,19 @@ function PlayersTab({ campaignId }) {
 
     const combatCore = deriveCombatCore({ classId: characterData.class, level: characterData.level, stats: resolvedStats });
 
+    const templateNotes = `Race: ${raceData.name}${characterData.subrace ? ` (${characterData.subrace})` : ''}\nBackground: ${backgroundData?.name || 'None'}\nTraits: ${raceData.traits}`;
+    const gmNotes = editingPlayer ? preservedGmNotes(editingPlayer.notes) : '';
+    const currentHp = preservedCurrentHp(editingPlayer, combatCore.maxHP);
+
     const formData = {
       name: normalizedName,
       character_class: `${classData.name}${characterData.subclass ? ` (${characterData.subclass})` : ''}`,
       level: combatCore.safeLevel,
-      hp: combatCore.maxHP,
+      hp: currentHp,
       max_hp: combatCore.maxHP,
       ac: combatCore.ac,
       stats: combatCore.safeStats,
-      notes: `Race: ${raceData.name}${characterData.subrace ? ` (${characterData.subrace})` : ''}\nBackground: ${backgroundData?.name || 'None'}\nTraits: ${raceData.traits}`
+      notes: gmNotes ? `${templateNotes}\n${gmNotes}` : templateNotes
     };
 
     setIsSubmitting(true);
