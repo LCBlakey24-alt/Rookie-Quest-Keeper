@@ -1,7 +1,7 @@
 import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, BookOpen, FileText, Mail, Clock, Flag, RefreshCw, Download } from 'lucide-react';
+import { ArrowLeft, BookOpen, FileText, Mail, Clock, Flag, RefreshCw, Download, Users } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -19,12 +19,14 @@ import HexLoader from '@/components/guild-motif/HexLoader';
 const PlayerNotesTab = lazy(() => import('@/components/tabs/PlayerNotesTab'));
 const PlayerHandoutsPanel = lazy(() => import('@/components/tabs/HandoutsTab').then(module => ({ default: module.PlayerHandoutsPanel })));
 const PlayerQuestsPanel = lazy(() => import('./PlayerQuestsPanel'));
+const PlayerWorldPanel = lazy(() => import('./PlayerWorldPanel'));
 const SessionTimeline = lazy(() => import('@/components/SessionTimeline'));
 const CombatInitiativeSubmitter = lazy(() => import('./CombatInitiativeSubmitter'));
 
 const tabs = [
   { id: 'campaign', label: 'Campaign', icon: BookOpen },
   { id: 'quests', label: 'Quests', icon: Flag },
+  { id: 'world', label: 'People & places', icon: Users },
   { id: 'notes', label: 'My notes', icon: FileText },
   { id: 'handouts', label: 'Handouts', icon: Mail },
   { id: 'timeline', label: 'Timeline', icon: Clock },
@@ -210,6 +212,7 @@ export function PlayerCampaignWorkspace({ campaignId }) {
           </div>
         </TabsContent>
         <TabsContent value="quests"><Suspense fallback={<HexLoader size="sm" label="Loading quests…" />}><PlayerQuestsPanel campaignId={campaignId} /></Suspense></TabsContent>
+        <TabsContent value="world"><Suspense fallback={<HexLoader size="sm" label="Loading people and places…" />}><PlayerWorldPanel campaignId={campaignId} /></Suspense></TabsContent>
         <TabsContent value="notes"><Suspense fallback={<HexLoader size="sm" label="Loading notes…" />}><PlayerNotesTab campaignId={campaignId} /></Suspense></TabsContent>
         <TabsContent value="handouts"><Suspense fallback={<HexLoader size="sm" label="Loading handouts…" />}><PlayerHandoutsPanel campaignId={campaignId} onSummaryChange={acceptHandoutSummary} /></Suspense></TabsContent>
         <TabsContent value="timeline"><Suspense fallback={<HexLoader size="sm" label="Loading timeline…" />}><SessionTimeline campaignId={campaignId} readOnly /></Suspense></TabsContent>

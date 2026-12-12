@@ -134,7 +134,10 @@ export default function NpcFullStatEditor({ draft, onChange, editing = false }) 
             <option value="known">Known — introduced to the party</option>
           </select>
         </label>
-        <p className="rqk-npc-editor__hint">GM-only stat blocks and secrets remain private, even for known NPCs.</p>
+        <TextField label="What the party knows" multiline value={draft.player_summary}
+          onChange={value => set('player_summary', value)}
+          placeholder="Shown to players once this NPC is known. Leave out anything they haven't learned." />
+        <p className="rqk-npc-editor__hint">Players see only the name, portrait and “What the party knows” of a known NPC. Description, backstory, notes, role and stat blocks stay private.</p>
         <TextField label="Backstory" multiline value={draft.backstory} onChange={value => set('backstory', value)} />
         <TextField label="Appearance" multiline value={draft.appearance} onChange={value => set('appearance', value)} />
         <TextField label="Personality" multiline value={draft.personality} onChange={value => set('personality', value)} />

@@ -95,7 +95,14 @@ const emptyLocationForm = {
   description: '',
   notable_npcs: '',
   notes: '',
+  player_discovery_status: 'unknown',
+  player_summary: '',
 };
+
+const PARTY_DISCOVERY_OPTIONS = [
+  { id: 'unknown', label: 'Unknown — hidden from players' },
+  { id: 'known', label: 'Known — shown to players' },
+];
 
 const emptyPlaceForm = {
   name: '',
@@ -260,6 +267,8 @@ function LocationsTab({ campaignId }) {
       description: formData.description.trim(),
       notable_npcs: formData.notable_npcs.trim(),
       notes: formData.notes.trim(),
+      player_discovery_status: formData.player_discovery_status === 'known' ? 'known' : 'unknown',
+      player_summary: (formData.player_summary || '').trim(),
     };
 
     try {
@@ -285,6 +294,8 @@ function LocationsTab({ campaignId }) {
       description: location.description || '',
       notable_npcs: location.notable_npcs || '',
       notes: location.notes || '',
+      player_discovery_status: location.player_discovery_status === 'known' ? 'known' : 'unknown',
+      player_summary: location.player_summary || '',
     });
     setShowDialog(true);
   };
@@ -583,9 +594,12 @@ function LocationDialog({ campaignId, editingLocation, formData, setFormData, on
           <SelectField label="Type" testId="location-type-input" value={formData.location_type} onChange={(value) => setFormData({ ...formData, location_type: value })} options={LOCATION_TYPES} />
         </div>
         <p style={hintTextStyle}>{typeHint(formData.location_type)}</p>
-        <TextAreaField label="Description" testId="location-description-input" value={formData.description} onChange={(value) => setFormData({ ...formData, description: value })} minHeight={130} placeholder="What is this place? What would players notice or know?" />
+        <TextAreaField label="Description" testId="location-description-input" value={formData.description} onChange={(value) => setFormData({ ...formData, description: value })} minHeight={130} placeholder="What is this place? Private to you; players see only “What the party knows”." />
         <TextField label="Notable NPCs" testId="location-npcs-input" value={formData.notable_npcs} onChange={(value) => setFormData({ ...formData, notable_npcs: value })} placeholder="Names only or short notes. Full NPCs go in NPCs & Figures." />
         <TextAreaField label="GM notes" testId="location-notes-input" value={formData.notes} onChange={(value) => setFormData({ ...formData, notes: value })} placeholder="Secrets, hooks, changes, travel notes, hidden truths." />
+        <SelectField label="Party discovery" testId="location-discovery-input" value={formData.player_discovery_status === 'known' ? 'known' : 'unknown'} onChange={(value) => setFormData({ ...formData, player_discovery_status: value })} options={PARTY_DISCOVERY_OPTIONS} />
+        <TextAreaField label="What the party knows" testId="location-player-summary-input" value={formData.player_summary || ''} onChange={(value) => setFormData({ ...formData, player_summary: value })} placeholder="Shown to players once this place is known. Leave out anything they haven't learned." />
+        <p style={hintTextStyle}>Players see only the name, type and “What the party knows” of a known place. Description, notes and places of interest stay private.</p>
         <FormActions onCancel={onCancel} submitTestId="location-submit-btn" submitText={editingLocation ? 'Update Location' : 'Add Location'} />
       </form>
     </DialogContent>
@@ -682,7 +696,11 @@ function LocationCard({ location, isExpanded, isNewlyCreated, deletingLocation, 
             <h3 style={locationTitleStyle}>{location.name || 'Unnamed Location'}</h3>
             {isNewlyCreated && <span style={newBadgeStyle}><Check size={13} /> Just created</span>}
           </div>
-          <p style={typeTextStyle}>{typeLabel(location.location_type)}</p>
+          <p style={typeTextStyle}>
+            {typeLabel(location.location_type)}
+            {' · '}
+            <span data-testid={`location-discovery-${location.id}`}>{location.player_discovery_status === 'known' ? 'Known to party' : 'Unknown to party'}</span>
+          </p>
         </div>
         <div style={cardActionsStyle}>
           <Button data-testid={`edit-location-btn-${location.id}`} onClick={onEdit} style={iconButtonStyle}><Edit size={14} /></Button>
