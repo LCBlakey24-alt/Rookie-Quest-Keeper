@@ -12,7 +12,6 @@
 }
 
 .rqk-live-grid__nav-button svg,
-.rqk-live-grid__core-card svg,
 .rqk-live-grid__more-grid svg,
 .rqk-live-grid__quick-strip svg {
   color: var(--rq-secondary, #7CCBFF);
@@ -51,13 +50,8 @@
     font-size: 11px !important;
   }
 
-  .rqk-live-grid__core-grid,
   .rqk-live-grid__more-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-
-  .rqk-live-grid__quick-strip {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
 }
 
@@ -109,21 +103,6 @@
     font-size: clamp(22px, 8vw, 30px) !important;
   }
 
-  .rqk-live-grid__core-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 6px !important;
-  }
-
-  .rqk-live-grid__core-card {
-    min-height: 88px !important;
-    padding: 10px !important;
-  }
-
-  .rqk-live-grid__core-card span {
-    font-size: 10px !important;
-    line-height: 1.3 !important;
-  }
-
   .rqk-live-grid__more-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 6px !important;
@@ -132,10 +111,6 @@
   .rqk-live-grid__more-grid button {
     min-height: 58px !important;
     padding: 9px !important;
-  }
-
-  .rqk-live-grid__quick-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
   .rqk-live-grid__dice-grid {
@@ -148,13 +123,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
-  .rqk-live-grid__core-grid,
   .rqk-live-grid__more-grid {
     grid-template-columns: 1fr !important;
-  }
-
-  .rqk-live-grid__core-card {
-    min-height: 72px !important;
   }
 }
 
@@ -276,13 +246,6 @@
   background: #98343c;
 }
 
-.rqk-live-grid__core-card {
-  border-radius: 9px;
-  border-left-width: 3px !important;
-  transition: background 150ms ease, transform 150ms ease;
-}
-
-.rqk-live-grid__core-card:hover,
 .rqk-live-grid__more-grid button:hover {
   background: var(--rq-card-hover, #19354e) !important;
 }
@@ -410,23 +373,12 @@
     white-space: normal;
   }
 
-  .rqk-live-grid__core-grid,
   .rqk-live-grid__more-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-
-  .rqk-live-grid__core-card {
-    min-height: 92px !important;
-    padding: 12px !important;
-  }
-
-  .rqk-live-grid__quick-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
 
 @media (max-width: 380px) {
-  .rqk-live-grid__core-grid,
   .rqk-live-grid__more-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
@@ -440,9 +392,21 @@
   }
 }
 
+/* Quick access: four across on every layout. On a phone each button puts
+   its icon above the label so "Encounters" and "Quick Notes" still fit. */
+@media (max-width: 719px) {
+  .rqk-live-grid__quick-strip button {
+    flex-direction: column;
+    gap: 3px !important;
+    min-height: 52px !important;
+    padding: 4px 2px !important;
+    font-size: 11px !important;
+    line-height: 1.15;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rqk-live-grid__nav-button,
-  .rqk-live-grid__core-card {
+  .rqk-live-grid__nav-button {
     transition: none;
   }
 }

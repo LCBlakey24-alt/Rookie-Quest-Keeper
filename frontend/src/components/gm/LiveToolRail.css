@@ -21,6 +21,10 @@
   gap: 4px;
 }
 
+/* display: grid above outranks the browser's own [hidden] rule, so a
+   collapsed group stayed open on every layout except tablet. */
+.rqk-tool-rail__group-items[hidden] { display: none; }
+
 /* Every row: a flat navy control with cream text. */
 .rqk-tool-rail__item {
   position: relative;
@@ -164,7 +168,6 @@
   /* Don't leave an invisible but focusable search input in the tablet tab order. */
   .rqk-tool-rail--tablet .rqk-tool-rail__filter { display: none; }
   .rqk-tool-rail--tablet .rqk-tool-rail__group-button { grid-template-columns: 1fr; justify-items: center; }
-  .rqk-tool-rail--tablet .rqk-tool-rail__group-items[hidden] { display: none; }
 }
 
 /* --- Phone: a drawer over the workspace -------------------------------- */
