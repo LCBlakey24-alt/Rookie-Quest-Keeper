@@ -1715,7 +1715,7 @@ class TravelCalculateRequest(BaseModel):
 
 
 class AIGenerationRequest(BaseModel):
-    prompt: str
+    prompt: str = Field(max_length=8000)
     generation_type: str  # "encounter", "trap", "npc", "world"
     campaign_id: Optional[str] = None
 
@@ -1896,7 +1896,7 @@ class CustomCreatureCreate(BaseModel):
     description: str = ""
 
 class GenerateNPCRequest(BaseModel):
-    prompt: str = ""
+    prompt: str = Field(default="", max_length=8000)
     race: str = ""
     class_name: str = ""
     level: int = 5
@@ -1904,7 +1904,7 @@ class GenerateNPCRequest(BaseModel):
 
 
 class UnseenServantRequest(BaseModel):
-    prompt: str
+    prompt: str = Field(max_length=8000)
     entity_type: str  # god, npc, location, place_of_interest, creature
     campaign_id: str
     location_id: Optional[str] = None  # Required if entity_type is place_of_interest
@@ -2199,9 +2199,9 @@ class ContentUpload(BaseModel):
 
 
 class RookChatRequest(BaseModel):
-    message: str
+    message: str = Field(max_length=8000)
     campaign_id: str = ""
-    context: str = ""
+    context: str = Field(default="", max_length=16000)
 
 
 class RookFormField(BaseModel):
@@ -2214,7 +2214,7 @@ class RookFormField(BaseModel):
 
 class RookFormFillRequest(BaseModel):
     section: str
-    prompt: str
+    prompt: str = Field(max_length=8000)
     fields: List[RookFormField]
     current_values: Dict[str, Any] = {}
     campaign_id: str = ""
