@@ -104,14 +104,19 @@ const DND_DATA = {
 };
 
 // The templated Race/Background/Traits lines double as storage (handleEdit
-// parses them back out), so a save rebuilds them. Every other line in the
-// notes is the GM's own text and must survive an edit.
+// parses them back out), so a save rebuilds them. The template is always the
+// leading block of the notes in that fixed order, once each, so only that is
+// dropped; a GM's own later line that happens to start with "Traits:" (or
+// another label) is their text and must survive an edit.
 export function preservedGmNotes(existingNotes) {
-  return String(existingNotes || '')
-    .split('\n')
-    .filter((line) => !/^\s*(Race|Background|Traits):/i.test(line))
-    .join('\n')
-    .trim();
+  const lines = String(existingNotes || '').split('\n');
+  let start = 0;
+  for (const label of ['Race', 'Background', 'Traits']) {
+    if (start < lines.length && new RegExp(`^\\s*${label}:`, 'i').test(lines[start])) {
+      start += 1;
+    }
+  }
+  return lines.slice(start).join('\n').trim();
 }
 
 // Editing a player must not heal them: keep their current HP (0 counts),

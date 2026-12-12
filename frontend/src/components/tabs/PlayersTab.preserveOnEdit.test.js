@@ -35,6 +35,11 @@ describe('preservedGmNotes', () => {
     expect(preservedGmNotes(stored)).toBe('Owes the party 50gp.\nAfraid of spiders.');
   });
 
+  test('a GM line starting with a template label survives when it is not in the leading block', () => {
+    const notes = 'Race: Dwarf\nBackground: Soldier\nTraits: Stonecunning\nTraits: immune to fear (cursed amulet)\nBackground: secretly a spy for the duke';
+    expect(preservedGmNotes(notes)).toBe('Traits: immune to fear (cursed amulet)\nBackground: secretly a spy for the duke');
+  });
+
   test('template-only notes leave nothing extra', () => {
     expect(preservedGmNotes('Race: Dwarf\nBackground: Soldier\nTraits: Stonecunning')).toBe('');
   });
