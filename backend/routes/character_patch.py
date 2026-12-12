@@ -67,7 +67,7 @@ ALLOWED_CHARACTER_PATCH_FIELDS = {
     # and unlocking every membership-gated route for that campaign.
     #
     # Dedicated gated routes own these fields instead:
-    #   POST /characters/{id}/link-campaign  (characters.py) - verifies
+    #   POST /characters/{id}/join-campaign  (characters.py) - verifies
     #       character ownership, then campaign membership, before linking.
     #   campaign_invites.py / campaigns.py   - own campaign_join_status via
     #       the join-code and GM approval flows.
