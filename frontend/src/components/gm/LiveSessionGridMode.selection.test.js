@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import LiveSessionGridMode from './LiveSessionGridMode';
 import { requestDiceOpen } from '@/lib/diceOpenRequest';
 jest.mock('@/lib/diceOpenRequest', () => ({ requestDiceOpen: jest.fn() }));
@@ -42,6 +42,15 @@ describe('Live Play wax-seal navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: /Review & run encounter/i }));
     expect(screen.getByTestId('live-tool-combat')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('Encounter launcher')).toBeInTheDocument();
+  });
+
+  test('the Run screen offers one compact quick-access row that opens each tool', () => {
+    render(<LiveSessionGridMode campaignId="quick-row" renderTool={name => <div>Tool: {name}</div>} />);
+    const row = screen.getByRole('navigation', { name: 'Quick access' });
+    const labels = Array.from(row.querySelectorAll('button')).map(button => button.textContent.trim());
+    expect(labels).toEqual(['Quests', 'Encounters', 'NPCs', 'Quick Notes', 'Dice', 'Maps', 'Handouts', 'Rules']);
+    fireEvent.click(within(row).getByRole('button', { name: 'Handouts' }));
+    expect(screen.getByText('Tool: handouts')).toBeInTheDocument();
   });
 
   test('ignores malformed stored recent tools without crashing the session', () => {
