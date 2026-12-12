@@ -250,11 +250,17 @@ function RunScreen({ campaignId, recentTools, onSelect, scenarios = [], players 
   const nextEncounterId = nextPreparedEncounterId(prepared);
   const nextEncounter = prepared.find(item => item.id === nextEncounterId) || null;
   const partyCount = Array.isArray(players) ? players.length : 0;
-  const core = [
-    { id: 'story', label: 'Quests', icon: BookOpen, detail: 'Open, tick off, continue' },
-    { id: 'combat', label: 'Encounters', icon: Swords, detail: 'Run prepared combat' },
-    { id: 'npcs', label: 'NPCs', icon: UserCircle, detail: 'Find people fast' },
-    { id: 'notes', label: 'Quick Notes', icon: FileText, detail: 'Record what changed' },
+  // One compact row. These tools are also in the tool menu, but on a phone that
+  // menu is a closed drawer, so this keeps the common ones a single tap away.
+  const quickAccess = [
+    { id: 'story', label: 'Quests', icon: BookOpen },
+    { id: 'combat', label: 'Encounters', icon: Swords },
+    { id: 'npcs', label: 'NPCs', icon: UserCircle },
+    { id: 'notes', label: 'Quick Notes', icon: FileText },
+    { id: 'quick-dice', label: 'Dice', icon: Dices },
+    { id: 'maps', label: 'Maps', icon: Map },
+    { id: 'handouts', label: 'Handouts', icon: Mail },
+    { id: 'reference-hub', label: 'Rules', icon: BookOpen },
   ];
   const recent = recentTools.map(findLiveTool).filter(Boolean);
   const continueItems = [];
@@ -332,12 +338,12 @@ function RunScreen({ campaignId, recentTools, onSelect, scenarios = [], players 
         </section>
       )}
 
-      <section className="rqk-live-grid__core-grid" style={coreGridStyle}>
-        {core.map(item => {
+      <nav className="rqk-live-grid__quick-strip" aria-label="Quick access" style={quickStripStyle}>
+        {quickAccess.map(item => {
           const Icon = item.icon;
-          return <button key={item.id} type="button" onClick={() => onSelect(item.id)} className="rqk-live-grid__core-card" style={coreCardStyle}><Icon size={21} /><strong>{item.label}</strong><span>{item.detail}</span></button>;
+          return <button key={item.id} type="button" onClick={() => onSelect(item.id)} style={quickButtonStyle}><Icon size={15} aria-hidden="true" /> {item.label}</button>;
         })}
-      </section>
+      </nav>
 
       {recent.length > 0 && (
         <section style={recentStyle}>
@@ -346,12 +352,6 @@ function RunScreen({ campaignId, recentTools, onSelect, scenarios = [], players 
         </section>
       )}
 
-      <section className="rqk-live-grid__quick-strip" style={quickStripStyle}>
-        <button type="button" onClick={() => onSelect('quick-dice')} style={quickButtonStyle}><Dices size={15} /> Dice</button>
-        <button type="button" onClick={() => onSelect('maps')} style={quickButtonStyle}><Map size={15} /> Maps</button>
-        <button type="button" onClick={() => onSelect('handouts')} style={quickButtonStyle}><Mail size={15} /> Handouts</button>
-        <button type="button" onClick={() => onSelect('reference-hub')} style={quickButtonStyle}><BookOpen size={15} /> Rules</button>
-      </section>
     </div>
   );
 }
@@ -386,14 +386,12 @@ const srOnlyStyle = { position: 'absolute', width: 1, height: 1, margin: -1, pad
 const continueStyle = { display: 'grid', gap: 5, padding: 8, background: rq.bg, border: `1px solid ${rq.line}`, borderLeft: `1px solid ${rq.pink}` };
 const continueRowStyle = { display: 'flex', gap: 5, flexWrap: 'wrap' };
 const continueButtonStyle = { minHeight: 44, border: `1px solid ${rq.pink}`, background: rq.card, color: rq.text, padding: '0 9px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontFamily: fontStack, fontSize: 11, fontWeight: 950 };
-const coreGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 7 };
-const coreCardStyle = { minHeight: 104, border: `1px solid ${rq.line}`, borderLeft: `1px solid ${rq.pink}`, background: rq.card, color: rq.text, padding: 12, display: 'grid', justifyItems: 'start', alignContent: 'center', gap: 5, textAlign: 'left', cursor: 'pointer', fontFamily: fontStack };
 const recentStyle = { display: 'grid', gap: 6, paddingTop: 2 };
 const sectionLabelStyle = { margin: 0, color: rq.muted, fontSize: 10, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.09em' };
 const recentRowStyle = { display: 'flex', gap: 5, flexWrap: 'wrap' };
 const recentButtonStyle = { minHeight: 44, border: `1px solid ${rq.line}`, background: rq.bg, color: rq.soft, padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', fontFamily: fontStack, fontSize: 11, fontWeight: 850 };
-const quickStripStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: 5 };
-const quickButtonStyle = { minWidth: 0, minHeight: 44, border: `1px solid ${rq.line}`, background: rq.bg, color: rq.text, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', fontWeight: 900, fontFamily: fontStack, fontSize: 11 };
+const quickStripStyle = { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 5 };
+const quickButtonStyle = { padding: '0 8px', minWidth: 0, minHeight: 44, border: `1px solid ${rq.line}`, background: rq.bg, color: rq.text, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', fontWeight: 900, fontFamily: fontStack, fontSize: 11 };
 const dicePanelStyle = { display: 'grid', gap: 10, padding: 6 };
 const diceGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(72px, 1fr))', gap: 7 };
 const diceButtonStyle = { minHeight: 52, border: `1px solid ${rq.line}`, background: rq.card, color: rq.text, cursor: 'pointer', fontSize: 14, fontWeight: 950 };
