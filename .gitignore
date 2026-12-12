@@ -85,3 +85,7 @@ agenthub/agents/youtube/db
 
 # Build caches
 .cache/
+
+# Stray local dev logs at the repo root
+frontend-dev*.log
+*.err.log
