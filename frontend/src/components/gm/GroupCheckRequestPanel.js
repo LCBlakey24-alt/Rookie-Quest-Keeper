@@ -67,6 +67,10 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
   const selectedCheck = QUICK_CHECKS.find(check => check.id === selectedCheckId) || QUICK_CHECKS[0];
   const selectedParty = targetMode === 'all' ? party : party.filter(player => selectedPlayerIds.includes(player.id));
   const selectedCount = selectedParty.length;
+  // One normalised DC for both the summary and the payload, so the summary
+  // never shows a DC (0, text) that the display will not receive.
+  const parsedDc = Number(dc);
+  const effectiveDc = Number.isFinite(parsedDc) && parsedDc > 0 ? parsedDc : null;
 
   const togglePlayer = (id) => {
     setSelectedPlayerIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
@@ -79,7 +83,6 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
       return;
     }
 
-    const safeDc = Number(dc);
     const requestId = makeRequestId();
     const payload = {
       id: requestId,
@@ -90,7 +93,7 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
       check_name: selectedCheck.label,
       ability: selectedCheck.ability,
       notation: '1d20',
-      dc: Number.isFinite(safeDc) && safeDc > 0 ? safeDc : null,
+      dc: effectiveDc,
       status: 'collecting',
       requested_at: new Date().toISOString(),
       party: selectedParty.map(player => ({ ...player, status: 'pending' })),
@@ -112,6 +115,9 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
           <div>
             <p style={eyebrowStyle}>Group checks</p>
             <h2 style={titleStyle}>Request a party roll</h2>
+            <p style={selectionStyle} data-testid="group-check-selection">
+              {selectedCheck.label} ({selectedCheck.ability}){effectiveDc ? ` · DC ${effectiveDc}` : ''}
+            </p>
           </div>
         </div>
         <button type="button" onClick={sendGroupCheck} style={primaryButtonStyle} data-testid="send-group-check-request">
@@ -120,25 +126,33 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
       </div>
 
       <div style={bodyStyle}>
-        <div style={checkGridStyle}>
+        {/* Label-only chips: the ability is in the title above and the tooltip,
+            so twelve checks wrap into two or three short rows. */}
+        <div style={checkGridStyle} role="group" aria-label="Check">
           {QUICK_CHECKS.map(check => (
-            <button key={check.id} type="button" onClick={() => setSelectedCheckId(check.id)} style={checkButtonStyle(check.id === selectedCheckId)}>
-              <strong>{check.label}</strong>
-              <span>{check.ability}</span>
+            <button
+              key={check.id}
+              type="button"
+              onClick={() => setSelectedCheckId(check.id)}
+              aria-pressed={check.id === selectedCheckId}
+              title={`${check.label} (${check.ability})`}
+              style={checkButtonStyle(check.id === selectedCheckId)}
+            >
+              {check.label}
             </button>
           ))}
         </div>
 
         <div style={controlRowStyle}>
           <label style={fieldStyle}>
-            <span>Difficulty DC</span>
-            <input value={dc} onChange={(event) => setDc(event.target.value)} inputMode="numeric" placeholder="Optional" style={inputStyle} data-testid="group-check-dc-input" />
+            <span>DC</span>
+            <input value={dc} onChange={(event) => setDc(event.target.value)} inputMode="numeric" placeholder="Optional" aria-label="Difficulty DC" style={inputStyle} data-testid="group-check-dc-input" />
           </label>
           <label style={fieldStyle}>
             <span>Targets</span>
             <select value={targetMode} onChange={(event) => setTargetMode(event.target.value)} style={inputStyle} data-testid="group-check-target-mode">
-              <option value="all">All linked players</option>
-              <option value="selected">Selected players only</option>
+              <option value="all">All players</option>
+              <option value="selected">Selected players</option>
             </select>
           </label>
           <div style={summaryStyle}>
@@ -171,13 +185,15 @@ const iconStyle = { width: 36, height: 36, display: 'grid', placeItems: 'center'
 const eyebrowStyle = { margin: 0, color: theme.muted, fontSize: 10, fontWeight: 950, letterSpacing: '0.1em', textTransform: 'uppercase' };
 const titleStyle = { margin: '1px 0 3px', color: theme.text, fontSize: 18, fontWeight: 950, lineHeight: 1.08 };
 const bodyStyle = { display: 'grid', gap: 9 };
-const checkGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(118px, 1fr))', gap: 7 };
-const checkButtonStyle = (active) => ({ minHeight: 46, display: 'grid', gap: 2, textAlign: 'left', border: `1px solid ${active ? theme.pink : theme.line}`, background: active ? 'rgba(var(--guild-h3-rgb),0.10)' : theme.card, color: theme.text, padding: '7px 9px', cursor: 'pointer', fontFamily: fontStack, boxShadow: 'none' });
-const controlRowStyle = { display: 'grid', gridTemplateColumns: '120px minmax(180px, 1fr) auto', gap: 7, alignItems: 'end' };
+const selectionStyle = { margin: 0, color: theme.soft, fontSize: 12, fontWeight: 700 };
+const checkGridStyle = { display: 'flex', flexWrap: 'wrap', gap: 6 };
+const checkButtonStyle = (active) => ({ minHeight: 44, fontSize: 13, fontWeight: active ? 900 : 700, border: `1px solid ${active ? theme.pink : theme.line}`, background: active ? 'rgba(var(--guild-h3-rgb),0.10)' : theme.card, color: theme.text, padding: '0 11px', cursor: 'pointer', fontFamily: fontStack, boxShadow: 'none' });
+// DC, targets and the queued count stay on one row at every width.
+const controlRowStyle = { display: 'grid', gridTemplateColumns: '72px minmax(0, 1fr) auto', gap: 7, alignItems: 'end' };
 const fieldStyle = { display: 'grid', gap: 4, color: theme.muted, fontSize: 10, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.08em' };
-const inputStyle = { minHeight: 44, background: theme.bg, color: theme.text, border: `1px solid ${theme.lineStrong}`, padding: '0 8px', outline: 'none', fontFamily: fontStack };
+const inputStyle = { minWidth: 0, minHeight: 44, background: theme.bg, color: theme.text, border: `1px solid ${theme.lineStrong}`, padding: '0 8px', outline: 'none', fontFamily: fontStack };
 const primaryButtonStyle = { minHeight: 44, border: `1px solid ${theme.pink}`, background: theme.card, color: theme.text, padding: '0 11px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, fontWeight: 950, cursor: 'pointer', fontFamily: fontStack };
-const summaryStyle = { minHeight: 36, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 10px', background: theme.bg, border: `1px solid ${theme.line}`, color: theme.text, fontSize: 12, fontWeight: 950, textTransform: 'uppercase' };
+const summaryStyle = { minHeight: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 10px', background: theme.bg, border: `1px solid ${theme.line}`, color: theme.text, fontSize: 12, fontWeight: 950, textTransform: 'uppercase' };
 const playerGridStyle = { display: 'flex', gap: 6, flexWrap: 'wrap', maxHeight: 116, overflowY: 'auto', padding: 8, background: theme.bg, border: `1px solid ${theme.line}` };
 const playerPillStyle = (active) => ({ minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: 6, border: `1px solid ${active ? theme.pink : theme.line}`, background: active ? 'rgba(var(--guild-h3-rgb),0.10)' : theme.bg, color: theme.text, padding: '0 9px', fontSize: 12, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack });
 const mutedStyle = { margin: 0, color: theme.muted, fontSize: 12 };
@@ -189,7 +205,6 @@ if (typeof document !== 'undefined' && !document.getElementById('rqk-group-check
     [data-testid="group-check-request-panel"] button { transition: transform 160ms ease, filter 160ms ease, border-color 160ms ease; }
     [data-testid="group-check-request-panel"] button:hover { transform: translateY(-1px); filter: brightness(1.08); }
     [data-testid="group-check-request-panel"] button span { color: #FFFFFF; font-size: 11px; }
-    @media (max-width: 720px) { [data-testid="group-check-request-panel"] div[style*="grid-template-columns: 120px"] { grid-template-columns: 1fr !important; } }
   `;
   document.head.appendChild(style);
 }

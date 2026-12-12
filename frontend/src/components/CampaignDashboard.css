@@ -1583,6 +1583,42 @@
   }
 }
 
+/* GM Home action row: no visible title box (the page header already names
+   the campaign), just Refresh and Prep Next Session. */
+/* Inside rq-controls: the theme layers set this box with !important there,
+   and layered !important outranks unlayered !important. */
+@layer rq-controls {
+  html body #root .campaign-dashboard-simple.campaign-dashboard-simple .campaign-home-command.campaign-home-command--toolbar {
+    padding: 0 !important;
+    background: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    min-height: 0 !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+  html body #root .campaign-dashboard-simple.campaign-dashboard-simple .campaign-home-command.campaign-home-command--toolbar::after {
+    content: none !important;
+  }
+  html body #root .campaign-dashboard-simple.campaign-dashboard-simple .campaign-home-command--toolbar .campaign-home-command-actions {
+    margin-left: auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+  }
+  @media (max-width: 760px) {
+    html body #root .campaign-dashboard-simple.campaign-dashboard-simple .campaign-home-command--toolbar .campaign-home-command-actions {
+      width: 100% !important;
+    }
+    html body #root .campaign-dashboard-simple.campaign-dashboard-simple .campaign-home-command--toolbar .campaign-home-command-actions .campaign-button {
+      flex: 1 1 0 !important;
+      width: auto !important;
+    }
+  }
+}
+
 /* GM Home counts as one strip of 44px chips (icon, number, label on one
    line) instead of five ~118px tiles, and focus cards sized to their text
    instead of a 163px minimum. In rq-controls for the same reason as above. */

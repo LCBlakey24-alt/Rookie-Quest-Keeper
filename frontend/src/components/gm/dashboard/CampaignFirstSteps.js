@@ -36,7 +36,9 @@ export default function CampaignFirstSteps({ campaignId, counts = {}, onOpenTab,
     { id: 'npcs', title: 'Add an NPC or two', help: 'The people they will meet first.', done: counts.npcs > 0, open: () => onOpenTab('npcs') },
     { id: 'combat', title: 'Prepare an encounter', help: 'Ready to start in one tap during play.', done: (encounters || 0) > 0, open: () => onOpenTab('combat') },
   ];
-  const doneCount = steps.filter((step) => step.done).length;
+  const doneSteps = steps.filter((step) => step.done);
+  const todoSteps = steps.filter((step) => !step.done);
+  const doneCount = doneSteps.length;
   if (hidden || doneCount === steps.length) return null;
 
   const hide = () => {
@@ -53,14 +55,25 @@ export default function CampaignFirstSteps({ campaignId, counts = {}, onOpenTab,
         </div>
         <button type="button" className="rqk-first-steps__hide" onClick={hide} aria-label="Hide first steps"><X size={18} aria-hidden="true" /></button>
       </header>
+      {/* Finished steps fold into one line of small links; only the steps
+          still to do get a full row. */}
+      {doneSteps.length > 0 && (
+        <p className="rqk-first-steps__done" data-testid="first-steps-done">
+          <Check size={15} aria-hidden="true" />
+          <span>Done:</span>
+          {doneSteps.map((step) => (
+            <button key={step.id} type="button" onClick={step.open} data-testid={`first-step-${step.id}`}>{step.title}</button>
+          ))}
+        </p>
+      )}
       <ol>
-        {steps.map((step) => (
-          <li key={step.id} className={step.done ? 'is-done' : ''}>
+        {todoSteps.map((step) => (
+          <li key={step.id}>
             <button type="button" onClick={step.open} data-testid={`first-step-${step.id}`}>
-              <span className="rqk-first-steps__mark" aria-hidden="true">{step.done ? <Check size={16} /> : null}</span>
+              <span className="rqk-first-steps__mark" aria-hidden="true" />
               <span className="rqk-first-steps__text">
                 <strong>{step.title}</strong>
-                <small>{step.done ? 'Done' : step.help}</small>
+                <small>{step.help}</small>
               </span>
               <ChevronRight size={18} aria-hidden="true" />
             </button>
