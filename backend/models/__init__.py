@@ -233,6 +233,10 @@ class Location(BaseModel):
     notable_npcs: str = ""
     notes: str = ""
     places_of_interest: List[Dict[str, Any]] = []  # List of places within this location
+    # Spoiler control: players see a place only once the GM marks it known, and
+    # then only its name, type and the GM-written player_summary.
+    player_discovery_status: Literal["unknown", "known"] = "unknown"
+    player_summary: str = Field(default="", max_length=4000)
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class LocationCreate(BaseModel):
@@ -242,6 +246,8 @@ class LocationCreate(BaseModel):
     notable_npcs: str = ""
     notes: str = ""
     places_of_interest: List[Dict[str, Any]] = []
+    player_discovery_status: Literal["unknown", "known"] = "unknown"
+    player_summary: str = Field(default="", max_length=4000)
 
 class LocationUpdate(BaseModel):
     name: Optional[str] = None
@@ -250,6 +256,8 @@ class LocationUpdate(BaseModel):
     notable_npcs: Optional[str] = None
     notes: Optional[str] = None
     places_of_interest: Optional[List[Dict[str, Any]]] = None
+    player_discovery_status: Optional[Literal["unknown", "known"]] = None
+    player_summary: Optional[str] = Field(default=None, max_length=4000)
 
 class Calendar(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -1385,6 +1393,8 @@ class NPC(BaseModel):
     dm_only: bool = True
     # Party discovery is independent of GM-only lore and from other campaigns.
     player_discovery_status: Literal["unknown", "known"] = "unknown"
+    # The only descriptive text players see for a known NPC; written by the GM.
+    player_summary: str = Field(default="", max_length=4000)
     color: str = "#D4A017"
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -1436,6 +1446,7 @@ class NPCCreate(BaseModel):
     dm_only: bool = True
     # Party discovery is independent of GM-only lore and from other campaigns.
     player_discovery_status: Literal["unknown", "known"] = "unknown"
+    player_summary: str = Field(default="", max_length=4000)
     occupation: str = ""
 
 class NPCUpdate(BaseModel):
@@ -1488,6 +1499,7 @@ class NPCUpdate(BaseModel):
     dm_only: Optional[bool] = None
     # Party discovery is independent of GM-only lore and from other campaigns.
     player_discovery_status: Optional[Literal["unknown", "known"]] = None
+    player_summary: Optional[str] = Field(default=None, max_length=4000)
 
 class InitiativeEntry(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
