@@ -23,92 +23,17 @@ jobs:
       - name: Test credential guard rules
         run: python -m unittest discover -s scripts -p 'test_check_test_credentials.py' -v
 
-      - name: Install route test dependencies
-        run: pip install -c backend/requirements.txt fastapi pydantic motor pymongo PyJWT bcrypt python-dotenv email-validator python-multipart pytest requests google-auth httpx uvicorn websockets python-docx openai resend
-      - name: Test player access and timeline persistence
-        run: |
-          python -m unittest discover -s backend/tests -p test_player_workspace.py -v
-          python -m unittest discover -s backend/tests -p test_player_handout_summary.py -v
-          python -m unittest discover -s backend/tests -p test_player_quest_routes.py -v
-          python -m unittest discover -s backend/tests -p test_auth_login_fast.py -v
-      - name: Test focused backend routes
-        run: |
-          python -m pytest -q \
-            backend/tests/test_campaign_display_routes.py \
-            backend/tests/test_tv_display_link.py \
-            backend/tests/test_roll_event_security.py \
-            backend/tests/test_note_sync_requires_approval.py \
-            backend/tests/test_session_note_sync.py \
-            backend/tests/test_campaign_identity_translation.py \
-            backend/tests/test_admin_assign_character.py \
-            backend/tests/test_prepared_character_claims.py \
-            backend/tests/test_admin_user_directory.py \
-            backend/tests/test_token_movement.py \
-            backend/tests/test_combat_scenario_battlefields.py \
-            backend/tests/test_npc_roster_resilience.py \
-            backend/tests/test_campaign_collections_resilience.py \
-            backend/tests/test_child_account_access.py \
-            backend/tests/test_level_up_grant_routes.py \
-            backend/tests/test_ai_source_boundary_coverage.py \
-            backend/tests/test_rook_brain.py \
-            backend/tests/test_rook_chat_route.py \
-            backend/tests/test_rook_form_fill_route.py \
-            backend/tests/test_rook_generate_route.py \
-            backend/tests/test_world_hierarchy_routes.py \
-            backend/tests/test_inventory_claim_routes.py \
-            backend/tests/test_inventory_gm_notes_privacy.py \
-            backend/tests/test_custom_creature_routes.py \
-            backend/tests/test_npc_full_editor_contract.py \
-            backend/tests/test_npc_statblock_response_models.py \
-            backend/tests/test_npc_relationship_edit.py \
-            backend/tests/test_map_mutation_routes.py \
-            backend/tests/test_map_record_routes.py \
-            backend/tests/test_world_record_update_routes.py \
-            backend/tests/test_campaign_record_update_routes.py \
-            backend/tests/test_inventory_grant_routes.py \
-            backend/tests/test_campaign_workbook_routes.py \
-            backend/tests/test_campaign_workbook_markdown.py \
-            backend/tests/test_handout_recipient_membership.py \
-            backend/tests/test_player_content_membership.py \
-            backend/tests/test_live_party_combat_state.py \
-            backend/tests/test_fast_startup.py \
-            backend/tests/test_character_journey_regression.py \
-            backend/tests/test_account_deletion_collection_coverage.py \
-            backend/tests/test_rate_limit_utils.py \
-            backend/tests/test_ws_messages.py \
-            backend/tests/test_health_wiring.py \
-            backend/tests/test_map_media_models.py \
-            backend/tests/test_custom_calendar_rules.py \
-            backend/tests/test_auth_password_policy.py \
-            backend/tests/test_auth_username_validation.py \
-            backend/tests/test_auth_account_profile.py \
-            backend/tests/test_admin_identity.py \
-            backend/tests/test_privacy_rights_requests.py \
-            backend/tests/test_review_moderation_fairness.py \
-            backend/tests/test_access_checks.py \
-            backend/tests/test_upload_limits.py \
-            backend/tests/test_session_and_socket_hardening.py \
-            backend/tests/test_websocket_session_security.py \
-            backend/tests/test_live_socket_handshake.py \
-            backend/tests/test_character_patch_campaign_idor.py \
-            backend/tests/test_character_patch_state.py \
-            backend/tests/test_progression_admin_gate.py \
-            backend/tests/test_half_third_caster_own_slots.py \
-            backend/tests/test_multiclass_spell_slot_pool.py \
-            backend/tests/test_subclass_unlock_edition.py \
-            backend/tests/test_campaign_content_gm_writes.py \
-            backend/tests/test_feat_edition_categories.py \
-            backend/tests/test_entity_stats_default_composition.py \
-            backend/tests/test_npc_portrait_models.py \
-            backend/tests/test_ruleset_mass_assignment.py \
-            backend/tests/test_ruleset_route_permissions.py \
-            backend/tests/test_ai_route_quota_metering.py \
-            backend/tests/test_ai_consent.py \
-            backend/tests/test_con_asi_retroactive_hp.py \
-            backend/tests/test_campaign_members_authorization.py \
-            backend/tests/test_universal_campaign_onboarding.py \
-            backend/tests/test_known_spell_swap_2014.py \
-            backend/tests/test_password_recovery_observability.py
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      # The whole directory, not a hand-picked list: a named list silently
+      # left 85 of 181 test files out of CI, and new test files were never
+      # picked up. Integration tests skip themselves without a live server.
+      # Run from inside backend/ so `tests` resolves to backend/tests; from
+      # the repo root the top-level tests/ package shadows it and collection
+      # fails with ModuleNotFoundError.
+      - name: Run full backend test suite
+        run: python -m pytest -q tests
+        working-directory: backend
 
   frontend-build:
     name: Frontend tests and build
