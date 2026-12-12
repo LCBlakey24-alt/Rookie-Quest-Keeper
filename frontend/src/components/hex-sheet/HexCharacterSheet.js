@@ -177,6 +177,9 @@ export default function HexCharacterSheet() {
       patchRequest: (id, updates) => apiClient.patch(`/characters/${id}`, updates),
       onSuccess: (message) => toast.success(message),
       onError: (error, options) => toast.error(error?.formattedDetail || error?.response?.data?.detail || options.error || 'Could not save character update'),
+      onConflict: () => toast.error(
+        'This character was changed on another device or by your GM. Showing the latest version - your last change was not saved.'
+      ),
     });
   }
 
