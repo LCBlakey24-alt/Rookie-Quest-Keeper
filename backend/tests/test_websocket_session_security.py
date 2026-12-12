@@ -274,7 +274,10 @@ def test_deleting_the_account_ends_an_open_socket(db, client):
 
 
 def test_token_expiry_ends_an_open_socket_without_any_database_change(db, client):
-    short = jwt.encode({'sub': PLAYER, 'tv': 0, 'exp': int(time.time()) + 1},
+    # exp is whole seconds: int(now) + 1 can leave only milliseconds, so a
+    # slow runner saw the token expire during the handshake. +2 leaves at
+    # least one full second to connect and ping, then expiry closes it.
+    short = jwt.encode({'sub': PLAYER, 'tv': 0, 'exp': int(time.time()) + 2},
                        auth_utils.JWT_SECRET, algorithm=auth_utils.JWT_ALGORITHM)
     with live(client, short) as ws:
         assert ping(ws) == {'type': 'pong'}
