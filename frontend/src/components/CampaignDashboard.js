@@ -870,9 +870,6 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
         </article>
       </section>
 
-      {!campaignIsEmpty && documentCard(false)}
-      {!campaignIsEmpty && <CampaignExportCard campaignId={campaignId} />}
-
       <section className="campaign-home-section" aria-labelledby="campaign-quick-start-title">
         <div className="campaign-home-section-heading">
           <h2 id="campaign-quick-start-title">More ways to prepare</h2>
@@ -892,9 +889,14 @@ function GMHome({ campaignId, campaign, initialData, invite, inviteLoading, onOp
 
       </div>
 
-      <details className="campaign-home-join-code">
-        <summary>Player Join Code</summary>
-        <div>
+      {/* Occasional jobs share one closed section instead of three open
+          cards: bring in a document, back up the campaign, invite players.
+          A brand-new campaign still leads with the document card above. */}
+      <details className="campaign-home-join-code campaign-home-tools-drawer" data-testid="campaign-home-tools-drawer">
+        <summary>{campaignIsEmpty ? 'Export and invites' : 'Import, export and invites'}</summary>
+        <div className="campaign-home-tools-drawer__body">
+          {!campaignIsEmpty && documentCard(false)}
+          {!campaignIsEmpty && <CampaignExportCard campaignId={campaignId} />}
           <CampaignJoinCodeCard
             code={invite?.join_code || invite?.code || ''}
             loading={inviteLoading}

@@ -1664,3 +1664,15 @@
     }
   }
 }
+
+/* Import, export and invites: one closed section across the full width;
+   when open, document and export cards sit side by side on desktop. */
+#root .campaign-dashboard-simple .campaign-home-join-code.campaign-home-tools-drawer {
+  width: 100% !important;
+}
+#root .campaign-dashboard-simple .campaign-home-tools-drawer > .campaign-home-tools-drawer__body {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)) !important;
+  gap: 12px !important;
+  align-items: start !important;
+}

@@ -124,3 +124,20 @@ describe('GM Home table-ready session UX', () => {
     expect(source).not.toContain('function daysUntilEvent(');
   });
 });
+
+describe('GM Home occasional tools', () => {
+  test('document import, export and the join code share one closed section', () => {
+    const source = read('../components/CampaignDashboard.js');
+    const drawerStart = source.indexOf('data-testid="campaign-home-tools-drawer"');
+    const drawerEnd = source.indexOf('</details>', drawerStart);
+    expect(drawerStart).toBeGreaterThan(0);
+    const drawer = source.slice(drawerStart, drawerEnd);
+    expect(drawer).toContain('documentCard(false)');
+    expect(drawer).toContain('<CampaignExportCard');
+    expect(drawer).toContain('<CampaignJoinCodeCard');
+    // Nothing else renders these cards open on the page, apart from the
+    // prominent document card that leads an empty campaign.
+    expect(source.split('<CampaignExportCard').length).toBe(2);
+    expect(source).toContain('{campaignIsEmpty && documentCard(true)}');
+  });
+});
