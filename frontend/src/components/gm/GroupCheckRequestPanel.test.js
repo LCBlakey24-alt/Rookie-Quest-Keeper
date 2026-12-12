@@ -36,6 +36,17 @@ describe('GroupCheckRequestPanel', () => {
     expect(state.payload.party.map(p => p.name)).toEqual(['Ada', 'Bram']);
   });
 
+  test('the summary only shows a DC that will actually be sent', () => {
+    render(<GroupCheckRequestPanel campaignId="c1" players={players} />);
+    const dcInput = screen.getByTestId('group-check-dc-input');
+    for (const value of ['0', 'abc', '']) {
+      fireEvent.change(dcInput, { target: { value } });
+      expect(screen.getByTestId('group-check-selection')).toHaveTextContent(/^Persuasion \(Charisma\)$/);
+    }
+    fireEvent.click(screen.getByTestId('send-group-check-request'));
+    expect(publishCampaignDisplayState.mock.calls[0][1].payload.dc).toBeNull();
+  });
+
   test('selected-players mode only queues the heroes picked', () => {
     render(<GroupCheckRequestPanel campaignId="c1" players={players} />);
     fireEvent.change(screen.getByTestId('group-check-target-mode'), { target: { value: 'selected' } });

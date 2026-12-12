@@ -67,6 +67,10 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
   const selectedCheck = QUICK_CHECKS.find(check => check.id === selectedCheckId) || QUICK_CHECKS[0];
   const selectedParty = targetMode === 'all' ? party : party.filter(player => selectedPlayerIds.includes(player.id));
   const selectedCount = selectedParty.length;
+  // One normalised DC for both the summary and the payload, so the summary
+  // never shows a DC (0, text) that the display will not receive.
+  const parsedDc = Number(dc);
+  const effectiveDc = Number.isFinite(parsedDc) && parsedDc > 0 ? parsedDc : null;
 
   const togglePlayer = (id) => {
     setSelectedPlayerIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
@@ -79,7 +83,6 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
       return;
     }
 
-    const safeDc = Number(dc);
     const requestId = makeRequestId();
     const payload = {
       id: requestId,
@@ -90,7 +93,7 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
       check_name: selectedCheck.label,
       ability: selectedCheck.ability,
       notation: '1d20',
-      dc: Number.isFinite(safeDc) && safeDc > 0 ? safeDc : null,
+      dc: effectiveDc,
       status: 'collecting',
       requested_at: new Date().toISOString(),
       party: selectedParty.map(player => ({ ...player, status: 'pending' })),
@@ -113,7 +116,7 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
             <p style={eyebrowStyle}>Group checks</p>
             <h2 style={titleStyle}>Request a party roll</h2>
             <p style={selectionStyle} data-testid="group-check-selection">
-              {selectedCheck.label} ({selectedCheck.ability}){dc ? ` · DC ${dc}` : ''}
+              {selectedCheck.label} ({selectedCheck.ability}){effectiveDc ? ` · DC ${effectiveDc}` : ''}
             </p>
           </div>
         </div>
