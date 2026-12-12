@@ -445,6 +445,14 @@
   font-family: var(--guild-font-display, 'Cinzel', serif); font-size: 0.95rem;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+@media (max-width: 719px) {
+  /* Two heroes share a phone row; let a name use two lines instead of
+     cutting it to "Demo Figh…". */
+  .rqk-live-party__copy strong {
+    white-space: normal; overflow-wrap: anywhere; line-height: 1.2;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+}
 .rqk-live-party__copy small { color: var(--guild-muted, #c9d2e6); font-size: 0.78rem; }
 .rqk-live-party__member.is-down .rqk-live-party__hp,
 .rqk-live-party__member.is-bloodied .rqk-live-party__hp { color: var(--rq-danger, #B94A4F); }
