@@ -1334,7 +1334,7 @@ function CombatantCard({
                 aria-expanded={showStatBlock}
                 onClick={() => setShowStatBlock(open => !open)}
               ><BookOpen size={14} /> {showStatBlock ? 'Hide stat block' : 'Stat block'}</button>
-              {showStatBlock && <NpcCompactStatBlock npc={statBlockRecord(combatant)} />}
+              {showStatBlock && <NpcCompactStatBlock npc={statBlockRecord(combatant, { hideHp: hideMonsterHp && isEnemy })} />}
             </section>
           )}
 

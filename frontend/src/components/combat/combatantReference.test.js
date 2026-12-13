@@ -28,4 +28,15 @@ describe('combat tracker reference helpers', () => {
     expect(record).toEqual(expect.objectContaining({ type: 'undead', hp: 4, max_hp: 13, name: 'Skeleton' }));
     expect(statBlockRecord({ type: 'npc', name: 'Ally' }).type).toBe('');
   });
+
+  test('hiding enemy HP removes every HP number from the stat block record', () => {
+    const record = statBlockRecord(
+      { type: 'enemy', name: 'Ogre', hp: 30, maxHp: 59, hit_points: 59, current_hp: 30, max_hit_points: 59 },
+      { hideHp: true },
+    );
+    for (const key of ['hp', 'maxHp', 'max_hp', 'hit_points', 'current_hp', 'max_hit_points']) {
+      expect(record[key]).toBeUndefined();
+    }
+    expect(record.name).toBe('Ogre');
+  });
 });

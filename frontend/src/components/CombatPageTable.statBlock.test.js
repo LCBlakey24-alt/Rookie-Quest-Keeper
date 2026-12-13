@@ -112,3 +112,18 @@ test('a quick-added enemy with no recorded statistics offers no empty stat block
   expect(within(card).queryByRole('button', { name: 'Stat block' })).not.toBeInTheDocument();
   expect(within(card).queryByLabelText('Bandit damage defences')).not.toBeInTheDocument();
 });
+
+test('with enemy HP hidden, the stat block shows no exact HP', async () => {
+  startFight({
+    name: 'Skeleton', creature_type: 'undead', hp: 9, maxHp: 13, ac: 13,
+    actions: [{ name: 'Shortsword', bonus: '+4', damage: '1d6+2 Piercing' }],
+  });
+  const card = await openCard('Skeleton');
+  fireEvent.click(screen.getByTitle('Hide or show enemy HP'));
+  fireEvent.click(within(card).getByRole('button', { name: 'Stat block' }));
+  const block = within(card).getByTestId('npc-combat-stat-block');
+  expect(within(block).queryByText('9/13')).not.toBeInTheDocument();
+  expect(within(block).queryByText('9')).not.toBeInTheDocument();
+  expect(within(block).queryByText('13')).toBeInTheDocument(); // AC stays visible
+  expect(within(card).queryByText('9/13')).not.toBeInTheDocument();
+});
