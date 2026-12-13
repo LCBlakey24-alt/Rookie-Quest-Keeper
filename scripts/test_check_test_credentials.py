@@ -69,6 +69,8 @@ class TestCredentialGuardScope(unittest.TestCase):
         self.assertIn("frontend/src/components/AuthPage.test.js", files)
         self.assertIn(".github/workflows/build-check.yml", files)
         self.assertIn("README.md", files)
+        self.assertIn("frontend/public/index.html", files)
+        self.assertIn("frontend/src/App.css", files)
         self.assertNotIn("scripts/test_check_test_credentials.py", files)
 
     def test_mocked_api_marker_matches_jest_api_client_mock(self):

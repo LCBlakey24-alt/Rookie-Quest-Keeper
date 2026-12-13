@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TEXT_SUFFIXES = {
     ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".md", ".txt",
     ".json", ".yml", ".yaml", ".toml", ".cfg", ".ini", ".sh", ".env",
+    ".css", ".html", ".htm", ".svg", ".xml",
 }
 # The guard's own regression tests hold synthetic violations on purpose.
 SELF_TEST = ROOT / "scripts" / "test_check_test_credentials.py"
