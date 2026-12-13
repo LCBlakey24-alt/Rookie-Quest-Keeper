@@ -150,6 +150,22 @@ function combatantForDisplay(combatant) {
   };
 }
 
+// A token's square as a percentage of the map, measured to the square's
+// centre, which is how the player display places its pins. Combatants with
+// no square on the map are left unpositioned (shown beside the map).
+export function withDisplayPosition(mapTokens, cols, rows) {
+  // A plain object: this file imports lucide's Map icon, which shadows the global Map.
+  const squares = Object.fromEntries(safeArray(mapTokens).map(token => [String(token.id), token]));
+  return item => {
+    const square = Object.prototype.hasOwnProperty.call(squares, String(item.id)) ? squares[String(item.id)] : null;
+    const col = Number(square?.x);
+    const row = Number(square?.y);
+    if (!square || !Number.isFinite(col) || !Number.isFinite(row) || !cols || !rows) return item;
+    const percent = (value, size) => Math.round(Math.max(0, Math.min(100, ((value + 0.5) / size) * 100)) * 100) / 100;
+    return { ...item, x: percent(col, cols), y: percent(row, rows) };
+  };
+}
+
 // Do not turn an incomplete original HP baseline into zero via normalisation.
 // New encounters persist all of these values via combatStateSnapshot.
 function hasSafeCombatBaseline(state) {
@@ -491,16 +507,22 @@ export default function CombatPageTable() {
   useEffect(() => {
     if (!initialised || !scenario || !campaignId) return undefined;
     const timer = window.setTimeout(() => {
-      const players = combatants.filter(item => item.type === 'player').map(combatantForDisplay);
+      const gridCols = Number(displayedMap.width) || 30;
+      const gridRows = Number(displayedMap.height) || 20;
+      const placed = withDisplayPosition(mapTokens, gridCols, gridRows);
+      const players = combatants.filter(item => item.type === 'player').map(item => placed(combatantForDisplay(item)));
       // Filter the original combatant before creating the public projection.
       // combatantForDisplay deliberately drops GM-only fields, including the
       // visibility flags that the server sanitizer relies on. Mapping first
       // therefore turned a hidden creature into an apparently public token.
       const visibleCreatures = combatants
         .filter(item => item.type !== 'player' && isPlayerVisibleCombatToken(item))
-        .map(combatantForDisplay);
+        .map(item => placed(combatantForDisplay(item)));
       const activeId = active?.id || '';
-      const mapUrl = selectedMap?.map_url || selectedMap?.background_url || selectedMap?.backgroundImage || selectedMap?.background_image || '';
+      const mapUrl = selectedMap?.map_url || selectedMap?.background_url || selectedMap?.backgroundImage || selectedMap?.background_image
+        || (showEncounterImage ? scenario.map_url : '') || '';
+      // With no picture, the players see the same generic terrain as the GM.
+      const terrain = mapUrl || selectedMap ? '' : terrainType;
       publishCampaignDisplayState(campaignId, createDisplayState('combat', {
         combat_id: scenario.id || scenario.name || 'combat',
         scenario_id: scenario.id || '',
@@ -511,11 +533,15 @@ export default function CombatPageTable() {
         party: players,
         tokens: visibleCreatures,
         map_url: mapUrl,
+        terrain_type: terrain || undefined,
+        grid_cols: gridCols,
+        grid_rows: gridRows,
+        feet_per_square: Number(displayedMap.feet_per_square || scenario.feet_per_square) || 5,
         banner: combatBanner || undefined,
       })).catch(() => {});
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [active, campaignId, combatBanner, combatants, initialised, round, scenario, selectedMap]);
+  }, [active, campaignId, combatBanner, combatants, displayedMap, initialised, mapTokens, round, scenario, selectedMap, showEncounterImage, terrainType]);
 
   useEffect(() => {
     if (!initialised || !scenario || !campaignId) return undefined;

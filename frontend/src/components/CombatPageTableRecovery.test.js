@@ -684,6 +684,46 @@ test('hidden encounter creatures never reach the player display broadcast', asyn
   expect(JSON.stringify(combatPayload)).not.toContain('Secret Dragon');
 });
 
+test('a generic battlefield broadcasts its terrain, grid and token squares to the player display', async () => {
+  render(
+    <MemoryRouter initialEntries={[{
+      pathname: `/combat/${CAMPAIGN}`,
+      state: {
+        source: 'live-play',
+        scenario: {
+          id: 'enc-grass', name: 'Meadow ambush', battlefield_mode: 'generic', terrain_type: 'grass',
+          combatants: [
+            { id: 'hero-1', name: 'Aria', type: 'player', character_id: 'hero-1', hp: 18, maxHp: 25 },
+            { id: 'enemy-1', name: 'Wolf', type: 'enemy', hp: 11, maxHp: 11 },
+            { id: 'enemy-hidden', name: 'Secret Beholder', type: 'enemy', hp: 99, maxHp: 99, hidden: true },
+          ],
+        },
+      },
+    }]}>
+      <Routes><Route path="/combat/:campaignId" element={<CombatPageTable />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByTestId('combat-table-page')).toBeInTheDocument();
+  await waitFor(() => {
+    const latest = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()?.[1];
+    expect(latest?.tokens?.[0]?.x).toEqual(expect.any(Number));
+  });
+  const payload = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()[1];
+  expect(payload.terrain_type).toBe('grass');
+  expect(payload.map_url).toBe('');
+  expect(payload.grid_cols).toBeGreaterThan(0);
+  expect(payload.grid_rows).toBeGreaterThan(0);
+  for (const placed of [...payload.party, ...payload.tokens]) {
+    expect(placed.x).toBeGreaterThanOrEqual(0);
+    expect(placed.x).toBeLessThanOrEqual(100);
+    expect(placed.y).toBeGreaterThanOrEqual(0);
+    expect(placed.y).toBeLessThanOrEqual(100);
+  }
+  expect(payload.tokens.map(token => token.name)).toEqual(['Wolf']);
+  expect(JSON.stringify(payload)).not.toContain('Secret Beholder');
+});
+
 test('without a linked map, encounter starts on a generic stone floor without losing GM controls', async () => {
   render(
     <MemoryRouter initialEntries={[{
@@ -795,5 +835,16 @@ describe('GM battlefield appears and recovers without losing live combat state',
     expect(source).toHaveValue('__encounter_image__');
     expect(screen.getByTestId('map-canvas')).toHaveAttribute('data-image', 'https://example.test/battle-ruins.png');
     expect(template.map_url).toBe('https://example.test/battle-ruins.png');
+  });
+});
+
+
+describe('withDisplayPosition', () => {
+  const { withDisplayPosition } = jest.requireActual('./CombatPageTable');
+  test('places a token at the centre of its square as a map percentage', () => {
+    const place = withDisplayPosition([{ id: 'e1', x: 18, y: 9 }, { id: 'p1', x: 0, y: 0 }], 30, 20);
+    expect(place({ id: 'e1', name: 'Skeleton' })).toEqual({ id: 'e1', name: 'Skeleton', x: 61.67, y: 47.5 });
+    expect(place({ id: 'p1' })).toEqual({ id: 'p1', x: 1.67, y: 2.5 });
+    expect(place({ id: 'not-on-map' })).toEqual({ id: 'not-on-map' });
   });
 });
