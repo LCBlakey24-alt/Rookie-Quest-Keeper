@@ -31,6 +31,8 @@ export function activeQuestSummaries(quests = [], limit = 3) {
         pinned: Boolean(quest.is_pinned),
         progress: objectives.length ? `${done} of ${objectives.length} objectives done` : 'No objectives yet',
         next: next ? next.title : (objectives.length ? 'Every objective is done' : ''),
+        nextId: next?.id || '',
+        nextStatus: next ? String(next.status || 'upcoming').toLowerCase() : '',
         links,
       };
     });
