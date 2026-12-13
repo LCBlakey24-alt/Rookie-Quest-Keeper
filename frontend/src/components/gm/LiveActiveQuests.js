@@ -54,7 +54,19 @@ export default function LiveActiveQuests({ campaignId, onOpenQuests }) {
       }
       return true;
     } catch {
-      setError('Could not update that objective. Nothing was changed; try again or use Run quest.');
+      // The save may have landed even though the reply failed, so re-read
+      // the quests and report what actually happened.
+      try {
+        const reread = await apiClient.get(`/campaigns/${campaignId}/quests`);
+        const rows = Array.isArray(reread.data) ? reread.data : (reread.data?.quests || []);
+        setState(prev => ({ ...prev, quests: rows }));
+        const saved = rows.find(quest => quest.id === questId)?.objectives
+          ?.find(objective => objective.id === objectiveId);
+        if (saved && saved.status === status) return true;
+        setError('Could not update that objective. Nothing was changed; try again or use Run quest.');
+      } catch {
+        setError('Could not confirm whether that objective was updated. Check it in Run quest before trying again.');
+      }
       return false;
     } finally {
       setSaving('');

@@ -85,3 +85,23 @@ test('no Done button when every objective is resolved', async () => {
   expect(await screen.findByText('Next: Every objective is done')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Mark done/ })).not.toBeInTheDocument();
 });
+
+test('a save whose reply failed but did land shows the new state, not an error', async () => {
+  apiClient.get.mockResolvedValueOnce({ data: [QUEST] }).mockResolvedValueOnce({ data: [withStatus('completed')] });
+  apiClient.put.mockRejectedValueOnce(new Error('reply lost'));
+  render(<LiveActiveQuests campaignId="camp-1" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark done: Search the ship' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm done' }));
+  expect(await screen.findByText('Next: Find the captain')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Done: Search the ship');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('when the outcome cannot be checked, it says so instead of claiming nothing changed', async () => {
+  apiClient.get.mockResolvedValueOnce({ data: [QUEST] }).mockRejectedValueOnce(new Error('offline'));
+  apiClient.put.mockRejectedValueOnce(new Error('offline'));
+  render(<LiveActiveQuests campaignId="camp-1" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark done: Search the ship' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm done' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm whether that objective was updated');
+});
