@@ -26,6 +26,9 @@ MODE_FIELDS = {
         # distance in feet cannot be worked out without them, and a player
         # client cannot show how far its character may still move.
         'feet_per_square', 'grid_cols', 'grid_rows',
+        # One of the public generic terrains (checked below), shown when the
+        # battlefield has no picture. Never a URL or free text.
+        'terrain_type',
     },
     'battle-start': {'party'},
     # The request id is what a player's roll names to join this check, and
@@ -49,6 +52,8 @@ PARTY = frozenset({
     'portrait_url', 'character_image', 'hp', 'currentHp', 'maxHp',
     'hpPercent', 'hpStatus', 'initiative', 'initiativeLabel',
     'speed', 'passivePerception', 'ac',
+    # Map position as a percentage, so heroes stand on the battle map.
+    'x', 'y',
 })
 NPC = frozenset({'id', 'name', 'subtitle', 'description', 'image_url'})
 TOKEN = frozenset({
@@ -60,6 +65,10 @@ TOKEN = frozenset({
     # have to be trusted with every token or with none. A character id is
     # not private: the party list already names the characters on screen.
     'character_id', 'characterId',
+})
+# Mirrors frontend/src/data/genericCombatTerrain.js.
+GENERIC_TERRAINS = frozenset({
+    'stone', 'cobblestone', 'grass', 'dirt', 'sand', 'wood', 'water', 'snow', 'mud', 'lava',
 })
 SHOP_ITEM = frozenset({'name', 'price', 'quantity'})
 BANNER = frozenset({'id', 'eyebrow', 'title', 'text', 'subtitle', 'tone'})
@@ -128,6 +137,10 @@ def sanitize_player_display_payload(mode: str, payload: Any) -> Dict[str, Any]:
             [item for item in payload['items'] if isinstance(item, dict) and _visible_token(item)],
             SHOP_ITEM,
         )
+    if 'terrain_type' in out and str(out['terrain_type']).strip().lower() not in GENERIC_TERRAINS:
+        out.pop('terrain_type')
+    elif 'terrain_type' in out:
+        out['terrain_type'] = str(out['terrain_type']).strip().lower()
     if mode == 'combat' and isinstance(payload.get('tokens'), list):
         out['tokens'] = [
             _token_payload(item) for item in payload['tokens']

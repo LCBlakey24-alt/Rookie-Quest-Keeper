@@ -12,6 +12,7 @@ import { getContainedMapRect } from '@/data/containedMapGeometry';
 import { getPlayerDisplayTarget } from '@/data/playerDisplayTarget';
 import { rollActorDisplayName } from '@/lib/rollActorLabels';
 import { clampMapPercent, getCombatTokenMapPosition, isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
+import { GENERIC_COMBAT_TERRAINS, genericCombatBackdropStyle } from '@/data/genericCombatTerrain';
 import './PlayerDisplayPage.css';
 
 const fontStack = 'var(--rq-body-font, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
@@ -553,8 +554,25 @@ function CombatDisplay({ payload, target, partyMembers = [] }) {
     ? payload.tokens.filter(isPlayerVisibleCombatToken).map(normaliseCombatToken)
     : [];
   const roster = buildCombatRoster(partyMembers, tokens);
-  const positionedTokens = tokens.filter(token => token.x !== null && token.y !== null);
+  // Heroes the GM has placed stand on the map too (the roster still lists everyone).
+  const heroPins = (Array.isArray(payload.party) ? payload.party : [])
+    .map((member, index) => ({ member, position: getCombatTokenMapPosition(member), index }))
+    .filter(({ position }) => position)
+    .map(({ member, position, index }) => ({
+      id: `player-${member.id || member.character_id || index}`,
+      type: 'player',
+      name: member.name || member.character_name || 'Hero',
+      image_url: pickImage(member),
+      x: position.x,
+      y: position.y,
+    }));
+  const positionedTokens = [...heroPins, ...tokens.filter(token => token.x !== null && token.y !== null)];
   const unpositionedTokens = tokens.filter(token => token.x === null || token.y === null);
+  const battlefield = {
+    terrainType: KNOWN_TERRAINS.has(String(payload.terrain_type || '')) ? payload.terrain_type : '',
+    cols: Number(payload.grid_cols) || 30,
+    rows: Number(payload.grid_rows) || 20,
+  };
   const activeId = String(payload.active_id || payload.activeCombatantId || payload.turn_id || payload.current_turn_id || roster[0]?.id || '');
   const round = payload.round || payload.round_number || payload.turn_round || '';
 
@@ -562,7 +580,7 @@ function CombatDisplay({ payload, target, partyMembers = [] }) {
     return (
       <section style={tableCombatShellStyle} data-testid="virtual-table-combat-hud">
         <div style={tableMapStyle}>
-          <CombatMapArtwork mapUrl={payload.map_url} title={payload.title} target={target} tokens={positionedTokens} />
+          <CombatMapArtwork mapUrl={payload.map_url} title={payload.title} target={target} tokens={positionedTokens} battlefield={battlefield} />
           <div style={tableMapLabelStyle}><strong>{payload.title || 'Combat'}</strong>{payload.caption && <span>{payload.caption}</span>}{round && <em>Round {round}</em>}</div>
           <div style={tableCombatRailStyle}>{roster.slice(0, 12).map(item => <CombatRailPill key={item.id || item.name} item={item} active={isActiveCombatant(item, activeId)} />)}</div>
           {unpositionedTokens.length > 0 && <div style={tableTokenShelfStyle}>{unpositionedTokens.map(token => <VisibleCreatureCard key={token.id || token.name} token={token} compact target={target} />)}</div>}
@@ -586,7 +604,7 @@ function CombatDisplay({ payload, target, partyMembers = [] }) {
         </div>
       </aside>
       <div style={combatMapStageStyle}>
-        <CombatMapArtwork mapUrl={payload.map_url} title={payload.title} target={target} tokens={positionedTokens} />
+        <CombatMapArtwork mapUrl={payload.map_url} title={payload.title} target={target} tokens={positionedTokens} battlefield={battlefield} />
         {unpositionedTokens.length > 0 && <div style={combatTokenShelfStyle}>{unpositionedTokens.map(token => <VisibleCreatureCard key={token.id || token.name} token={token} compact target={target} />)}</div>}
         <div style={combatMapInfoStyle}>
           <p style={eyebrowStyle(target)}>Encounter</p>
@@ -653,7 +671,9 @@ function renderStatsPage(page, session, allTime, target) {
 function StatNumber({ label, value, hot = false }) { return <article style={statNumberStyle(hot)}><strong style={{ fontSize: 'clamp(32px, 3.4vw, 60px)', lineHeight: 1, letterSpacing: 0 }}>{value}</strong><span>{label}</span></article>; }
 function AwardCard({ award, actors }) { return <article style={awardCardStyle}><strong>{award.title}</strong><span>{rollActorDisplayName(award, actors)}</span><em>{award.value}</em></article>; }
 function ActorRow({ actor, actors }) { return <div style={actorRowStyle}><strong>{rollActorDisplayName(actor, actors)}</strong><span>{actor.rolls} rolls · {actor.nat20s} Nat 20s · {actor.nat1s} Nat 1s</span></div>; }
-function CombatMapArtwork({ mapUrl, title, target, tokens }) {
+const KNOWN_TERRAINS = new Set(GENERIC_COMBAT_TERRAINS.map(item => item.id));
+
+function CombatMapArtwork({ mapUrl, title, target, tokens, battlefield = {} }) {
   const layerRef = useRef(null);
   const [container, setContainer] = useState({ width: 0, height: 0 });
   const [loadedImage, setLoadedImage] = useState(null);
@@ -678,9 +698,14 @@ function CombatMapArtwork({ mapUrl, title, target, tokens }) {
 
   // Do not paint tokens over a stale image when the GM switches maps.
   const imageReady = Boolean(mapUrl && loadedImage && loadedImage.url === mapUrl);
+  // No picture but a generic terrain: draw the GM's terrain at the grid's
+  // own shape, so token percentages land on the same squares.
+  const terrainType = !mapUrl ? battlefield.terrainType : '';
   const bounds = imageReady
     ? getContainedMapRect(container.width, container.height, loadedImage.width, loadedImage.height)
-    : null;
+    : (terrainType && container.width > 0 && container.height > 0
+      ? getContainedMapRect(container.width, container.height, battlefield.cols, battlefield.rows)
+      : null);
   return (
     <div ref={layerRef} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }} data-testid="combat-map-artwork">
       {mapUrl
@@ -691,7 +716,12 @@ function CombatMapArtwork({ mapUrl, title, target, tokens }) {
               height: event.currentTarget.naturalHeight,
             })}
             onError={() => setLoadedImage(null)} />
-        : <div style={missingImageStyle(target)}>Battle map waiting</div>}
+        : terrainType
+          ? (bounds && <div data-testid="combat-terrain-backdrop" data-terrain={terrainType} data-rq-texture="" aria-hidden="true" style={{
+              position: 'absolute', left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height,
+              ...genericCombatBackdropStyle(terrainType, battlefield.cols, battlefield.rows),
+            }} />)
+          : <div style={missingImageStyle(target)}>Battle map waiting</div>}
       {((!mapUrl && container.width > 0 && container.height > 0) || bounds) && (
         <div data-testid="combat-map-token-overlay" style={{
           ...tokenOverlayStyle,
