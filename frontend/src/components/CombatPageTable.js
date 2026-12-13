@@ -11,7 +11,7 @@ import {
 } from './combat/combatCheckpoint';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Check, ChevronDown, ChevronUp, Dices, Eye, EyeOff, Heart, Map, Package,
+  ArrowLeft, BookOpen, Check, ChevronDown, ChevronUp, Dices, Eye, EyeOff, Heart, Map, Package,
   Play, Plus, RotateCcw, Shield, SkipForward, Skull, Swords, Trash2,
 } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
@@ -20,6 +20,8 @@ import NPCCombatRecruiter from '@/components/NPCCombatRecruiter';
 import QuickBestiaryCombatPicker from '@/components/gm/QuickBestiaryCombatPicker';
 import MapCanvas from '@/components/MapBuilder/MapCanvas';
 import TargetedAttackPanel from '@/components/gm/TargetedAttackPanel';
+import NpcCompactStatBlock from '@/components/gm/NpcCompactStatBlock';
+import { combatantDefences, hasStatBlock, statBlockRecord } from './combat/combatantReference';
 import { applyDeathSaveResult, resolveDeathSaveRoll } from '@/data/combatRollRules';
 import { getInitiativeModifier, rollInitiative } from '@/data/initiativeRules';
 import { isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
@@ -1242,6 +1244,9 @@ function CombatantCard({
   const status = statusFor(combatant);
   const isEnemy = combatant.type !== 'player' && combatant.type !== 'npc';
   const activeConditions = safeArray(combatant.conditions);
+  const [showStatBlock, setShowStatBlock] = useState(false);
+  const defences = combatant.type === 'player' ? [] : combatantDefences(combatant);
+  const canShowStatBlock = hasStatBlock(combatant);
   const hpLabel = hideMonsterHp && isEnemy
     ? (pct > 75 ? 'Healthy' : pct > 50 ? 'Wounded' : pct > 25 ? 'Bloodied' : pct > 0 ? 'Critical' : 'Down')
     : `${combatant.hp}/${combatant.maxHp}`;
@@ -1267,6 +1272,13 @@ function CombatantCard({
 
       {expanded && (
         <div className="combat-card-body">
+          {defences.length > 0 && (
+            <dl className="combat-defences" aria-label={`${combatant.name} damage defences`}>
+              {defences.map(item => (
+                <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>
+              ))}
+            </dl>
+          )}
           <section className="combat-hp-controls">
             <div className="combat-amount-row">
               <label>Amount<input type="number" min="1" value={hpAmount} onChange={event => onHpAmount(event.target.value)} /></label>
@@ -1312,6 +1324,17 @@ function CombatantCard({
                   onAnnounce={onAnnounce}
                 />
               )}
+            </section>
+          )}
+
+          {canShowStatBlock && (
+            <section className="combat-stat-block-section">
+              <button
+                type="button" className="combat-stat-block-toggle"
+                aria-expanded={showStatBlock}
+                onClick={() => setShowStatBlock(open => !open)}
+              ><BookOpen size={14} /> {showStatBlock ? 'Hide stat block' : 'Stat block'}</button>
+              {showStatBlock && <NpcCompactStatBlock npc={statBlockRecord(combatant, { hideHp: hideMonsterHp && isEnemy })} />}
             </section>
           )}
 
@@ -1406,6 +1429,12 @@ const combatCss = `
   .combat-death-saves strong { font-size: 10px; }
   .combat-death-saves .successes { color: ${rq.green}; } .combat-death-saves .failures { color: ${rq.danger}; }
   .combat-death-saves button, .combat-attack-button, .combat-collect-loot, .combat-loot-save { min-height: 40px; border: 1px solid ${rq.line}; background: ${rq.card}; color: ${rq.text}; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; font-size: 10px; font-weight: 900; }
+  .combat-defences { display: grid; gap: 3px; margin: 0; padding: 6px 8px; border: 1px solid ${rq.line}; background: ${rq.card}; font-size: 11px; }
+  .combat-defences > div { display: flex; gap: 6px; align-items: baseline; }
+  .combat-defences dt { flex: 0 0 auto; font-weight: 900; color: ${rq.muted}; text-transform: uppercase; letter-spacing: .04em; font-size: 10px; }
+  .combat-defences dd { margin: 0; color: ${rq.text}; overflow-wrap: anywhere; }
+  .combat-stat-block-section { display: grid; gap: 6px; min-width: 0; }
+  .combat-stat-block-toggle { min-height: 44px; border: 1px solid ${rq.line}; background: ${rq.card}; color: ${rq.text}; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; font-size: 11px; font-weight: 900; }
   .combat-attack-button { border-color: ${rq.red}; background: rgba(var(--guild-h3-rgb),.10); }
   .combat-collect-loot, .combat-loot-save { border-color: ${rq.pink}; background: rgba(var(--guild-h3-rgb),.10); color: ${rq.text}; }
   .combat-order-tools { display: grid; grid-template-columns: minmax(80px,1fr) auto auto auto; gap: 4px; align-items: end; }
