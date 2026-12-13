@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import './LiveActiveQuests.css';
 import { ArrowRight, BookOpen, Check, Pin, Undo2 } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
@@ -19,8 +19,14 @@ export default function LiveActiveQuests({ campaignId, onOpenQuests }) {
   const [saving, setSaving] = useState('');
   const [lastDone, setLastDone] = useState(null);
   const [error, setError] = useState('');
+  // Replies from a save started in another campaign must not land here.
+  const currentCampaign = useRef(campaignId);
+  currentCampaign.current = campaignId;
 
   useEffect(() => {
+    setLastDone(null);
+    setError('');
+    setConfirming('');
     if (!campaignId) return undefined;
     let cancelled = false;
     apiClient.get(`/campaigns/${campaignId}/quests`)
@@ -49,12 +55,27 @@ export default function LiveActiveQuests({ campaignId, onOpenQuests }) {
       const response = await apiClient.put(
         `/campaigns/${campaignId}/quests/${questId}/objectives/${objectiveId}`, { status },
       );
+      if (currentCampaign.current !== campaignId) return false;
       if (response?.data?.id) {
         setState(prev => ({ ...prev, quests: prev.quests.map(quest => (quest.id === questId ? response.data : quest)) }));
       }
       return true;
     } catch {
-      setError('Could not update that objective. Nothing was changed; try again or use Run quest.');
+      // The save may have landed even though the reply failed, so re-read
+      // the quests and report what actually happened.
+      try {
+        const reread = await apiClient.get(`/campaigns/${campaignId}/quests`);
+        if (currentCampaign.current !== campaignId) return false;
+        const rows = Array.isArray(reread.data) ? reread.data : (reread.data?.quests || []);
+        setState(prev => ({ ...prev, quests: rows }));
+        const saved = rows.find(quest => quest.id === questId)?.objectives
+          ?.find(objective => objective.id === objectiveId);
+        if (saved && saved.status === status) return true;
+        setError('Could not update that objective. Nothing was changed; try again or use Run quest.');
+      } catch {
+        if (currentCampaign.current !== campaignId) return false;
+        setError('Could not confirm whether that objective was updated. Check it in Run quest before trying again.');
+      }
       return false;
     } finally {
       setSaving('');

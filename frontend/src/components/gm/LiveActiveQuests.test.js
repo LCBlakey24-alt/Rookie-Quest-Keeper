@@ -85,3 +85,41 @@ test('no Done button when every objective is resolved', async () => {
   expect(await screen.findByText('Next: Every objective is done')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Mark done/ })).not.toBeInTheDocument();
 });
+
+test('a save whose reply failed but did land shows the new state, not an error', async () => {
+  apiClient.get.mockResolvedValueOnce({ data: [QUEST] }).mockResolvedValueOnce({ data: [withStatus('completed')] });
+  apiClient.put.mockRejectedValueOnce(new Error('reply lost'));
+  render(<LiveActiveQuests campaignId="camp-1" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark done: Search the ship' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm done' }));
+  expect(await screen.findByText('Next: Find the captain')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Done: Search the ship');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('when the outcome cannot be checked, it says so instead of claiming nothing changed', async () => {
+  apiClient.get.mockResolvedValueOnce({ data: [QUEST] }).mockRejectedValueOnce(new Error('offline'));
+  apiClient.put.mockRejectedValueOnce(new Error('offline'));
+  render(<LiveActiveQuests campaignId="camp-1" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark done: Search the ship' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm done' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm whether that objective was updated');
+});
+
+test('a save still pending when the GM switches campaign does not touch the new campaign', async () => {
+  const other = { ...QUEST, id: 'q9', title: 'The Lighthouse', objectives: [{ id: 'o9', title: 'Climb the tower', status: 'upcoming' }] };
+  apiClient.get.mockImplementation((url) => Promise.resolve({ data: url.includes('camp-2') ? [other] : [QUEST] }));
+  let rejectSave;
+  apiClient.put.mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject; }));
+  const { rerender } = render(<LiveActiveQuests campaignId="camp-1" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark done: Search the ship' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm done' }));
+  rerender(<LiveActiveQuests campaignId="camp-2" />);
+  expect(await screen.findByText('The Lighthouse')).toBeInTheDocument();
+  rejectSave(new Error('reply lost'));
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(1));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(screen.getByText('The Lighthouse')).toBeInTheDocument();
+  expect(screen.queryByText('The Ship Without a Crew')).not.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
