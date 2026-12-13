@@ -163,7 +163,7 @@ class GoogleLoginTests(unittest.TestCase):
     def setUp(self):
         self.claims = {
             'sub': 'google-sub-123',
-            'email': 'rook@gmail.com',
+            'email': 'rqk.fixture.google.player@gmail.com',
             'email_verified': True,
         }
 
@@ -172,7 +172,7 @@ class GoogleLoginTests(unittest.TestCase):
             find_one=AsyncMock(return_value={
                 '_id': 'mongo-1',
                 'username': 'Rook',
-                'email': 'rook@gmail.com',
+                'email': 'rqk.fixture.google.player@gmail.com',
                 'google_sub': 'google-sub-123',
             }),
         )
@@ -204,8 +204,8 @@ class GoogleLoginTests(unittest.TestCase):
             ))
 
         self.assertTrue(result['requires_username'])
-        self.assertEqual(result['email'], 'rook@gmail.com')
-        self.assertEqual(result['suggested_username'], 'rook')
+        self.assertEqual(result['email'], 'rqk.fixture.google.player@gmail.com')
+        self.assertEqual(result['suggested_username'], 'rqkfixturegoogleplayer')
 
     def test_first_google_login_creates_rookie_account_after_name_choice(self):
         users = SimpleNamespace(
@@ -232,7 +232,7 @@ class GoogleLoginTests(unittest.TestCase):
         self.assertEqual(result['username'], 'TableRook')
         inserted = users.insert_one.await_args.args[0]
         self.assertEqual(inserted['google_sub'], 'google-sub-123')
-        self.assertEqual(inserted['email'], 'rook@gmail.com')
+        self.assertEqual(inserted['email'], 'rqk.fixture.google.player@gmail.com')
         self.assertEqual(inserted['password_hash'], 'generated-password-hash')
         available.assert_awaited_once_with('TableRook')
 

@@ -30,7 +30,7 @@ describe('AccountSettings Google-only password flow', () => {
     apiClient.get.mockResolvedValue({
       data: {
         username: 'GoogleRook',
-        email: 'rook@gmail.com',
+        email: 'rqk.fixture.google.player@gmail.com',
         auth_provider: 'google',
         password_login_enabled: false,
       },
@@ -53,7 +53,7 @@ describe('AccountSettings Google-only password flow', () => {
 
     await waitFor(() => {
       expect(apiClient.post).toHaveBeenCalledWith('/auth/forgot-password', {
-        email: 'rook@gmail.com',
+        email: 'rqk.fixture.google.player@gmail.com',
       });
     });
     expect(toast.success).toHaveBeenCalledWith(
@@ -88,7 +88,7 @@ test('shows the normal password form after a Google account establishes password
   apiClient.get.mockResolvedValueOnce({
     data: {
       username: 'GoogleRook',
-      email: 'rook@gmail.com',
+      email: 'rqk.fixture.google.player@gmail.com',
       auth_provider: 'google',
       password_login_enabled: true,
     },
@@ -105,7 +105,7 @@ test('shows the normal password form after a Google account establishes password
 });
 
 test('offers Log out at the top of the page', async () => {
-  apiClient.get.mockResolvedValue({ data: { username: 'GoogleRook', email: 'rook@gmail.com', auth_provider: 'password', password_login_enabled: true } });
+  apiClient.get.mockResolvedValue({ data: { username: 'GoogleRook', email: 'rqk.fixture.google.player@gmail.com', auth_provider: 'password', password_login_enabled: true } });
   const onLogout = jest.fn();
   render(
     <MemoryRouter>

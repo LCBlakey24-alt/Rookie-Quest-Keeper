@@ -79,7 +79,7 @@ def test_paused_signups_block_password_registration():
 def test_paused_signups_still_let_existing_google_players_in():
     login_routes = _route_module('auth_login_fast')
 
-    claims = {'sub': 'google-1', 'email': 'rook@gmail.com', 'email_verified': True}
+    claims = {'sub': 'google-1', 'email': 'rqk.fixture.google.player@gmail.com', 'email_verified': True}
     existing = {'_id': 'm1', 'username': 'Rook', 'google_sub': 'google-1'}
     paused = AsyncMock(side_effect=HTTPException(status_code=403, detail='paused'))
 
