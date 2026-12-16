@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileText, UploadCloud, X } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
 import UploadRightsConfirmation from '@/components/licensing/UploadRightsConfirmation';
+import WorkbookRookSuggestions, { additionsPayload } from './WorkbookRookSuggestions';
 import './CampaignWorkbookImportDialog.css';
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -24,10 +25,11 @@ const SECTION_NAMES = {
 };
 export const sectionName = (section) => SECTION_NAMES[section] || section;
 
-function formData(file, campaignId) {
+function formData(file, campaignId, rookAdditions = []) {
   const data = new FormData();
   data.append('file', file);
   data.append('campaign_id', campaignId || '');
+  if (rookAdditions.length) data.append('rook_additions', JSON.stringify(rookAdditions));
   return data;
 }
 
@@ -54,6 +56,7 @@ export default function CampaignWorkbookImportDialog({
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const [rookAccepted, setRookAccepted] = useState({});
   const version = useRef(0);
   const fileInput = useRef(null);
   const outcomeRef = useRef(null);
@@ -95,6 +98,7 @@ export default function CampaignWorkbookImportDialog({
   const invalidatePreview = () => {
     version.current += 1;
     setPreview(null);
+    setRookAccepted({});
     setResult(null);
     setError('');
   };
@@ -145,6 +149,7 @@ export default function CampaignWorkbookImportDialog({
     const checkVersion = ++version.current;
     setBusy('previewing');
     setPreview(null);
+    setRookAccepted({});
     setResult(null);
     setError('');
     try {
@@ -169,7 +174,7 @@ export default function CampaignWorkbookImportDialog({
     try {
       const response = await apiClient.post(
         '/campaign-workbook/import',
-        formData(file, selectedCampaignId),
+        formData(file, selectedCampaignId, additionsPayload(rookAccepted)),
         { timeout: 120000 },
       );
       if (version.current !== checkVersion) return;
@@ -203,7 +208,7 @@ export default function CampaignWorkbookImportDialog({
           <section>
             <h3>1. Prepare your workbook</h3>
             <p>Download the template. Fill its right-hand cells yourself, or give it to ChatGPT, Claude or another assistant with your campaign notes. For more people, places, loot, handouts or quests, copy the whole section (heading and table). Keep section headings and field labels unchanged. Name a quest's giver, people, places, rewards and handouts exactly as elsewhere and Rookie links them.</p>
-            <p className="rqk-workbook-hint">Rook suggestions for missing fields are being developed. This version imports what you provided; it does not invent missing abilities, lore, alignment or statistics automatically.</p>
+            <p className="rqk-workbook-hint">Left some boxes blank? After the preview, Rook can suggest text for people, places and quests. Nothing is added unless you pick it, and Rook never invents statistics.</p>
             <button type="button" className="rqk-workbook-secondary" disabled={working} onClick={downloadTemplate}>
               <Download size={16} /> {busy === 'downloading' ? 'Downloading…' : 'Download Word template'}
             </button>
@@ -271,6 +276,13 @@ export default function CampaignWorkbookImportDialog({
                 {(preview.warnings || []).map((warning, i) => (
                   <p key={i} className="rqk-workbook-warning">{warning}</p>
                 ))}
+                <WorkbookRookSuggestions
+                  records={result ? [] : preview.rook_fillable || []}
+                  campaignId={selectedCampaignId}
+                  accepted={rookAccepted}
+                  onAcceptedChange={setRookAccepted}
+                  disabled={working}
+                />
                 <p className="rqk-workbook-hint">This preview validates your workbook, but the importer will check existing names again during saving.</p>
                 {!result && (
                   <button type="button" className="rqk-workbook-primary" disabled={working || !rightsConfirmed} onClick={confirmImport}>
@@ -308,6 +320,7 @@ function ImportResult({ result, onDone, busy }) {
       <strong>{added ? 'Import complete' : 'Nothing new to add'}</strong>
       <span>{added ? `Added: ${added}` : 'Everything in this file was already in the campaign.'}</span>
       {skipped && <span>Skipped, already in the campaign: {skipped}</span>}
+      {result.rook_applied > 0 && <span>Rook's suggestions filled {result.rook_applied} blank {result.rook_applied === 1 ? 'box' : 'boxes'}.</span>}
       {result.skipped_existing_calendar && <span>The campaign's existing calendar was kept.</span>}
       <button type="button" className="rqk-workbook-primary" onClick={onDone} disabled={busy}>
         {busy ? 'Opening…' : 'Done'}
