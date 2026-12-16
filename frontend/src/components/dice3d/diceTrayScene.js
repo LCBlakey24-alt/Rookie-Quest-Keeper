@@ -52,6 +52,7 @@ import { createStudioScene } from './studioEnvironment';
 import { TOWER, TOWER_LIMITS, addTowerColliders, inTray, isTowerRig, towerShapeOf, towerStart } from './diceTowerRig';
 import { buildTower } from './towerSkins';
 import { createTrayLife } from './trayLife';
+import { createDieEffect, prefersReducedMotion } from './diceEffects';
 
 const TRAY_HALF = 3.5;
 
@@ -676,6 +677,8 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
   if (towerModel) scene.add(towerModel.group);
   // Landing rings and crit sparks on the tray bed (decoration only).
   const trayLife = createTrayLife(palette);
+  // Animated dye effects hold still for viewers who ask for reduced motion.
+  const stillEffects = prefersReducedMotion();
   scene.add(trayLife.group);
 
   let active = [];
@@ -698,6 +701,7 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
   function clearDice() {
     active.forEach(({ mesh }) => {
       scene.remove(mesh);
+      mesh.userData.effect?.dispose();
       mesh.geometry.dispose();
       mesh.material.map?.dispose();
       mesh.material.dispose();
@@ -834,6 +838,18 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
       mesh.scale.setScalar(entry.scale);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      // A dye with an animated effect (lightning, molten) gets its skin; a
+      // dropped die stays plain, like it loses its glow.
+      if (palette.effect && !entry.spec.dropped) {
+        mesh.userData.effect = createDieEffect(mesh, {
+          effect: palette.effect,
+          colours: palette.effectColours || {},
+          columns,
+          // A d4 carries its numbers at the corners, not the face middle.
+          maskNumbers: entry.spec.sides !== 4,
+          still: stillEffects,
+        });
+      }
 
       scene.add(mesh);
       return { ...entry, mesh };
@@ -974,12 +990,14 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
       }
 
       trayLife.update(frameSeconds);
+      active.forEach((entry) => entry.mesh.userData.effect?.update(frameSeconds, { settled: announced }));
       renderer.render(scene, camera);
 
       // A few frames after the dice stop the picture is final, so the loop
       // ends rather than burning a rAF every frame for the panel's lifetime.
       // Keep drawing while the tower is still celebrating or throwing sparks.
-      if (announced && !cameraMove && !towerModel?.busy?.() && !trayLife.busy()) settleFrames += 1;
+      const effectsBusy = active.some((entry) => entry.mesh.userData.effect?.busy());
+      if (announced && !cameraMove && !towerModel?.busy?.() && !trayLife.busy() && !effectsBusy) settleFrames += 1;
       if (settleFrames < SETTLE_HOLD_FRAMES) {
         frame = requestAnimationFrame(tick);
       } else {
