@@ -212,3 +212,78 @@ def test_gm_form_fill_keeps_rich_context_and_edition_guidance(monkeypatch):
     assert 'SAVED GM CAMPAIGN CONTEXT' in message
     assert 'private GM hook' in message
     assert '2014 RULES' in message
+
+
+def test_fill_empty_never_suggests_over_text_the_gm_typed():
+    request = make_request(
+        only_empty=True,
+        current_values={'name': 'Mara Vell', 'role': ''},
+    )
+    result = rook_form_fill_module.sanitize_form_fill_suggestions(request, {
+        'name': 'Somebody Else',
+        'role': 'Innkeeper',
+    })
+    assert result == {'role': 'Innkeeper'}
+
+
+def test_without_fill_empty_existing_behaviour_is_unchanged():
+    request = make_request(current_values={'name': 'Mara Vell'})
+    result = rook_form_fill_module.sanitize_form_fill_suggestions(request, {'name': 'Mara Rewritten'})
+    assert result == {'name': 'Mara Rewritten'}
+
+
+def test_blank_values_cover_whitespace_and_empty_lists():
+    blank = rook_form_fill_module.is_blank_value
+    assert blank(None) and blank('') and blank('   ') and blank([]) and blank({})
+    assert not blank('x') and not blank(0) and not blank(False) and not blank(['a'])
+
+
+def _patch_route(monkeypatch, captured, reply):
+    class FakeChat:
+        def __init__(self, *, api_key, session_id, system_message):
+            captured['system_message'] = system_message
+
+        def with_model(self, provider, model):
+            return self
+
+        async def send_message(self, message):
+            captured['user_prompt'] = message.text
+            return reply
+
+    async def allowed(*args, **kwargs):
+        captured['usage'] = captured.get('usage', 0) + 1
+        return True
+
+    monkeypatch.setattr(rook_form_fill_module, 'check_ai_access', allowed)
+    monkeypatch.setattr(rook_form_fill_module, 'record_ai_usage', allowed)
+    monkeypatch.setattr(rook_form_fill_module, 'get_llm_api_key', lambda provider: 'test-key')
+    monkeypatch.setattr(rook_form_fill_module, '_source_boundary_fragment', lambda: 'SOURCE BOUNDARY')
+    monkeypatch.setattr(rook_form_fill_module, 'LlmChat', FakeChat)
+
+
+def test_fill_empty_route_offers_rook_only_the_blank_fields(monkeypatch):
+    captured = {}
+    _patch_route(monkeypatch, captured, '{"suggestions":{"name":"Replaced","role":"Guard"}}')
+    request = make_request(only_empty=True, current_values={'name': 'Mara Vell'})
+    result = asyncio.run(rook_form_fill_module.rook_form_fill(request, username='gm-user'))
+    assert result.suggestions == {'role': 'Guard'}
+    assert "allowed field list: ['role']" in captured['system_message']
+    assert 'FILL-THE-BLANKS MODE' in captured['system_message']
+    # The filled value is still sent as context so the draft stays consistent.
+    assert 'Mara Vell' in captured['user_prompt']
+
+
+def test_fill_empty_with_every_box_filled_stops_before_calling_rook(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+
+    captured = {}
+    _patch_route(monkeypatch, captured, '{}')
+    request = make_request(only_empty=True, current_values={'name': 'Mara Vell', 'role': 'Guard'})
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(rook_form_fill_module.rook_form_fill(request, username='gm-user'))
+    assert error.value.status_code == 400
+    assert 'already filled' in error.value.detail
+    assert 'system_message' not in captured
+    # Only the access check ran; nothing was charged to the monthly allowance.
+    assert captured.get('usage') == 1
