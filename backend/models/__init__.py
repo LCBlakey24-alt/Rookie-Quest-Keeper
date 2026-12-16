@@ -2230,6 +2230,9 @@ class RookFormFillRequest(BaseModel):
     fields: List[RookFormField]
     current_values: Dict[str, Any] = {}
     campaign_id: str = ""
+    # When true, Rook may only suggest values for fields that are empty in
+    # current_values; anything the GM already typed is left alone.
+    only_empty: bool = False
 
 
 class RookFormFillResponse(BaseModel):
