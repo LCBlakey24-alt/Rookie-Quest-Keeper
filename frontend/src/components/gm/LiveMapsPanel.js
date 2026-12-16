@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, FileText, Grid, Map, MapPin, Search, Users } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Flag, FileText, Grid, Map, MapPin, Search, Undo2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
 import { persistLivePlayHandoff } from '@/lib/livePlayHandoffs';
@@ -11,6 +11,13 @@ const rq = {
 const safeArray = value => Array.isArray(value) ? value : [];
 const norm = value => String(value || '').trim().toLowerCase();
 
+/** Location ids the party's timeline already records as visited. */
+export function visitedLocationIds(events) {
+  return new Set(safeArray(events)
+    .filter(event => (event?.event_type || event?.type) === 'location_visited' && event?.related_location_id)
+    .map(event => event.related_location_id));
+}
+
 export default function LiveMapsPanel({ campaignId }) {
   const [locations, setLocations] = useState([]);
   const [maps, setMaps] = useState([]);
@@ -19,6 +26,65 @@ export default function LiveMapsPanel({ campaignId }) {
   const [focusedLocation, setFocusedLocation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadErrors, setLoadErrors] = useState([]);
+  // "Mark visited" adds a timeline entry the players can see, so it is
+  // confirmed first and can be undone straight after.
+  const [visited, setVisited] = useState(() => new Set());
+  const [confirmVisitId, setConfirmVisitId] = useState('');
+  const [lastVisit, setLastVisit] = useState(null);
+  const [visitBusy, setVisitBusy] = useState(false);
+  const currentCampaign = useRef(campaignId);
+  currentCampaign.current = campaignId;
+
+  useEffect(() => {
+    setVisited(new Set());
+    setConfirmVisitId('');
+    setLastVisit(null);
+    if (!campaignId) return undefined;
+    let live = true;
+    apiClient.get(`/campaigns/${campaignId}/timeline`)
+      .then(response => { if (live) setVisited(visitedLocationIds(response?.data?.events)); })
+      .catch(() => { /* the Visited marks are a convenience; the list still works */ });
+    return () => { live = false; };
+  }, [campaignId]);
+
+  const markVisited = async location => {
+    const forCampaign = campaignId;
+    setVisitBusy(true);
+    try {
+      const response = await apiClient.post(`/campaigns/${forCampaign}/timeline`, {
+        event_type: 'location_visited',
+        title: `Visited ${location.name || 'a location'}`,
+        related_location_id: location.id,
+      });
+      if (currentCampaign.current !== forCampaign) return;
+      setVisited(prev => new Set([...prev, location.id]));
+      setLastVisit({ eventId: response?.data?.id || '', location });
+      setConfirmVisitId('');
+      toast.success(`${location.name || 'Location'} added to the party's timeline`);
+    } catch (error) {
+      if (currentCampaign.current === forCampaign) toast.error(error?.response?.data?.detail || 'Could not add it to the timeline. Nothing was changed.');
+    } finally {
+      if (currentCampaign.current === forCampaign) setVisitBusy(false);
+    }
+  };
+
+  const undoVisit = async () => {
+    if (!lastVisit?.eventId) return;
+    const forCampaign = campaignId;
+    const { eventId, location } = lastVisit;
+    setVisitBusy(true);
+    try {
+      await apiClient.delete(`/campaigns/${forCampaign}/timeline/${eventId}`);
+      if (currentCampaign.current !== forCampaign) return;
+      setVisited(prev => { const next = new Set(prev); next.delete(location.id); return next; });
+      setLastVisit(null);
+      toast.success('Removed from the timeline');
+    } catch (error) {
+      if (currentCampaign.current === forCampaign) toast.error('Could not undo. The timeline entry is still there.');
+    } finally {
+      if (currentCampaign.current === forCampaign) setVisitBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!campaignId) return;
@@ -130,7 +196,10 @@ export default function LiveMapsPanel({ campaignId }) {
                 <button type="button" onClick={() => setExpandedLocationId(open ? '' : location.id)} style={cardHeaderStyle}>
                   <span>{open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</span>
                   <span style={{ minWidth: 0, textAlign: 'left' }}><strong style={titleStyle}>{location.name || 'Unnamed Location'}</strong><span style={metaStyle}>{location.location_type || location.type || 'Location'}</span></span>
-                  {focused && <span style={focusPillStyle}>Focused</span>}
+                  <span style={{ display: 'inline-flex', gap: 4 }}>
+                    {visited.has(location.id) && <span style={visitedPillStyle} data-testid={`visited-pill-${location.id}`}><Check size={10} /> Visited</span>}
+                    {focused && <span style={focusPillStyle}>Focused</span>}
+                  </span>
                 </button>
                 {open && (
                   <div style={bodyStyle}>
@@ -138,7 +207,27 @@ export default function LiveMapsPanel({ campaignId }) {
                     <div style={actionsStyle}>
                       <button type="button" onClick={() => findNpcs(location)} style={actionStyle}><Users size={13} /> NPCs Here</button>
                       <button type="button" onClick={() => quickNote(location)} style={actionStyle}><FileText size={13} /> Quick Note</button>
+                      {!visited.has(location.id) && (
+                        <button type="button" onClick={() => setConfirmVisitId(location.id)} style={actionStyle} data-testid={`mark-visited-${location.id}`} disabled={visitBusy}>
+                          <Flag size={13} /> Mark Visited
+                        </button>
+                      )}
                     </div>
+                    {confirmVisitId === location.id && (
+                      <div role="group" aria-label="Confirm visited" style={confirmStyle} data-testid="visit-confirm">
+                        <span>Add “Visited {location.name || 'this location'}” to the timeline your players can see?</span>
+                        <span style={{ display: 'flex', gap: 4 }}>
+                          <button type="button" onClick={() => markVisited(location)} disabled={visitBusy} style={actionStyle} data-testid="visit-confirm-yes">Add to timeline</button>
+                          <button type="button" onClick={() => setConfirmVisitId('')} disabled={visitBusy} style={actionStyle}>Cancel</button>
+                        </span>
+                      </div>
+                    )}
+                    {lastVisit?.location?.id === location.id && lastVisit.eventId && (
+                      <div style={confirmStyle} data-testid="visit-undo-row">
+                        <span>Added to the party's timeline.</span>
+                        <button type="button" onClick={undoVisit} disabled={visitBusy} style={actionStyle} data-testid="visit-undo"><Undo2 size={13} /> Undo</button>
+                      </div>
+                    )}
                   </div>
                 )}
               </article>
@@ -175,6 +264,8 @@ const cardHeaderStyle = { width: '100%', minHeight: 46, border: 0, background: r
 const titleStyle = { display: 'block', color: rq.text, fontSize: 11, fontWeight: 950, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 const metaStyle = { display: 'block', color: rq.muted, fontSize: 9, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 const focusPillStyle = { minHeight: 21, border: `1px solid ${rq.red}`, background: 'rgba(208,0,0,0.14)', color: rq.text, padding: '0 5px', display: 'inline-flex', alignItems: 'center', fontSize: 8, fontWeight: 950 };
+const visitedPillStyle = { minHeight: 21, border: `1px solid ${rq.line}`, color: rq.text, padding: '0 5px', display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 8, fontWeight: 900 };
+const confirmStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, background: rq.bg, border: `1px solid ${rq.line}`, padding: 7, fontSize: 10, lineHeight: 1.4 };
 const bodyStyle = { display: 'grid', gap: 6, padding: 7, borderTop: `1px solid ${rq.line}` };
 const detailStyle = { background: rq.bg, color: rq.soft, padding: 7, fontSize: 10, lineHeight: 1.4, maxHeight: 120, overflowY: 'auto' };
 const actionsStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))', gap: 4 };
