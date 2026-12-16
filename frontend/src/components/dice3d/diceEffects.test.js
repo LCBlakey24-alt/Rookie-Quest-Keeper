@@ -1,6 +1,6 @@
 import { Mesh, BufferGeometry } from 'three';
 import { DICE_DYES, contrastRatio, getDye } from './diceDyes';
-import { SETTLE_SECONDS, createDieEffect, createEffectClock, isDiceEffect } from './diceEffects';
+import { SETTLE_SECONDS, createDieEffect, createEffectClock, isDiceEffect, maskModeFor } from './diceEffects';
 
 function fixedRandom() {
   let n = 0;
@@ -69,6 +69,15 @@ describe('dice effects', () => {
     expect(new Set(frames.map((frame) => `${frame.time}|${frame.level}|${frame.seed}`)).size).toBe(1);
     expect(frames[0].level).toBeGreaterThan(0);
     expect(clock.busy()).toBe(false);
+  });
+
+  test('a d4 keeps its corner numbers clear rather than the face middle', () => {
+    expect(maskModeFor('corners')).toBe(2);
+    expect(maskModeFor('centre')).toBe(1);
+    expect(maskModeFor(true)).toBe(1);
+    expect(maskModeFor(false)).toBe(0);
+    const die = new Mesh(new BufferGeometry());
+    expect(createDieEffect(die, { effect: 'molten', maskNumbers: 'corners' }).skin.material.uniforms.uMask.value).toBe(2);
   });
 
   test('the effect skin rides on the die and is removed cleanly', () => {

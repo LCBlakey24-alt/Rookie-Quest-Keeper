@@ -845,8 +845,8 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
           effect: palette.effect,
           colours: palette.effectColours || {},
           columns,
-          // A d4 carries its numbers at the corners, not the face middle.
-          maskNumbers: entry.spec.sides !== 4,
+          // A d4 carries its numbers near the corners, not the face middle.
+          maskNumbers: entry.spec.sides === 4 ? 'corners' : 'centre',
           still: stillEffects,
         });
       }

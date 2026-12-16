@@ -12,8 +12,9 @@
  *
  * The pattern is worked out from each point's position on the die, not from
  * the face texture, so a bolt runs on unbroken from one face to the next.
- * The light is dimmed over the middle of each face, where the number sits,
- * so the effect never makes a result hard to read.
+ * The light is dimmed where the numbers sit -- the middle of each face, or
+ * the ring of corner numbers on a d4 -- so the effect never makes a result
+ * hard to read.
  *
  * Purely decoration: nothing here touches the physics or the result.
  *
@@ -213,10 +214,14 @@ const FRAGMENT = /* glsl */ `
       colour = (uCore * core * 1.3 + uHalo * halo * 0.6) * breathe;
     }
 
-    // Keep the middle of each face -- where the number is -- clear.
+    // Keep the numbers clear: the middle of each face (uMask 1), or on a d4
+    // the ring through its three corner numbers (uMask 2), which sit half
+    // way from the face's centre to each corner.
     vec2 cell = fract(vUv * uColumns) - 0.5;
     float centre = length(cell);
-    float clear = mix(1.0, mix(0.18, 1.0, smoothstep(0.1, 0.27, centre)), uMask);
+    float clear = 1.0;
+    if (uMask > 1.5) clear = mix(0.18, 1.0, smoothstep(0.08, 0.14, abs(centre - 0.225)));
+    else if (uMask > 0.5) clear = mix(0.18, 1.0, smoothstep(0.1, 0.27, centre));
 
     // A little brighter where the surface turns away, like light in resin.
     float rim = 0.8 + 0.35 * (1.0 - vFacing);
@@ -224,6 +229,12 @@ const FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(colour * uLevel * clear * rim, 1.0);
   }
 `;
+
+/** The shader's number mask: 0 none, 1 face middles, 2 d4 corner ring. */
+export function maskModeFor(maskNumbers) {
+  if (maskNumbers === 'corners') return 2;
+  return maskNumbers ? 1 : 0;
+}
 
 /**
  * Add an effect skin to a die mesh. Returns null for a die without an
@@ -241,7 +252,7 @@ export function createDieEffect(dieMesh, { effect, colours = {}, columns = 1, ma
       uLevel: { value: 0 },
       uSeed: { value: 0 },
       uColumns: { value: columns },
-      uMask: { value: maskNumbers ? 1 : 0 },
+      uMask: { value: maskModeFor(maskNumbers) },
       uMode: { value: effect === 'molten' ? 1 : 0 },
       uCore: { value: new Color(colours.core || '#FFFFFF') },
       uHalo: { value: new Color(colours.halo || '#66B8FF') },
