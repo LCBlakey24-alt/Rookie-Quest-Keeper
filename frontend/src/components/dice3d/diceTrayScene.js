@@ -945,7 +945,7 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
             still: stillEffects,
           });
         } else if (entry.spec.accent === 'fumble') {
-          entry.mesh.userData.deflate = createDeflate(entry.mesh, { still: stillEffects });
+          entry.mesh.userData.deflate = createDeflate(entry.mesh, { still: stillEffects, light });
         }
       });
     };

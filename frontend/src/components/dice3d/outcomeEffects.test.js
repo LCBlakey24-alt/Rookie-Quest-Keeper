@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three';
 import { BURST_SECONDS, createEffectClock } from './diceEffects';
 import { DEFLATE_FADE, DEFLATE_SECONDS, createCritBurst, createDeflate, critBurstFor, deflatePose } from './outcomeEffects';
 
@@ -66,6 +66,23 @@ describe('natural 20 and natural 1', () => {
     const { r, g, b } = die.material.color;
     expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(new Color('#FF2244').r - new Color('#FF2244').g);
     expect(die.material.emissiveIntensity).toBeLessThan(0.22 * 0.5);
+  });
+
+  test('the natural 1 light follows the die down and fades', () => {
+    const scene = new Group();
+    const die = new Mesh(new BufferGeometry());
+    die.position.set(1, 0.8, -0.5);
+    scene.add(die);
+    const light = new PointLight('#FF9B7A', 2.1);
+    light.position.set(1, 2.05, -0.5);
+    scene.add(light);
+    const deflate = createDeflate(die, { light });
+    for (let t = 0; t < DEFLATE_SECONDS + 0.2; t += 1 / 60) deflate.update(1 / 60);
+    scene.updateMatrixWorld(true);
+    const dieNow = die.getWorldPosition(new Vector3());
+    expect(light.position.y - dieNow.y).toBeCloseTo(1.25, 5);
+    expect(light.position.x).toBeCloseTo(dieNow.x, 5);
+    expect(light.intensity).toBeLessThan(2.1 * 0.5);
   });
 
   test('reduced motion: no burst, no sag', () => {

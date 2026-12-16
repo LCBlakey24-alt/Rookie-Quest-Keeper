@@ -13,7 +13,7 @@
  * sag; the result colour is enough.
  */
 
-import { Color, Group } from 'three';
+import { Color, Group, Vector3 } from 'three';
 import { createDieEffect } from './diceEffects';
 
 /** Colours for the natural 20 burst. */
@@ -70,7 +70,7 @@ export function deflatePose(age) {
  * the die along the world's up axis whichever way it landed, and keeps it
  * sitting on the tray.
  */
-export function createDeflate(mesh, { still = false } = {}) {
+export function createDeflate(mesh, { still = false, light = null } = {}) {
   const parent = mesh?.parent;
   if (!mesh || !parent || still) return null;
   const holder = new Group();
@@ -83,10 +83,19 @@ export function createDeflate(mesh, { still = false } = {}) {
   const material = mesh.material?.color ? mesh.material : null;
   const startColour = material ? material.color.clone() : null;
   const startGlow = material ? Number(material.emissiveIntensity) || 0 : 0;
+  // The result light over the die follows it down and fades with its glow.
+  const where = new Vector3();
+  const lightOffset = light ? light.position.clone().sub(mesh.getWorldPosition(where)) : null;
+  const startLight = light ? Number(light.intensity) || 0 : 0;
   const apply = () => {
     const { squash, spread, tilt, fade } = deflatePose(age);
     holder.scale.set(spread, squash, spread);
     holder.rotation.z = tilt;
+    if (light) {
+      holder.updateMatrixWorld(true);
+      light.position.copy(mesh.getWorldPosition(where)).add(lightOffset);
+      light.intensity = startLight * (1 - fade);
+    }
     if (!material) return;
     material.color.copy(startColour).lerp(DEFLATED_GREY, fade);
     // The red natural-1 glow fades with it rather than lighting it up.
