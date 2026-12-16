@@ -12,7 +12,11 @@
     "text": "#EDEDEF",
     "muted": "#9C9CA3",
     "accent": "#F2994A",
-    "accentRgb": [242, 153, 74],
+    "accentRgb": [
+      242,
+      153,
+      74
+    ],
     "accentBright": "#F5AD6B",
     "accentDeep": "#E07E2E",
     "accentLight": "#F7B77A",
@@ -27,12 +31,29 @@
   "font": {
     "text": "Inter",
     "headings": "Inter",
-    "wordmark": "Cinzel"
+    "wordmark": "Oxanium 800 (drawn inside the logo files)"
   },
   "logo": {
-    "main": "frontend/public/brand/rqk-hex-logo.png",
-    "webp": "frontend/public/brand/rqk-hex-logo.webp",
-    "small": "frontend/public/brand/rqk-hex-logo-360.png"
+    "name": "Campaign book",
+    "since": "2026-12-16",
+    "symbol": "frontend/public/brand/rqk-symbol.svg",
+    "symbolSmall": "frontend/public/brand/rqk-symbol-small.svg",
+    "full": "frontend/public/brand/rqk-logo.svg",
+    "fullOnLight": "frontend/public/brand/rqk-logo-light.svg",
+    "icon": "frontend/public/brand/rqk-icon.svg",
+    "colour": {
+      "bookTop": "#FCA23C",
+      "bookMiddle": "#EE8A34",
+      "bookBottom": "#C2622B",
+      "pages": "#FFF1DC",
+      "bookmark": "#FFC978",
+      "ink": "#17181C"
+    },
+    "retired": [
+      "frontend/public/brand/rqk-hex-logo.png",
+      "frontend/public/brand/rqk-hex-logo.webp",
+      "frontend/public/brand/rqk-hex-logo-360.png"
+    ]
   },
   "minTouchTarget": 44
 }

@@ -45,6 +45,13 @@ so "Neon Coast" colour wording below means the current `--guild-*` tokens.
 Layout, shape, typography and wheel rules are unchanged. See "Phase 2" in
 `docs/DESIGN_SYSTEM.md`.
 
+### Logo — the campaign book (16 December 2026)
+
+The owner replaced the hexagon RQK badge with the **campaign book** logo.
+Before placing, describing or changing any logo or icon, read the Logo
+section of `docs/BRAND_PROFILE.md` and use its files unchanged. Do not
+redraw or regenerate the logo, and do not bring the hexagon badge back.
+
 ## Product principles
 
 - **Prep = build the campaign library. Live Play = use and update it.**

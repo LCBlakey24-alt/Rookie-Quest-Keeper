@@ -21,7 +21,7 @@ describe('one Keeper loading screen for full-page transitions', () => {
     expect(screen.getByRole('heading', { name: 'KEEPER' })).toBeInTheDocument();
     expect(screen.getByText('Opening Live Play…')).toBeInTheDocument();
     expect(screen.getByText('Gathering session controls.')).toBeInTheDocument();
-    expect(container.querySelector('.rq-hex-loader--lg image')).toHaveAttribute('href', '/brand/rqk-hex-logo-360.png');
+    expect(container.querySelector('.rq-hex-loader--lg image')).toHaveAttribute('href', '/brand/rqk-symbol-small.svg');
     expect(container.querySelector('.loading-spinner')).not.toBeInTheDocument();
   });
 

@@ -110,6 +110,9 @@ Coast colours everywhere; the layout, shape, typography and wheel rules of
 - Semantic statuses keep their own colours (info stays blue `#3C92E0`).
 - Logo files keep their names (`/brand/rqk-hex-logo*.{png,webp}`, the PWA
   icons and `apple-touch-icon.png`); the icon cache-bust is `?v=20261117-1`.
+  (Superseded 16 December 2026: the logo is now the campaign book,
+  `/brand/rqk-symbol*.svg` and `/brand/rqk-logo*.svg`; see
+  `docs/BRAND_PROFILE.md`. The icon cache-bust is `?v=20261216-1`.)
 
 Where §3 or §4 below names a Neon Coast hex value, read the matching
 `--guild-*` token instead.

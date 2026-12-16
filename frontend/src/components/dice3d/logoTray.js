@@ -33,8 +33,8 @@ export const TRAY_CORNER = TRAY_APOTHEM / Math.cos(Math.PI / 6);
 export const RIM_HEIGHT = 1.15;
 export const RIM_THICKNESS = 0.5;
 
-export const TRAY_LOGO_URL = '/brand/rqk-hex-logo.png';
-const LOGO_ASPECT = 598 / 720; // width / height of rqk-hex-logo.png
+export const TRAY_LOGO_URL = '/brand/rqk-symbol.png';
+const LOGO_ASPECT = 416 / 580; // width / height of rqk-symbol.png (the campaign book)
 /** How strongly the badge shows on the floor: clear, but quieter than the dice. */
 export const TRAY_LOGO_OPACITY = 0.55;
 
@@ -139,8 +139,10 @@ export function buildLogoTray({ loadLogo = true } = {}) {
   rim.name = 'tray-rim';
   group.add(rim);
 
-  // The badge, printed on the floor just above it.
-  const logoHeight = TRAY_CORNER * 2 * 0.94;
+  // The campaign book, printed on the floor just above it. A book is a
+  // rectangle, so it is kept small enough for its corners to stay inside
+  // the hexagon (they touch the walls at about 1.41 x TRAY_CORNER).
+  const logoHeight = TRAY_CORNER * 1.2;
   const logoMaterial = keep(new MeshBasicMaterial({ transparent: true, opacity: TRAY_LOGO_OPACITY, depthWrite: false, toneMapped: false }));
   const logoGeometry = keep(new PlaneGeometry(logoHeight * LOGO_ASPECT, logoHeight));
   const logo = new Mesh(logoGeometry, logoMaterial);
