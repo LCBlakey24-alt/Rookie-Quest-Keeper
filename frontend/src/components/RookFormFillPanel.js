@@ -24,14 +24,16 @@ const inputStyle = {
   fontSize: 13,
 };
 
-// Colours come from the theme, which paints every button in this app; only
-// layout and the disabled cue are set here.
+// Colours come from the theme, which paints every button in this app; the
+// panel sets layout, the fine resting edge and the disabled cue.
 const buttonStyle = (disabled) => ({
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
   gap: 6,
   minHeight: 44,
+  border: '1px solid var(--guild-edge, rgba(255, 255, 255, 0.24))',
+  borderRadius: 'var(--rq-radius-sm, 8px)',
   padding: '8px 12px',
   fontWeight: 800,
   fontSize: 12,
