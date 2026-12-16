@@ -38,10 +38,10 @@ describe('marking a location visited in Live Play', () => {
 
   test('reads visited locations from the timeline', () => {
     const ids = visitedLocationIds([
-      { event_type: 'location_visited', related_location_id: 'loc-1' },
-      { type: 'location_visited', related_location_id: 'loc-3' },
+      { event_type: 'location', related_location_id: 'loc-1' },
+      { type: 'location', related_location_id: 'loc-3' },
       { event_type: 'npc_met', related_location_id: 'loc-2' },
-      { event_type: 'location_visited' },
+      { type: 'location' },
     ]);
     expect([...ids].sort()).toEqual(['loc-1', 'loc-3']);
   });
@@ -59,7 +59,7 @@ describe('marking a location visited in Live Play', () => {
 
     fireEvent.click(screen.getByTestId('visit-confirm-yes'));
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/campaigns/camp-1/timeline', {
-      event_type: 'location_visited',
+      type: 'location',
       title: 'Visited Old Mill',
       related_location_id: 'loc-2',
     }));
@@ -72,13 +72,35 @@ describe('marking a location visited in Live Play', () => {
   });
 
   test('cancel writes nothing, and a location already on the timeline shows as visited', async () => {
-    mockLoad([{ event_type: 'location_visited', related_location_id: 'loc-1' }]);
+    mockLoad([{ type: 'location', related_location_id: 'loc-1' }]);
     await openLocation('Old Mill');
     expect(await screen.findByTestId('visited-pill-loc-1')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('mark-visited-loc-2'));
     fireEvent.click(screen.getByText('Cancel'));
     expect(screen.queryByTestId('visit-confirm')).not.toBeInTheDocument();
     expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  test('asks the timeline for location events only, so old visits are not cut off', async () => {
+    mockLoad();
+    render(<LiveMapsPanel campaignId="camp-1" />);
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/campaigns/camp-1/timeline', { params: { has_location: true } }));
+  });
+
+  test('switching campaign mid-save does not leave the new campaign stuck', async () => {
+    let finish;
+    mockLoad();
+    apiClient.post.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const view = render(<LiveMapsPanel campaignId="camp-1" />);
+    fireEvent.click(await screen.findByText('Old Mill'));
+    fireEvent.click(screen.getByTestId('mark-visited-loc-2'));
+    fireEvent.click(screen.getByTestId('visit-confirm-yes'));
+    view.rerender(<LiveMapsPanel campaignId="camp-2" />);
+    await screen.findByText('Old Mill');
+    if (!screen.queryByTestId('mark-visited-loc-2')) fireEvent.click(screen.getByText('Old Mill'));
+    expect(await screen.findByTestId('mark-visited-loc-2')).not.toBeDisabled();
+    finish({ data: { id: 'evt-1' } });
+    await waitFor(() => expect(screen.queryByTestId('visited-pill-loc-2')).not.toBeInTheDocument());
   });
 
   test('a failed save leaves the location unmarked', async () => {

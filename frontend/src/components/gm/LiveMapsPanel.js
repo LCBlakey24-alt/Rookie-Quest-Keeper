@@ -11,10 +11,14 @@ const rq = {
 const safeArray = value => Array.isArray(value) ? value : [];
 const norm = value => String(value || '').trim().toLowerCase();
 
+// Visits use the timeline's own "Location Discovered" type, so they are
+// labelled and filterable there like any other entry.
+export const VISIT_EVENT_TYPE = 'location';
+
 /** Location ids the party's timeline already records as visited. */
 export function visitedLocationIds(events) {
   return new Set(safeArray(events)
-    .filter(event => (event?.event_type || event?.type) === 'location_visited' && event?.related_location_id)
+    .filter(event => (event?.type || event?.event_type) === VISIT_EVENT_TYPE && event?.related_location_id)
     .map(event => event.related_location_id));
 }
 
@@ -39,9 +43,10 @@ export default function LiveMapsPanel({ campaignId }) {
     setVisited(new Set());
     setConfirmVisitId('');
     setLastVisit(null);
+    setVisitBusy(false);
     if (!campaignId) return undefined;
     let live = true;
-    apiClient.get(`/campaigns/${campaignId}/timeline`)
+    apiClient.get(`/campaigns/${campaignId}/timeline`, { params: { has_location: true } })
       .then(response => { if (live) setVisited(visitedLocationIds(response?.data?.events)); })
       .catch(() => { /* the Visited marks are a convenience; the list still works */ });
     return () => { live = false; };
@@ -52,7 +57,7 @@ export default function LiveMapsPanel({ campaignId }) {
     setVisitBusy(true);
     try {
       const response = await apiClient.post(`/campaigns/${forCampaign}/timeline`, {
-        event_type: 'location_visited',
+        type: VISIT_EVENT_TYPE,
         title: `Visited ${location.name || 'a location'}`,
         related_location_id: location.id,
       });
