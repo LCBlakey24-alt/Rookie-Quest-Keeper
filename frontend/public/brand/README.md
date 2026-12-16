@@ -1,10 +1,20 @@
 # Rookie Quest Keeper brand assets
 
-Canonical direction: **Slate and Ember** (4 December 2026). The full colour, font and logo profile is in [`docs/BRAND_PROFILE.md`](../../../docs/BRAND_PROFILE.md); the main logo is `rqk-hex-logo.png` (gold and ember hexagon badge).
+**Current logo: the campaign book** (owner-approved 16 December 2026). The full colour, font and logo profile, with a note for AI assistants, is in [`docs/BRAND_PROFILE.md`](../../../docs/BRAND_PROFILE.md).
 
-Keeper has its own product identity inside the Rookie Quest family. The current owner-supplied logo (2 November 2026) is a white vector wordmark with an orange-to-red underline against the ink-navy site.
+Use only these files for the Keeper logo:
 
-## Current canonical assets
+- `rqk-symbol.svg` — the book on its own (48px and larger).
+- `rqk-symbol-small.svg` — the book with a bolder die (under 48px).
+- `rqk-logo.svg` — the book with the name, for dark backgrounds.
+- `rqk-logo-light.svg` — the book with the name, for light backgrounds.
+- `rqk-icon.svg` — the app icon.
+- `rqk-symbol.png`, `rqk-icon-360.png`, `rqk-social.png` — image copies for the dice tray, the browser icon and link previews.
+- `/favicon.png`, `/apple-touch-icon.png`, `/icons/keeper-192.png`, `/icons/keeper-512.png` and `/icons/keeper-maskable-512.png` — the installed-app icons, all made from the book.
+
+Everything else in this folder is an earlier logo, kept only so old links do not break. That includes the hexagon badge (`rqk-hex-logo*`). Do not use those files in new work. The sections below describe that older artwork.
+
+## Earlier assets (retired)
 
 - `rookie-quest-keeper-main-logo.svg` — **canonical main and compact wordmark**, supplied by the product owner and converted to font-independent vector paths. Cropped viewBox removes export padding, not artwork.
 - `keeper-primary-logo.png` — legacy raster fallback for existing social preview metadata; **not** the visible site wordmark.

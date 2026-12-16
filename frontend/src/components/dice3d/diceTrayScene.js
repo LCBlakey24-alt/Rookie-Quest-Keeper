@@ -64,10 +64,10 @@ const TRAY_HALF = 3.5;
  * It lies under the shadow-catching floor and moves with each throw's
  * framing, so it always sits in the middle of the view.
  */
-export const FLOOR_LOGO_URL = '/brand/rqk-hex-logo.png';
+export const FLOOR_LOGO_URL = '/brand/rqk-symbol.png';
 export const FLOOR_LOGO_OPACITY = 0.2;
 const FLOOR_LOGO_HEIGHT = 4.4;
-const FLOOR_LOGO_ASPECT = 598 / 720; // width / height of rqk-hex-logo.png
+const FLOOR_LOGO_ASPECT = 416 / 580; // width / height of rqk-symbol.png (the campaign book)
 
 /** Where the floor logo goes for a throw's framing: centred under the view. */
 export function floorLogoPlacement(framing) {
