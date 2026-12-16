@@ -45,6 +45,9 @@ def matches(row, query):
         if isinstance(value, dict) and '$in' in value:
             if row_value not in value['$in']:
                 return False
+        elif isinstance(value, dict) and '$nin' in value:
+            if row_value in value['$nin']:
+                return False
         elif isinstance(row_value, list):
             if value not in row_value:
                 return False
@@ -347,6 +350,16 @@ class PlayerWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await notes.get_player_timeline('player'))[0]['in_game_date'], 'Day 3')
         await notes.delete_timeline_event('c1', saved['id'], 'gm')
         self.assertEqual((await notes.get_campaign_timeline('c1', 'gm'))['events'], [])
+
+    async def test_timeline_location_events_cover_the_whole_timeline(self):
+        rows = [{'id': f'e{i}', 'campaign_id': 'c1', 'type': 'session', 'timestamp': f'2026-01-{i:04d}'} for i in range(250)]
+        rows.append({'id': 'old-visit', 'campaign_id': 'c1', 'type': 'location', 'related_location_id': 'loc-1', 'timestamp': '2025-01-01'})
+        rows.append({'id': 'other-campaign', 'campaign_id': 'c2', 'type': 'location', 'related_location_id': 'loc-2', 'timestamp': '2025-01-01'})
+        self.db.timeline_events.rows = rows
+        everything = await notes.get_campaign_timeline('c1', 'gm')
+        self.assertEqual(len(everything['events']), 200)
+        visits = await notes.get_campaign_timeline('c1', 'gm', has_location=True)
+        self.assertEqual([event['id'] for event in visits['events']], ['old-visit'])
 
     async def test_player_cannot_mutate_timeline_and_delete_is_campaign_scoped(self):
         data = TimelineEventCreate(event_type='session', title='Event')
