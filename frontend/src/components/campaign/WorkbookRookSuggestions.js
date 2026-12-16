@@ -29,7 +29,7 @@ export const recordKey = (record) => `${record.section}:${record.index}`;
 export function additionsPayload(accepted) {
   return Object.values(accepted || {})
     .filter((entry) => entry && Object.keys(entry.fields || {}).length > 0)
-    .map(({ section, index, name, fields }) => ({ section, index, name, fields }));
+    .map(({ section, index, name, fingerprint, fields }) => ({ section, index, name, fingerprint, fields }));
 }
 
 function readError(error) {
@@ -83,7 +83,9 @@ export default function WorkbookRookSuggestions({ records = [], campaignId = '',
 
   const setUsed = (record, field, value) => {
     const key = recordKey(record);
-    const current = accepted[key] || { section: record.section, index: record.index, name: record.name, fields: {} };
+    const current = accepted[key] || {
+      section: record.section, index: record.index, name: record.name, fingerprint: record.fingerprint, fields: {},
+    };
     const fields = { ...current.fields };
     if (value === null) delete fields[field];
     else fields[field] = value;

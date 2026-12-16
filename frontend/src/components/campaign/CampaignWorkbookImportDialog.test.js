@@ -145,7 +145,7 @@ describe('CampaignWorkbookImportDialog', () => {
       if (url === '/campaign-workbook/preview') {
         return Promise.resolve({ data: {
           counts: { NPC: 1 }, total_records: 1, target: 'existing', warnings: [],
-          rook_fillable: [{ section: 'NPC', index: 0, name: 'Mara Quill', blank: ['personality', 'backstory'], values: { name: 'Mara Quill', role: 'Innkeeper' } }],
+          rook_fillable: [{ section: 'NPC', index: 0, name: 'Mara Quill', blank: ['personality', 'backstory'], fingerprint: 'abc123', values: { name: 'Mara Quill', role: 'Innkeeper' } }],
         } });
       }
       if (url === '/rook/form-fill') {
@@ -175,7 +175,7 @@ describe('CampaignWorkbookImportDialog', () => {
     expect(await screen.findByTestId('workbook-result')).toHaveTextContent('filled 1 blank box');
     const sent = apiClient.post.mock.calls.find(([url]) => url === '/campaign-workbook/import')[1];
     expect(JSON.parse(sent.get('rook_additions'))).toEqual([
-      { section: 'NPC', index: 0, name: 'Mara Quill', fields: { personality: 'Warm but watchful.' } },
+      { section: 'NPC', index: 0, name: 'Mara Quill', fingerprint: 'abc123', fields: { personality: 'Warm but watchful.' } },
     ]);
   });
 
