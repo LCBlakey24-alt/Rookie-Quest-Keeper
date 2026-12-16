@@ -68,14 +68,14 @@ export function insideTray([x, , z], margin = 0, apothem = TRAY_APOTHEM) {
  */
 export function trayFraming(fovDegrees, aspect = 1, scale = 1) {
   const ELEVATION = 72.5 * (Math.PI / 180);
-  const halfWidth = TRAY_APOTHEM + RIM_THICKNESS + 0.35;
+  const halfWidth = TRAY_APOTHEM + RIM_THICKNESS + 0.12;
   // Front to back is corner to corner; seen from above at a slant it is a
   // little shorter on screen, but the near rim also rises towards the lens.
-  const halfDepth = (TRAY_CORNER + RIM_THICKNESS) * Math.sin(ELEVATION) + RIM_HEIGHT * Math.cos(ELEVATION) + 0.35;
+  const halfDepth = (TRAY_CORNER + RIM_THICKNESS) * Math.sin(ELEVATION) + RIM_HEIGHT * Math.cos(ELEVATION) + 0.12;
   const tanHalf = Math.tan((fovDegrees / 2) * (Math.PI / 180));
   // The near rim sits closer to the lens than the middle, so it looks wider
   // than its true size: a little extra room keeps it inside the frame.
-  const NEAR_RIM = 1.1;
+  const NEAR_RIM = 1.06;
   const distance = Math.max(halfDepth / tanHalf, (halfWidth * NEAR_RIM) / (tanHalf * Math.max(0.3, aspect || 1))) * scale;
   return {
     position: [0, distance * Math.sin(ELEVATION), distance * Math.cos(ELEVATION)],

@@ -54,6 +54,7 @@ import { buildTower } from './towerSkins';
 import { createTrayLife } from './trayLife';
 import { createDieEffect, prefersReducedMotion } from './diceEffects';
 import { buildLogoTray, hexWallPlanes, trayFraming } from './logoTray';
+import { createCritBurst, createDeflate } from './outcomeEffects';
 
 const TRAY_HALF = 3.5;
 
@@ -739,7 +740,9 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
 
   function clearDice() {
     active.forEach(({ mesh }) => {
-      scene.remove(mesh);
+      mesh.userData.burst?.dispose();
+      mesh.userData.deflate?.dispose();
+      mesh.removeFromParent();
       mesh.userData.effect?.dispose();
       mesh.geometry.dispose();
       mesh.material.map?.dispose();
@@ -930,6 +933,20 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
         light.position.copy(entry.mesh.position).add(new Vector3(0, 1.25, 0));
         scene.add(light);
         outcomeLights.push(light);
+
+        // A natural 20 bursts with golden lightning (or the dye's own fire);
+        // a natural 1 deflates like a whoopee cushion.
+        if (entry.spec.accent === 'crit') {
+          if (entry.mesh.userData.effect?.skin) entry.mesh.userData.effect.skin.visible = false;
+          entry.mesh.userData.burst = createCritBurst(entry.mesh, {
+            palette,
+            columns: atlasColumns(entry.spec.solid.faces.length),
+            maskNumbers: entry.spec.sides === 4 ? 'corners' : 'centre',
+            still: stillEffects,
+          });
+        } else if (entry.spec.accent === 'fumble') {
+          entry.mesh.userData.deflate = createDeflate(entry.mesh, { still: stillEffects });
+        }
       });
     };
 
@@ -1040,13 +1057,18 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
       }
 
       trayLife.update(frameSeconds);
-      active.forEach((entry) => entry.mesh.userData.effect?.update(frameSeconds, { settled: announced }));
+      active.forEach((entry) => {
+        const { effect, burst, deflate } = entry.mesh.userData;
+        effect?.update(frameSeconds, { settled: announced });
+        burst?.update(frameSeconds, { settled: true });
+        deflate?.update(frameSeconds);
+      });
       renderer.render(scene, camera);
 
       // A few frames after the dice stop the picture is final, so the loop
       // ends rather than burning a rAF every frame for the panel's lifetime.
       // Keep drawing while the tower is still celebrating or throwing sparks.
-      const effectsBusy = active.some((entry) => entry.mesh.userData.effect?.busy());
+      const effectsBusy = active.some(({ mesh }) => mesh.userData.effect?.busy() || mesh.userData.burst?.busy() || mesh.userData.deflate?.busy());
       if (announced && !cameraMove && !towerModel?.busy?.() && !trayLife.busy() && !effectsBusy) settleFrames += 1;
       if (settleFrames < SETTLE_HOLD_FRAMES) {
         frame = requestAnimationFrame(tick);

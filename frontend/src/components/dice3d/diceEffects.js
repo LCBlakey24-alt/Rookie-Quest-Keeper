@@ -37,6 +37,8 @@ const RESTING_BASE = { lightning: 0, molten: 0.3 };
 const STILL_LEVEL = { lightning: 0.55, molten: 0.45 };
 
 const STRIKE_SECONDS = 0.24;
+/** A natural 20's burst crackles this long before it calms down. */
+export const BURST_SECONDS = 1.5;
 const LANDING_STRIKE_SECONDS = 0.42;
 
 export function isDiceEffect(effect) {
@@ -61,7 +63,10 @@ export function prefersReducedMotion() {
  * Strikes come no more than about three times a second and fade smoothly
  * rather than blinking on and off, so the effect never strobes.
  */
-export function createEffectClock(effect, { random = Math.random, still = false } = {}) {
+export function createEffectClock(effect, { random = Math.random, still = false, burst = false } = {}) {
+  // A burst (a natural 20) starts at once, crackles hard for BURST_SECONDS,
+  // then settles itself the way a landing does.
+  let burstLeft = burst ? BURST_SECONDS : 0;
   let time = random() * 10;
   let seed = random();
   let strikeAge = Infinity;
@@ -74,7 +79,8 @@ export function createEffectClock(effect, { random = Math.random, still = false 
     strikeAge = 0;
     strikeLength = length;
     strikePeak = peak;
-    seed = random();
+    // A new bolt takes a new path; flowing lava keeps its pattern and flares.
+    if (effect === 'lightning') seed = random();
   };
 
   const strikeLevel = () => {
@@ -102,13 +108,18 @@ export function createEffectClock(effect, { random = Math.random, still = false 
       time += dt;
       strikeAge += dt;
 
+      if (burstLeft > 0) {
+        burstLeft -= dt;
+        settled = burstLeft <= 0;
+        nextStrike -= dt * 2.2;
+      }
       if (settled && settledFor === null) {
         settledFor = 0;
         // One last, bigger flare as the die comes to rest.
         strike(LANDING_STRIKE_SECONDS, effect === 'lightning' ? 1.35 : 0.8);
       } else if (settledFor !== null) {
         settledFor += dt;
-      } else if (effect === 'lightning') {
+      } else if (effect === 'lightning' || burst) {
         nextStrike -= dt;
         if (nextStrike <= 0) {
           strike(STRIKE_SECONDS, 0.75 + random() * 0.35);
@@ -116,7 +127,8 @@ export function createEffectClock(effect, { random = Math.random, still = false 
         }
       }
 
-      return { time, level: Math.max(0, base() + strikeLevel()), seed };
+      const boost = burstLeft > 0 ? 0.5 : 0;
+      return { time, level: Math.max(0, base() + boost + strikeLevel()), seed };
     },
     /** Whether the effect still has something to animate. */
     busy() {
@@ -241,9 +253,9 @@ export function maskModeFor(maskNumbers) {
  * effect. The skin shares the die's geometry and rides on it as a child, so
  * it moves with the die for free.
  */
-export function createDieEffect(dieMesh, { effect, colours = {}, columns = 1, maskNumbers = true, still = false, random = Math.random } = {}) {
+export function createDieEffect(dieMesh, { effect, colours = {}, columns = 1, maskNumbers = true, still = false, burst = false, random = Math.random } = {}) {
   if (!dieMesh || !isDiceEffect(effect)) return null;
-  const clock = createEffectClock(effect, { random, still });
+  const clock = createEffectClock(effect, { random, still, burst });
   const material = new ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
