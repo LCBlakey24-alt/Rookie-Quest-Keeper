@@ -443,7 +443,8 @@ for (const size of [
     await expect(overlay).toBeVisible();
     const picker = overlay.getByTestId('dice-dye-gallery-3d');
     await expect(picker).toBeVisible();
-    await expect(picker.locator('[data-wheel-index]')).toHaveCount(9);
+    // One wedge per dye in DICE_DYES (nine classic dyes plus Storm and Molten).
+    await expect(picker.locator('[data-wheel-index]')).toHaveCount(11);
     const firstRing = picker.locator('.guild-wheel__ring');
     const initial = await firstRing.getAttribute('style');
     const material = picker.getByTestId('dice-dye-moss');
