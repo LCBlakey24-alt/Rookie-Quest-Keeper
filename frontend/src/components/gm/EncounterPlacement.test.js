@@ -46,3 +46,37 @@ test('places tokens on the encounter map, switches friend or foe, and saves both
   expect(body.placements).toEqual(expect.arrayContaining([{ id: 'bandit', col: 6, row: 4 }, { id: 'hero', col: 1, row: 1 }]));
   expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ placements: body.placements }));
 });
+
+test('a positions-only save never sends battlefield fields', async () => {
+  render(<EncounterPlacement campaignId="c1" scenario={scenario} combatants={withParty} />);
+  await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-size', '15x10'));
+  expect(screen.getByTestId('save-placements')).toHaveTextContent('Save positions');
+  fireEvent.click(screen.getByTestId('save-placements'));
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+  expect(Object.keys(apiClient.put.mock.calls[0][1]).sort()).toEqual(['combatants', 'placements']);
+});
+
+test('the battlefield can be changed, previewed, undone, and is only stored on save', async () => {
+  apiClient.put.mockClear();
+  render(<EncounterPlacement campaignId="c1" scenario={scenario} combatants={withParty} />);
+  await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-size', '15x10'));
+
+  // Saved map selected but cleared: saving is blocked until a map or floor is chosen.
+  fireEvent.change(screen.getByLabelText('Saved battlefield map'), { target: { value: '' } });
+  expect(screen.getByTestId('save-placements')).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Undo battlefield changes' }));
+  expect(screen.getByTestId('save-placements')).toBeEnabled();
+  expect(screen.getByTestId('canvas')).toHaveAttribute('data-size', '15x10');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Generic textured floor' }));
+  fireEvent.click(screen.getByTestId('terrain-choice-grass'));
+  fireEvent.change(screen.getByLabelText('Map columns'), { target: { value: '12' } });
+  expect(screen.getByTestId('canvas')).toHaveAttribute('data-size', '12x20');
+  expect(apiClient.put).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: /Save battlefield and positions/ }));
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+  expect(apiClient.put.mock.calls[0][1]).toEqual(expect.objectContaining({
+    battlefield_mode: 'generic', terrain_type: 'grass', map_id: '', map_url: null, grid_cols: 12, grid_rows: 20,
+  }));
+});

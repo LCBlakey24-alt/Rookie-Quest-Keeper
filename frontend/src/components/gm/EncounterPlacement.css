@@ -12,3 +12,10 @@
 .rq-encounter-place__map { position: relative; max-height: 70vh; border: 1px solid var(--guild-line, rgba(255,255,255,0.16)); overflow: hidden; }
 .rq-encounter-place__actions { display: flex; justify-content: flex-end; margin-top: 10px; }
 .rq-encounter-place__save { border-color: var(--guild-line-hot, #ff4fa3); }
+.rq-encounter-place__field { margin: 0 0 10px; padding: 0 10px 10px; border: 1px solid var(--guild-line, rgba(255,255,255,0.16)); display: grid; gap: 10px; }
+.rq-encounter-place__field > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 13px; font-weight: 800; }
+.rq-encounter-place__field > summary:focus-visible, .rq-encounter-place__field input:focus-visible { outline: 2px solid var(--guild-focus-ring, #fff); outline-offset: 2px; }
+.rq-encounter-place__grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.rq-encounter-place__grid label { display: grid; gap: 5px; font-size: 12px; min-width: 110px; }
+.rq-encounter-place__grid input { min-height: 44px; padding: 0 10px; font-size: 16px; border: 1px solid var(--guild-line, rgba(255,255,255,0.32)); background: var(--guild-bg, #0a0612); color: var(--guild-text, #fff); }
+.rq-encounter-place__undo { min-height: 44px; margin-top: 10px; padding: 0 12px; border: 1px solid var(--guild-line, rgba(255,255,255,0.16)); background: transparent; color: var(--guild-text, #fff); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
