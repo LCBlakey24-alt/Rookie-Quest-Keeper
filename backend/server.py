@@ -109,7 +109,7 @@ app.add_api_websocket_route("/ws/campaign/{campaign_id}", websocket_campaign_syn
 # Collections read by campaign on GM and Live Play screens. Each gets a
 # campaign_id index at startup so campaign pages stay quick as data grows.
 CAMPAIGN_SCOPED_COLLECTIONS = (
-    "npcs", "notes", "ingame_notes", "locations", "maps", "world_maps",
+    "npcs", "notes", "ingame_notes", "in_game_notes", "locations", "maps", "world_maps",
     "local_maps", "combat_encounters", "combat_sessions", "inventory",
     "party_currency", "custom_items", "campaign_events", "location_economy",
     "handouts", "session_recaps", "calendar_events",

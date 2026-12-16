@@ -4,7 +4,6 @@ import pathlib
 import re
 
 BACKEND = pathlib.Path(__file__).resolve().parents[1]
-ROUTES = BACKEND / "routes"
 
 
 def _campaign_scoped():
@@ -28,7 +27,9 @@ def test_gm_collections_are_indexed_by_campaign():
 
 def test_every_campaign_query_has_an_index():
     queried = set()
-    for path in ROUTES.rglob("*.py"):
+    for path in BACKEND.rglob("*.py"):
+        if "tests" in path.parts or path.name == "server.py":
+            continue
         queried.update(QUERY.findall(path.read_text(encoding="utf-8")))
     missing = queried - _campaign_scoped() - OWN_INDEX - {
         "campaigns", "player_characters", "campaign_members", "campaign_settings",
