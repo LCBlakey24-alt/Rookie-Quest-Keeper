@@ -14,6 +14,9 @@ import './FloatingDiceRoller.css';
 import './FloatingDiceRollerExperience.css';
 import { characterIdFromPath } from '@/lib/characterRoute';
 import GlobalDiceSelectionWheel from '@/components/dice3d/GlobalDiceSelectionWheel';
+import DiceRollerStylePicker from '@/components/dice3d/DiceRollerStylePicker';
+import { getTowerSkinInfo } from '@/components/dice3d/towerSkinCatalog';
+import { RANDOM_TOWER_SKIN_ID, loadDiceStyle, loadTowerSkinId, subscribeDiceStyle } from '@/lib/diceStylePreference';
 import { consumePendingDiceOpen, DICE_OPEN_EVENT } from '@/lib/diceOpenRequest';
 
 const HISTORY_LIMIT = 5;
@@ -136,6 +139,13 @@ export default function FloatingDiceRoller() {
   const [rollFlicker, setRollFlicker] = useState(null);
   const [playerContext, setPlayerContext] = useState(null);
   const [dyeId, setDyeId] = useState(loadDiceDyeId);
+  // Tray or tower, shown beside the dye so the towers can be found from the
+  // roller itself rather than only in Settings.
+  const [rigChoice, setRigChoice] = useState(() => ({ style: loadDiceStyle(), towerSkin: loadTowerSkinId() }));
+  useEffect(() => subscribeDiceStyle((next) => setRigChoice({ style: next.style, towerSkin: next.towerSkin })), []);
+  const rigLabel = rigChoice.style === 'tower'
+    ? `Tower · ${rigChoice.towerSkin === RANDOM_TOWER_SKIN_ID ? 'Surprise me' : getTowerSkinInfo(rigChoice.towerSkin).name}`
+    : 'Dice tray';
   const [displayState, setDisplayState] = useState(null);
   const revealedRollIdsRef = useRef(new Set());
   const isCharacterSheet = Boolean(characterIdFromPath(location.pathname || ''));
@@ -389,6 +399,13 @@ export default function FloatingDiceRoller() {
                       onConfirm={() => setPickerStage('type')}
                     />
                   </React.Suspense>
+                  <details className="rq-floating-dice__rig" data-testid="roller-rig-choice">
+                    <summary>
+                      <span>Roll into</span>
+                      <strong data-testid="roller-rig-label">{rigLabel}</strong>
+                    </summary>
+                    <DiceRollerStylePicker compact />
+                  </details>
                 </fieldset>
               ) : (
                 <GlobalDiceSelectionWheel

@@ -310,3 +310,31 @@
     animation: none !important;
   }
 }
+
+/* Tray or tower, chosen from the roller itself. */
+.rq-floating-dice__rig {
+  margin: 10px 0 0;
+  border: 1px solid var(--guild-edge, rgba(255, 255, 255, 0.14));
+  border-radius: 8px;
+}
+.rq-floating-dice__rig > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--rq-text-muted, rgba(255, 255, 255, 0.72));
+}
+.rq-floating-dice__rig > summary strong {
+  color: var(--rq-text, #fff);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rq-floating-dice__rig > .rq-roller-style {
+  padding: 0 12px 12px;
+}
