@@ -84,21 +84,34 @@ export default function EncounterPlacement({ campaignId, scenario, combatants, o
     [combatants, sides],
   );
 
-  // Fresh tokens whenever the encounter or its map changes.
-  const scenarioKey = `${scenario?.id}|${map.width}x${map.height}|${(combatants || []).map((c) => c.id).join(',')}`;
+  // Fresh tokens whenever the encounter changes. When only the map's size
+  // changes, unsaved moves and sides are kept and re-fitted to the new grid.
+  const rosterKey = `${scenario?.id}|${(combatants || []).map((c) => c.id).join(',')}`;
+  const scenarioKey = `${rosterKey}|${map.width}x${map.height}`;
+  const rosterRef = useRef('');
+  const dirtyRef = useRef(false);
   useEffect(() => {
+    const sameRoster = rosterRef.current === rosterKey;
+    rosterRef.current = rosterKey;
+    if (sameRoster && dirtyRef.current) {
+      setTokens((prev) => encounterTokens(withSides, tokensToPlacements(prev), map.width, map.height));
+      return;
+    }
+    dirtyRef.current = false;
     setSides({});
     setTokens(encounterTokens(combatants || [], scenario?.placements, map.width, map.height));
   }, [scenarioKey]);
 
   const toggleSide = (combatant) => {
     const next = otherSide(combatantSide({ ...combatant, side: sides[combatant.id] || combatant.side }));
+    dirtyRef.current = true;
     setSides((prev) => ({ ...prev, [combatant.id]: next }));
     setTokens((prev) => prev.map((token) => (token.id === combatant.id
       ? { ...token, isEnemy: next === 'enemy', isAlly: next === 'ally' } : token)));
   };
 
   const moveToken = (id, x, y) => {
+    dirtyRef.current = true;
     setTokens((prev) => {
       if (prev.some((token) => token.id !== id && token.x === x && token.y === y)) return prev; // one per square
       return prev.map((token) => (token.id === id ? { ...token, x, y } : token));
@@ -133,6 +146,7 @@ export default function EncounterPlacement({ campaignId, scenario, combatants, o
       const response = await apiClient.put(`/campaigns/${campaignId}/combat-scenarios/${scenario.id}`, payload);
       onSaved?.(response?.data && response.data.id ? response.data : { ...scenario, ...payload });
       setSides({});
+      dirtyRef.current = false;
       toast.success(savedBattlefield ? 'Battlefield and positions saved' : 'Starting positions saved', {
         description: 'Combat will start everyone on these squares.',
       });

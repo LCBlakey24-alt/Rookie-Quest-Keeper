@@ -80,3 +80,23 @@ test('the battlefield can be changed, previewed, undone, and is only stored on s
     battlefield_mode: 'generic', terrain_type: 'grass', map_id: '', map_url: null, grid_cols: 12, grid_rows: 20,
   }));
 });
+
+test('unsaved moves and sides survive a grid size change', async () => {
+  apiClient.put.mockClear();
+  render(<EncounterPlacement campaignId="c1" scenario={scenario} combatants={withParty} />);
+  await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-size', '15x10'));
+  fireEvent.click(screen.getByTestId('side-toggle-guide'));
+  fireEvent.click(screen.getByText('move bandit'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Generic textured floor' }));
+  fireEvent.change(screen.getByLabelText('Map rows'), { target: { value: '8' } });
+  expect(screen.getByTestId('canvas')).toHaveAttribute('data-size', '30x8');
+  expect(screen.getByTestId('token-bandit')).toHaveTextContent('6,4');
+  expect(screen.getByTestId('token-guide')).toHaveAttribute('data-side', 'enemy');
+
+  fireEvent.click(screen.getByTestId('save-placements'));
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+  const body = apiClient.put.mock.calls[0][1];
+  expect(body.placements).toEqual(expect.arrayContaining([{ id: 'bandit', col: 6, row: 4 }]));
+  expect(body.combatants[1]).toEqual(expect.objectContaining({ side: 'enemy' }));
+});
