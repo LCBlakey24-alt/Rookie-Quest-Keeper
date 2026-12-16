@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Command, FileText, MapPin, ScrollText, Search, Swords, UserRound, X } from 'lucide-react';
-import { FINDER_KINDS, loadCampaignRecords } from '@/lib/campaignRecords';
+import { FINDER_KINDS, loadCampaignRecords, recentRecords } from '@/lib/campaignRecords';
 import { mentionMatches } from '@/lib/mentions';
 import { requestPrepFocus } from '@/lib/prepFocus';
 import { findCampaignTools } from './campaignToolSearch';
@@ -23,10 +23,13 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
   const inputRef = useRef(null);
   const [records, setRecords] = useState(null);
   const tools = useMemo(() => findCampaignTools(query), [query]);
-  const recordMatches = useMemo(
-    () => (records && query.trim().length >= 2 ? mentionMatches(records, query, 6) : []),
-    [records, query],
-  );
+  // With nothing typed, the records edited most recently are one tap away.
+  const showingRecent = !query.trim();
+  const recordMatches = useMemo(() => {
+    if (!records) return [];
+    if (showingRecent) return recentRecords(records, 5);
+    return query.trim().length >= 2 ? mentionMatches(records, query, 6) : [];
+  }, [records, query, showingRecent]);
   const matches = useMemo(() => [
     ...tools.map((tab) => ({ key: `tool-${tab.id}`, tab: tab.id, tool: tab })),
     ...recordMatches.map((row) => ({ key: `record-${row.kind}-${row.id || row.name}`, tab: FINDER_KINDS[row.kind].tab, record: row })),
@@ -172,7 +175,7 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
                 const highlighted = index === activeIndex ? ' is-highlighted' : '';
                 const heading = item.record && index === tools.length ? (
                   <div className="rqk-tool-finder-section-title rqk-tool-finder-section-title--inner" key="records-title">
-                    <span>In this campaign</span>
+                    <span>{showingRecent ? 'Recently edited' : 'In this campaign'}</span>
                     <span>{recordMatches.length} {recordMatches.length === 1 ? 'record' : 'records'}</span>
                   </div>
                 ) : null;

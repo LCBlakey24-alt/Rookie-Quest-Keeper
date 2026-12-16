@@ -1,5 +1,5 @@
 import apiClient from '@/lib/apiClient';
-import { buildMentionIndex } from '@/lib/mentions';
+import { buildMentionIndex, editedAt } from '@/lib/mentions';
 
 /**
  * What the campaign finders can find, where each kind opens in Creation Mode
@@ -18,7 +18,7 @@ const clean = (value) => String(value ?? '').trim();
 
 function extraRows(kind, records, nameOf) {
   return (Array.isArray(records) ? records : [])
-    .map((record) => ({ kind, id: record?.id, name: clean(nameOf(record)) }))
+    .map((record) => ({ kind, id: record?.id, name: clean(nameOf(record)), updated: editedAt(record) }))
     .filter((row) => row.name && row.name.length <= 120);
 }
 
@@ -39,4 +39,15 @@ export async function loadCampaignRecords(campaignId, client = apiClient) {
     ...extraRows('encounter', encounters.filter((encounter) => !encounter?.legacy), (encounter) => encounter?.name),
     ...extraRows('handout', handouts, (handout) => handout?.title || handout?.name),
   ];
+}
+
+/**
+ * The records edited most recently, newest first. Records with no edit time
+ * are left out rather than guessed at.
+ */
+export function recentRecords(records, limit = 5) {
+  return (Array.isArray(records) ? records : [])
+    .filter((row) => row?.updated && !Number.isNaN(Date.parse(row.updated)))
+    .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
+    .slice(0, limit);
 }
