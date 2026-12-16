@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from io import BytesIO
+import json
 import re
 from typing import Any
 
@@ -62,6 +63,92 @@ DEFAULT_MONTHS = [
         ("September", 30), ("October", 31), ("November", 30), ("December", 31),
     ]
 ]
+
+
+# Text boxes Rook may suggest for a workbook record before it is imported.
+# Only boxes the GM left blank are offered, and only these: names, numbers,
+# links and stat blocks stay exactly as the GM wrote them.
+ROOK_FILLABLE = {
+    "NPC": ("role", "race", "alignment", "description", "appearance", "personality", "backstory"),
+    "LOCATION": ("location_type", "description", "notes"),
+    "QUEST": ("summary", "hook", "gm_notes"),
+}
+MAX_ROOK_RECORDS = 100
+MAX_ROOK_VALUE = 4000
+CONTEXT_PREVIEW = 600
+
+
+def _blank(value: Any) -> bool:
+    return not str(value or "").strip()
+
+
+def rook_fillable_records(records: dict) -> list[dict]:
+    """Records with blank boxes Rook could suggest, and the GM's own text as context."""
+    found = []
+    for section, fields in ROOK_FILLABLE.items():
+        for index, raw in enumerate(records.get(section, []) or []):
+            blank = [field for field in fields if _blank(raw.get(field))]
+            if not blank:
+                continue
+            context = {
+                key: str(value)[:CONTEXT_PREVIEW]
+                for key, value in raw.items()
+                if isinstance(value, str) and value.strip() and key in fields + (IDENTITY[section],)
+            }
+            found.append({
+                "section": section, "index": index,
+                "name": str(raw.get(IDENTITY[section]) or "").strip(),
+                "blank": blank, "values": context,
+            })
+            if len(found) >= MAX_ROOK_RECORDS:
+                return found
+    return found
+
+
+def parse_rook_additions(text: str) -> list[dict]:
+    if not isinstance(text, str) or not text.strip():
+        return []
+    try:
+        additions = json.loads(text)
+    except ValueError as exc:
+        raise WorkbookError("Rook's suggestions could not be read. Ask Rook again or import without them.") from exc
+    if not isinstance(additions, list) or len(additions) > MAX_ROOK_RECORDS:
+        raise WorkbookError("Rook's suggestions could not be read. Ask Rook again or import without them.")
+    return additions
+
+
+def apply_rook_additions(records: dict, additions: list[dict]) -> int:
+    """Copy accepted suggestions into blank boxes only. Returns how many were used.
+
+    A box the GM typed in is never changed, whatever the request says. If the
+    record no longer matches (a different file, or the order changed) the
+    import stops rather than putting text on the wrong record.
+    """
+    applied = 0
+    for addition in additions:
+        if not isinstance(addition, dict):
+            raise WorkbookError("Rook's suggestions could not be read. Ask Rook again or import without them.")
+        section = addition.get("section")
+        allowed = ROOK_FILLABLE.get(section)
+        index = addition.get("index")
+        rows = records.get(section, []) or []
+        if not allowed or not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(rows):
+            raise WorkbookError("Rook's suggestions don't match this workbook. Preview it again.")
+        raw = rows[index]
+        name = str(raw.get(IDENTITY[section]) or "").strip()
+        if name.casefold() != str(addition.get("name") or "").strip().casefold():
+            raise WorkbookError("Rook's suggestions don't match this workbook. Preview it again.")
+        fields = addition.get("fields")
+        if not isinstance(fields, dict):
+            raise WorkbookError("Rook's suggestions could not be read. Ask Rook again or import without them.")
+        for field, value in fields.items():
+            if field not in allowed or not isinstance(value, str) or not value.strip():
+                continue
+            if not _blank(raw.get(field)):
+                continue  # the GM's own text always wins
+            raw[field] = value.strip()[:MAX_ROOK_VALUE]
+            applied += 1
+    return applied
 
 
 def _integer(value: str | None, field: str, default: int, lower: int, upper: int) -> int:
@@ -447,12 +534,14 @@ async def _already_in_campaign(campaign_id: str, prepared: dict) -> dict:
 async def preview_campaign_workbook(
     file: UploadFile = File(...),
     campaign_id: str = Form(""),
+    rook_additions: str = Form(""),
     username: str = Depends(get_current_user),
 ):
     if campaign_id:
         await verify_campaign_ownership(campaign_id, username)
     try:
         parsed = _parse_upload(file, await _file_payload(file))
+        rook_applied = apply_rook_additions(parsed["records"], parse_rook_additions(rook_additions))
         stored_calendar = await db.calendars.find_one({"campaign_id": campaign_id}, {"_id": 0}) if campaign_id else None
         prepared = _prepare(parsed, campaign_id or "preview", stored_calendar)
         if not campaign_id and not (parsed["records"].get("CAMPAIGN") or [{}])[0].get("name"):
@@ -471,6 +560,8 @@ async def preview_campaign_workbook(
             "target": "existing" if campaign_id else "new",
             "already_in_campaign": await _already_in_campaign(campaign_id, prepared),
             "warnings": warnings,
+            "rook_fillable": rook_fillable_records(parsed["records"]),
+            "rook_applied": rook_applied,
         }
     except (WorkbookError, ValidationError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -480,12 +571,16 @@ async def preview_campaign_workbook(
 async def import_campaign_workbook(
     file: UploadFile = File(...),
     campaign_id: str = Form(""),
+    rook_additions: str = Form(""),
     username: str = Depends(get_current_user),
 ):
     if campaign_id:
         await verify_campaign_ownership(campaign_id, username)
     try:
         parsed = _parse_upload(file, await _file_payload(file))
+        # Suggestions the GM accepted in the preview. They are re-checked here
+        # against the same file: blank boxes only, allowed boxes only.
+        rook_applied = apply_rook_additions(parsed["records"], parse_rook_additions(rook_additions))
         stored_calendar = await db.calendars.find_one({"campaign_id": campaign_id}, {"_id": 0}) if campaign_id else None
         prepared = _prepare(parsed, campaign_id or "preview", stored_calendar)
         if not campaign_id and not prepared["campaign"].get("name"):
@@ -557,6 +652,7 @@ async def import_campaign_workbook(
             "campaign_id": campaign_id, "created_campaign": created_campaign,
             "created": dict(counts), "skipped": dict(skipped),
             "skipped_existing_calendar": skipped_calendar,
+            "rook_applied": rook_applied,
             "message": "Workbook imported without replacing existing campaign records.",
         }
     except Exception:
