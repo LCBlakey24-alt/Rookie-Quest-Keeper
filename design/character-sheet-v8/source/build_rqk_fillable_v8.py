@@ -10,7 +10,7 @@ Usage (from anywhere):
 DIR defaults to design/character-sheet-v8 (artifacts/, field-maps/, previews/).
 Needs PyMuPDF 1.24.x (2.x nests the dotted field names into a field hierarchy,
 which V7 does not have; the build refuses that output) and Pillow, Inter in /usr/share/fonts/opentype/inter (or set
-RQK_INTER_DIR) and the repo logo frontend/public/brand/rqk-hex-logo.png.
+RQK_INTER_DIR) and the repo logo frontend/public/brand/rqk-symbol.png (the campaign book).
 """
 from pathlib import Path
 import argparse, io, os, json, math, sys
@@ -23,12 +23,12 @@ import build_rqk_fillable_v6 as v6
 
 V8_DIR=HERE.parent
 REPO=V8_DIR.parent.parent
-LOGO=REPO/'frontend'/'public'/'brand'/'rqk-hex-logo.png'
+LOGO=REPO/'frontend'/'public'/'brand'/'rqk-symbol.png'
 assert LOGO.is_file(), f'RQK logo missing: {LOGO}'
 LOGO_MAX_PX=600
 
 def logo_png(mono):
-    """Current gold/ember hex badge, downscaled; greyscale made at build time for BW."""
+    """Current campaign book logo, downscaled; greyscale made at build time for BW."""
     im=Image.open(LOGO).convert('RGBA')
     im.thumbnail((LOGO_MAX_PX,LOGO_MAX_PX),Image.Resampling.LANCZOS)
     if mono:
@@ -40,9 +40,9 @@ def logo_png(mono):
 
 _LOGO_XREF={}
 def insert_logo(p,mono):
-    # Embed the badge once per document and reuse it on every page.
+    # Embed the logo once per document and reuse it on every page.
     key=(id(p.parent),mono)
-    rect=fitz.Rect(27,1,89,74)
+    rect=fitz.Rect(27,8,89,67)
     if key in _LOGO_XREF:
         p.insert_image(rect,xref=_LOGO_XREF[key],keep_proportion=True,overlay=True)
     else:

@@ -106,10 +106,11 @@ In code, use `BrandMiniLogo` and the constants in
   `rqk-logo-mini*`, `keeper-*` or `rookie-quest-keeper-*` files, or the rook
   and shield files.
 
-### Still showing the old badge
+### Character sheets
 
-- The printed and exported character sheets (`design/character-sheet-v8/`)
-  embed the hexagon badge. They need re-building with `rqk-logo-light.svg`.
+- The printed and exported character sheets (`design/character-sheet-v8/`
+  and the app's copies in `frontend/public/pdf-templates/`) were re-built on
+  16 December 2026 with the campaign book (`rqk-symbol.png`) in the header.
 
 ## Shapes and layout
 
