@@ -6,9 +6,17 @@ import {
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
 import { takePrepFocus } from '@/lib/prepFocus';
+import RookFormFillPanel from '@/components/RookFormFillPanel';
 
 const STATUS_OPTIONS = ['draft', 'available', 'active', 'completed', 'failed', 'archived'];
 const OPEN_STATUSES = new Set(['draft', 'available', 'active']);
+// The quest boxes Rook may draft. Status, objectives and links stay the GM's call.
+export const QUEST_ROOK_FIELDS = [
+  { name: 'title', label: 'Quest title', type: 'text' },
+  { name: 'summary', label: 'Short GM summary', type: 'text' },
+  { name: 'hook', label: 'Hook / how players find it', type: 'text' },
+  { name: 'gm_notes', label: 'GM notes', type: 'textarea' },
+];
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 const rq = {
   bg: 'var(--rq-bg-main)', panel: 'var(--rq-bg-panel)', card: 'var(--rq-card)', hover: 'var(--rq-card-hover)',
@@ -235,11 +243,25 @@ export default function QuestManagerV3({ campaignId, onOpenTab, onQuestsChange }
       {showCreate && (
         <section style={createStyle}>
           <div style={twoColumnStyle}>
-            <input value={draft.title} onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))} placeholder="Quest title" style={inputStyle} />
+            <input aria-label="New quest title" value={draft.title} onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))} placeholder="Quest title" style={inputStyle} />
             <select aria-label="New quest status" value={draft.status} onChange={event => setDraft(prev => ({ ...prev, status: event.target.value }))} style={selectStyle}>{STATUS_OPTIONS.map(status => <option key={status} value={status}>{nice(status)}</option>)}</select>
           </div>
-          <input value={draft.summary} onChange={event => setDraft(prev => ({ ...prev, summary: event.target.value }))} placeholder="Short GM summary" style={inputStyle} />
-          <input value={draft.hook} onChange={event => setDraft(prev => ({ ...prev, hook: event.target.value }))} placeholder="Hook / how players find it" style={inputStyle} />
+          <input aria-label="New quest summary" value={draft.summary} onChange={event => setDraft(prev => ({ ...prev, summary: event.target.value }))} placeholder="Short GM summary" style={inputStyle} />
+          <input aria-label="New quest hook" value={draft.hook} onChange={event => setDraft(prev => ({ ...prev, hook: event.target.value }))} placeholder="Hook / how players find it" style={inputStyle} />
+          <textarea aria-label="New quest GM notes" value={draft.gm_notes} onChange={event => setDraft(prev => ({ ...prev, gm_notes: event.target.value }))} placeholder="GM notes (optional)" style={{ ...inputStyle, minHeight: 72, resize: 'vertical' }} />
+          <details data-testid="quest-rook-help">
+            <summary style={{ cursor: 'pointer', padding: '12px 0', fontWeight: 700, fontSize: 13 }}>Ask Rook to help</summary>
+            <RookFormFillPanel
+              title="Ask Rook for a quest draft"
+              helperText="Rook drafts only the boxes you choose. Nothing is created until you press Create."
+              section="gm_quest"
+              campaignId={campaignId}
+              fields={QUEST_ROOK_FIELDS}
+              currentValues={draft}
+              onApply={patch => setDraft(prev => ({ ...prev, ...patch }))}
+              placeholder="Example: A missing caravan, a rival guild covering it up, and a clue that points to the old mill…"
+            />
+          </details>
           <div style={buttonRowStyle}><button type="button" onClick={() => setShowCreate(false)} style={secondaryButtonStyle}>Cancel</button><button type="button" disabled={saving || !draft.title.trim()} onClick={createQuest} style={primaryButtonStyle}>Create</button></div>
         </section>
       )}
