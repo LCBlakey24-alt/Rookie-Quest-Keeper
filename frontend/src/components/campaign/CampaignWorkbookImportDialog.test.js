@@ -139,4 +139,54 @@ describe('CampaignWorkbookImportDialog', () => {
     expect(result).toHaveTextContent('Nothing new to add');
     expect(result).toHaveTextContent('Skipped, already in the campaign: People 2 · Quests 1');
   });
+
+  test('Rook suggests text for blank boxes, and only the picked ones go with the import', async () => {
+    apiClient.post.mockImplementation((url, body) => {
+      if (url === '/campaign-workbook/preview') {
+        return Promise.resolve({ data: {
+          counts: { NPC: 1 }, total_records: 1, target: 'existing', warnings: [],
+          rook_fillable: [{ section: 'NPC', index: 0, name: 'Mara Quill', blank: ['personality', 'backstory'], fingerprint: 'abc123', values: { name: 'Mara Quill', role: 'Innkeeper' } }],
+        } });
+      }
+      if (url === '/rook/form-fill') {
+        return Promise.resolve({ data: { suggestions: { personality: 'Warm but watchful.', backstory: 'Ran the inn for years.', race: 'Not asked for' } } });
+      }
+      return Promise.resolve({ data: { campaign_id: 'camp-123', created: { NPC: 1 }, rook_applied: 1 } });
+    });
+    render(<CampaignWorkbookImportDialog campaignId="camp-123" campaignName="The Sky Roads" onImported={jest.fn()} onClose={jest.fn()} />);
+    confirmRights();
+    fireEvent.change(screen.getByLabelText('Completed workbook (.docx or .md)'), { target: { files: [uploadFile()] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask Rook to fill blank boxes for Mara Quill' }));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/rook/form-fill', expect.anything(), expect.anything()));
+    const request = apiClient.post.mock.calls.find(([url]) => url === '/rook/form-fill')[1];
+    expect(request).toEqual(expect.objectContaining({ section: 'gm_npc', campaign_id: 'camp-123', only_empty: true, current_values: { name: 'Mara Quill', role: 'Innkeeper' } }));
+    expect(request.fields.map((field) => field.name)).toEqual(['personality', 'backstory']);
+
+    expect(await screen.findByText('Warm but watchful.')).toBeInTheDocument();
+    expect(screen.queryByText('Not asked for')).not.toBeInTheDocument();
+    const use = screen.getByRole('button', { name: "Use Rook's personality for Mara Quill" });
+    expect(use).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(use);
+    expect(screen.getByRole('button', { name: "Stop using Rook's personality for Mara Quill" })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm import' }));
+    expect(await screen.findByTestId('workbook-result')).toHaveTextContent('filled 1 blank box');
+    const sent = apiClient.post.mock.calls.find(([url]) => url === '/campaign-workbook/import')[1];
+    expect(JSON.parse(sent.get('rook_additions'))).toEqual([
+      { section: 'NPC', index: 0, name: 'Mara Quill', fingerprint: 'abc123', fields: { personality: 'Warm but watchful.' } },
+    ]);
+  });
+
+  test('an import without picked Rook suggestions sends none', async () => {
+    render(<CampaignWorkbookImportDialog campaignId="camp-123" campaignName="The Sky Roads" onImported={jest.fn()} onClose={jest.fn()} />);
+    confirmRights();
+    fireEvent.change(screen.getByLabelText('Completed workbook (.docx or .md)'), { target: { files: [uploadFile()] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm import' }));
+    await screen.findByTestId('workbook-result');
+    expect(screen.queryByTestId('workbook-rook')).not.toBeInTheDocument();
+    expect(apiClient.post.mock.calls[1][1].get('rook_additions')).toBeNull();
+  });
 });
