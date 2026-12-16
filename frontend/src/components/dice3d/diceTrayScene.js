@@ -53,6 +53,7 @@ import { TOWER, TOWER_LIMITS, addTowerColliders, inTray, isTowerRig, towerShapeO
 import { buildTower } from './towerSkins';
 import { createTrayLife } from './trayLife';
 import { createDieEffect, prefersReducedMotion } from './diceEffects';
+import { buildLogoTray, hexWallPlanes, trayFraming } from './logoTray';
 
 const TRAY_HALF = 3.5;
 
@@ -128,6 +129,8 @@ const TOWER_CENTRE_TRIES = 3;
 const TOWER_STUCK_STEPS = 600;
 /** Milliseconds of each frame a tower may spend planning its throw. */
 const PLAN_BUDGET_MS = 8;
+/** Extra seeds the tray tries when every normal attempt left a die cocked. */
+const TRAY_EXTRA_ATTEMPTS = 4;
 /**
  * How far from the middle a die may finish, and how many throws to try.
  *
@@ -168,6 +171,18 @@ function trayWorld(rig = 'tray') {
 
   const tower = isTowerRig(rig);
   addPlane([0, 0, 0], [-Math.PI / 2, 0, 0]);                    // floor
+  if (!tower) {
+    // The tray is the RQK badge: six walls standing on a point, which the
+    // dice bang off on their way in. The lid stops a wild throw escaping.
+    addPlane([0, WALL_HEIGHT, 0], [Math.PI / 2, 0, 0]);
+    hexWallPlanes().forEach(({ position, normal }) => {
+      const body = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
+      body.position.set(...position);
+      body.quaternion.setFromVectors(new CANNON.Vec3(0, 0, 1), new CANNON.Vec3(...normal));
+      world.addBody(body);
+    });
+    return world;
+  }
   // The tower is taller than the tray's lid, so its lid sits above the tube.
   addPlane([0, tower ? TOWER.top + 14 : WALL_HEIGHT, 0], [Math.PI / 2, 0, 0]); // ceiling
   addPlane([-TRAY_HALF, 0, 0], [0, Math.PI / 2, 0]);            // left
@@ -233,8 +248,9 @@ function throwBodies(world, specs, random, rig = 'tray') {
     // tray, so they rumble off the walls on the way in and come to rest near
     // the centre where they can be read, rather than piling into a corner.
     const lane = specs.length === 1 ? 0 : (index / (specs.length - 1) - 0.5) * 2;
-    const startX = lane * TRAY_HALF * 0.5 + (random() - 0.5) * 0.8;
-    const startZ = -TRAY_HALF * 0.72 + (random() - 0.5) * 0.5;
+    // Starts sit well inside the hexagon's slanted back walls.
+    const startX = lane * TRAY_HALF * 0.35 + (random() - 0.5) * 0.5;
+    const startZ = -TRAY_HALF * 0.5 + (random() - 0.5) * 0.4;
     body.position.set(startX, WALL_HEIGHT * 0.46 + random() * 1.2, startZ);
 
     body.quaternion.setFromEuler(random() * Math.PI * 2, random() * Math.PI * 2, random() * Math.PI * 2);
@@ -401,6 +417,17 @@ export function* planThrowSteps(specs, baseSeed, rig = 'tray') {
     if (landedCentrally(outcome.positions) && outcome.steps <= quickSteps) return build(seed, outcome.faces, outcome.positions);
     if (!reserve) reserve = build(seed, outcome.faces, outcome.positions);
     if (tower && attempt >= TOWER_CENTRE_TRIES - 1) return reserve;
+  }
+
+  // A big pool now and then leaves a die leaning on a wall or another die
+  // in every attempt. Rather than drop to the flat card, the tray tries a
+  // few more seeds; this only costs time in that rare case.
+  if (!reserve && !tower) {
+    for (let extra = 0; extra < TRAY_EXTRA_ATTEMPTS; extra += 1) {
+      const seed = baseSeed + (attempts + extra) * 7919;
+      const outcome = yield* simulateThrowSteps(specs, seed, rig);
+      if (outcome) return build(seed, outcome.faces, outcome.positions);
+    }
   }
 
   return reserve;
@@ -620,8 +647,14 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
   // A starting view; roll() reframes per throw from where the dice land.
   const FOV = 35;
   const camera = new PerspectiveCamera(FOV, 1, 0.1, 100);
-  camera.position.set(0, 9.2, 2.9);
-  camera.lookAt(0, 0, 0);
+  if (tower) {
+    camera.position.set(0, 9.2, 2.9);
+    camera.lookAt(0, 0, 0);
+  } else {
+    const shot = trayFraming(FOV, 1, frameScale);
+    camera.position.set(...shot.position);
+    camera.lookAt(...shot.target);
+  }
 
   // Three-point lighting. The key models the facets, the violet fill
   // keeps the shadowed sides from going black, and the rim picks out the
@@ -660,6 +693,12 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+  // The tray rig rolls into the RQK badge tray; the tower brings its own.
+  const logoTray = tower ? null : buildLogoTray({ loadLogo: floorLogo });
+  if (logoTray) {
+    floor.visible = false;
+    scene.add(logoTray.group);
+  }
 
   // The faded logo, drawn before (and just under) the shadow floor. It only
   // appears once its image has loaded; a failed load leaves a plain tray.
@@ -687,7 +726,7 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
   let world = null;
   let disposed = false;
   let logoTexture = null;
-  if (floorLogo) {
+  if (floorLogo && tower) {
     new TextureLoader().load(FLOOR_LOGO_URL, (texture) => {
       if (disposed) { texture.dispose(); return; }
       texture.colorSpace = SRGBColorSpace;
@@ -718,6 +757,13 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    // The tray's view is fixed, but fitted to the canvas's shape.
+    if (!tower) aimAt(trayFraming(FOV, camera.aspect, frameScale));
+  }
+
+  function aimAt(shot) {
+    camera.position.set(...shot.position);
+    camera.lookAt(...shot.target);
   }
 
   /**
@@ -776,7 +822,11 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
     clearDice();
     if (frame) cancelAnimationFrame(frame);
 
-    const framing = cameraFraming(plan.positions, FOV, { aspect: camera.aspect, scale: frameScale });
+    // The tray is always seen from the same place; the tower still comes
+    // down to wherever its dice settled.
+    const framing = tower
+      ? cameraFraming(plan.positions, FOV, { aspect: camera.aspect, scale: frameScale })
+      : trayFraming(FOV, camera.aspect, frameScale);
     // The tower opens on a wide shot of the whole tower, then the camera
     // closes in on the top as the dice drop; the tray goes straight to the dice.
     const opening = tower ? towerWideShot(FOV, camera.aspect) : framing;
@@ -1017,6 +1067,7 @@ export function createDiceTray({ canvas, palette, frameScale = 1, floorLogo = tr
     trayLife.dispose();
     floor.geometry.dispose();
     floor.material.dispose();
+    logoTray?.dispose();
     logo.geometry.dispose();
     logoTexture?.dispose();
     logoMaterial.dispose();
