@@ -77,11 +77,16 @@ describe('choosing a dice tower from the roller', () => {
   test('the roller shows tray or tower and lets you pick a tower design', async () => {
     await openPanel();
     expect(screen.getByTestId('roller-rig-label')).toHaveTextContent('Dice tray');
+    expect(screen.queryByTestId('roller-rig-sheet')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('roller-rig-choice'));
+    expect(screen.getByTestId('roller-rig-choice')).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(screen.getByTestId('dice-style-tower'));
     expect(loadDiceStyle()).toBe('tower');
     expect(screen.getByTestId('roller-rig-label')).toHaveTextContent(/^Tower · /);
     fireEvent.click(screen.getByTestId('tower-skin-surprise'));
     expect(loadTowerSkinId()).toBe('surprise');
     expect(screen.getByTestId('roller-rig-label')).toHaveTextContent('Tower · Surprise me');
+    fireEvent.click(screen.getByTestId('roller-rig-done'));
+    expect(screen.queryByTestId('roller-rig-sheet')).not.toBeInTheDocument();
   });
 });

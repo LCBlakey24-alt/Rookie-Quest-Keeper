@@ -143,6 +143,8 @@ export default function FloatingDiceRoller() {
   // roller itself rather than only in Settings.
   const [rigChoice, setRigChoice] = useState(() => ({ style: loadDiceStyle(), towerSkin: loadTowerSkinId() }));
   useEffect(() => subscribeDiceStyle((next) => setRigChoice({ style: next.style, towerSkin: next.towerSkin })), []);
+  const [rigOpen, setRigOpen] = useState(false);
+  useEffect(() => { if (!open) setRigOpen(false); }, [open]);
   const rigLabel = rigChoice.style === 'tower'
     ? `Tower · ${rigChoice.towerSkin === RANDOM_TOWER_SKIN_ID ? 'Surprise me' : getTowerSkinInfo(rigChoice.towerSkin).name}`
     : 'Dice tray';
@@ -352,6 +354,17 @@ export default function FloatingDiceRoller() {
               <strong>DICE ROLLER</strong>
               <span>Quick rolls for checks, saves, damage, and table chaos.</span>
             </div>
+            <button
+              type="button"
+              className="rq-floating-dice__rig-toggle"
+              data-testid="roller-rig-choice"
+              aria-expanded={rigOpen}
+              aria-controls="rq-roller-rig-sheet"
+              onClick={() => setRigOpen((value) => !value)}
+            >
+              <span>Roll into</span>
+              <strong data-testid="roller-rig-label">{rigLabel}</strong>
+            </button>
             <button type="button" className="rq-floating-dice__close" data-testid="dice-roller-close" aria-label="Close dice roller" onClick={() => setOpen(false)}>
               <X size={16} />
             </button>
@@ -399,13 +412,6 @@ export default function FloatingDiceRoller() {
                       onConfirm={() => setPickerStage('type')}
                     />
                   </React.Suspense>
-                  <details className="rq-floating-dice__rig" data-testid="roller-rig-choice">
-                    <summary>
-                      <span>Roll into</span>
-                      <strong data-testid="roller-rig-label">{rigLabel}</strong>
-                    </summary>
-                    <DiceRollerStylePicker compact />
-                  </details>
                 </fieldset>
               ) : (
                 <GlobalDiceSelectionWheel
@@ -449,6 +455,17 @@ export default function FloatingDiceRoller() {
             </details>
           </div>
         </section>
+          {rigOpen && (
+            // A sheet of its own, so every tower and camera choice can be
+            // scrolled to on a short or landscape screen.
+            <section id="rq-roller-rig-sheet" className="rq-floating-dice__rig-sheet" data-testid="roller-rig-sheet" aria-label="Tray or tower">
+              <header>
+                <strong>Roll into</strong>
+                <button type="button" onClick={() => setRigOpen(false)} data-testid="roller-rig-done">Done</button>
+              </header>
+              <DiceRollerStylePicker compact />
+            </section>
+          )}
         </div>,
         document.body,
       )}
