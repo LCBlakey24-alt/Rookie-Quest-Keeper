@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from io import BytesIO
+import hashlib
 import json
 import re
 from typing import Any
@@ -82,6 +83,12 @@ def _blank(value: Any) -> bool:
     return not str(value or "").strip()
 
 
+def record_fingerprint(raw: dict) -> str:
+    """A short hash of a parsed record, so suggestions stay on the record the GM reviewed."""
+    text = json.dumps(raw, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 def rook_fillable_records(records: dict) -> list[dict]:
     """Records with blank boxes Rook could suggest, and the GM's own text as context."""
     found = []
@@ -99,6 +106,7 @@ def rook_fillable_records(records: dict) -> list[dict]:
                 "section": section, "index": index,
                 "name": str(raw.get(IDENTITY[section]) or "").strip(),
                 "blank": blank, "values": context,
+                "fingerprint": record_fingerprint(raw),
             })
             if len(found) >= MAX_ROOK_RECORDS:
                 return found
@@ -124,6 +132,13 @@ def apply_rook_additions(records: dict, additions: list[dict]) -> int:
     record no longer matches (a different file, or the order changed) the
     import stops rather than putting text on the wrong record.
     """
+    # Fingerprints come from the file as parsed, before any suggestion lands,
+    # so two additions for one record both still match.
+    fingerprints = {
+        (section, index): record_fingerprint(raw)
+        for section in ROOK_FILLABLE
+        for index, raw in enumerate(records.get(section, []) or [])
+    }
     applied = 0
     for addition in additions:
         if not isinstance(addition, dict):
@@ -136,7 +151,10 @@ def apply_rook_additions(records: dict, additions: list[dict]) -> int:
             raise WorkbookError("Rook's suggestions don't match this workbook. Preview it again.")
         raw = rows[index]
         name = str(raw.get(IDENTITY[section]) or "").strip()
-        if name.casefold() != str(addition.get("name") or "").strip().casefold():
+        if (
+            name.casefold() != str(addition.get("name") or "").strip().casefold()
+            or addition.get("fingerprint") != fingerprints[(section, index)]
+        ):
             raise WorkbookError("Rook's suggestions don't match this workbook. Preview it again.")
         fields = addition.get("fields")
         if not isinstance(fields, dict):
@@ -542,6 +560,8 @@ async def preview_campaign_workbook(
     try:
         parsed = _parse_upload(file, await _file_payload(file))
         rook_applied = apply_rook_additions(parsed["records"], parse_rook_additions(rook_additions))
+        # Fingerprinted before anything below can touch the records, to match the import.
+        rook_fillable = rook_fillable_records(parsed["records"])
         stored_calendar = await db.calendars.find_one({"campaign_id": campaign_id}, {"_id": 0}) if campaign_id else None
         prepared = _prepare(parsed, campaign_id or "preview", stored_calendar)
         if not campaign_id and not (parsed["records"].get("CAMPAIGN") or [{}])[0].get("name"):
@@ -560,7 +580,7 @@ async def preview_campaign_workbook(
             "target": "existing" if campaign_id else "new",
             "already_in_campaign": await _already_in_campaign(campaign_id, prepared),
             "warnings": warnings,
-            "rook_fillable": rook_fillable_records(parsed["records"]),
+            "rook_fillable": rook_fillable,
             "rook_applied": rook_applied,
         }
     except (WorkbookError, ValidationError, ValueError) as exc:

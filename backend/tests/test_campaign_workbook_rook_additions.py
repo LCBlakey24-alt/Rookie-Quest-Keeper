@@ -28,6 +28,10 @@ def records():
     }
 
 
+def fp(section, index):
+    return wb.record_fingerprint(records()[section][index])
+
+
 def test_lists_only_records_with_blank_text_boxes_and_the_gms_text_as_context():
     found = wb.rook_fillable_records(records())
     assert [(row["section"], row["index"]) for row in found] == [("NPC", 0), ("NPC", 1), ("LOCATION", 0), ("QUEST", 0)]
@@ -38,15 +42,18 @@ def test_lists_only_records_with_blank_text_boxes_and_the_gms_text_as_context():
     assert "strength" not in first["blank"] and "strength" not in first["values"]
     assert first["values"]["role"] == "Innkeeper"
     assert found[2]["blank"] == ["notes"]
+    # Same name, different record: different fingerprints.
+    assert found[0]["fingerprint"] != found[1]["fingerprint"]
 
 
 def test_fills_blank_boxes_and_never_changes_typed_ones():
     data = records()
     applied = wb.apply_rook_additions(data, [
-        {"section": "NPC", "index": 0, "name": "mara quill", "fields": {
+        {"section": "NPC", "index": 0, "name": "mara quill", "fingerprint": fp("NPC", 0), "fields": {
             "description": "Tall, ink-stained.", "role": "Mayor", "strength": "20", "notes": "x",
         }},
-        {"section": "QUEST", "index": 0, "name": "The Vault", "fields": {"summary": "Find it.", "hook": "Other"}},
+        {"section": "QUEST", "index": 0, "name": "The Vault", "fingerprint": fp("QUEST", 0),
+         "fields": {"summary": "Find it.", "hook": "Other"}},
     ])
     assert applied == 2
     assert data["NPC"][0]["description"] == "Tall, ink-stained."
@@ -63,7 +70,10 @@ def test_fills_blank_boxes_and_never_changes_typed_ones():
     {"section": "NPC", "index": 9, "name": "Mara Quill", "fields": {"description": "x"}},
     {"section": "LOOT", "index": 0, "name": "Lantern", "fields": {"description": "x"}},
     {"section": "NPC", "index": True, "name": "Mara Quill", "fields": {"description": "x"}},
-    {"section": "NPC", "index": 0, "name": "Mara Quill", "fields": "description"},
+    {"section": "NPC", "index": 0, "name": "Mara Quill", "fingerprint": "x", "fields": "description"},
+    # The file was reordered: index 0 is now the other Mara Quill.
+    {"section": "NPC", "index": 0, "name": "Mara Quill", "fingerprint": fp("NPC", 1), "fields": {"description": "x"}},
+    {"section": "NPC", "index": 0, "name": "Mara Quill", "fields": {"description": "x"}},
 ])
 def test_suggestions_that_do_not_match_this_workbook_stop_the_import(addition):
     data = records()
@@ -84,7 +94,8 @@ def test_reading_the_form_field():
 
 def test_long_suggestions_are_trimmed():
     data = records()
-    wb.apply_rook_additions(data, [{"section": "LOCATION", "index": 0, "name": "Balderin", "fields": {"notes": "y" * 9000}}])
+    wb.apply_rook_additions(data, [{"section": "LOCATION", "index": 0, "name": "Balderin",
+                                     "fingerprint": fp("LOCATION", 0), "fields": {"notes": "y" * 9000}}])
     assert len(data["LOCATION"][0]["notes"]) == wb.MAX_ROOK_VALUE
 
 
@@ -115,7 +126,9 @@ def test_import_saves_accepted_suggestions_and_keeps_typed_text(monkeypatch):
     monkeypatch.setattr(wb, "db", SimpleNamespace(calendars=SimpleNamespace(find_one=none)))
 
     text = b"# NPC\nName: Mara Quill\nRole: Innkeeper\n"
-    additions = json.dumps([{"section": "NPC", "index": 0, "name": "Mara Quill",
+    parsed = wb._parse_upload(UploadFile(file=BytesIO(text), filename="prep.md"), text)
+    (offer,) = wb.rook_fillable_records(parsed["records"])
+    additions = json.dumps([{"section": "NPC", "index": 0, "name": "Mara Quill", "fingerprint": offer["fingerprint"],
                              "fields": {"description": "Ink-stained hands.", "role": "Mayor"}}])
     result = asyncio.run(wb.import_campaign_workbook(
         file=UploadFile(file=BytesIO(text), filename="prep.md"), campaign_id="c1",
