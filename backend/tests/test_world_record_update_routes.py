@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 import importlib.util
 import os
 import sys
@@ -231,7 +232,9 @@ def test_location_update_is_campaign_scoped(monkeypatch):
     class Collection:
         async def update_one(self, query, update):
             assert query == {'id': 'location-1', 'campaign_id': 'campaign-a'}
-            assert update == {'$set': {'name': 'Baldering'}}
+            stamped = dict(update['$set'])
+            assert datetime.fromisoformat(stamped.pop('updated_at'))
+            assert stamped == {'name': 'Baldering'}
             return Result(1)
 
         async def find_one(self, query, projection=None):

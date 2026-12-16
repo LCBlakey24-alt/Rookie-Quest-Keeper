@@ -15,12 +15,17 @@ const clean = (value) => String(value ?? '').trim();
 const list = (value) => (Array.isArray(value) ? value : []);
 
 /** Every NPC, place and quest with a usable name, longest names first. */
+/** When a record was last edited (or created), as an ISO string, or ''. */
+export function editedAt(record) {
+  return clean(record?.updated_at || record?.created_at);
+}
+
 export function buildMentionIndex({ npcs = [], locations = [], quests = [] } = {}) {
   const seen = new Set();
   const rows = [
-    ...list(npcs).map((record) => ({ kind: 'npc', id: record?.id, name: clean(record?.name) })),
-    ...list(locations).map((record) => ({ kind: 'location', id: record?.id, name: clean(record?.name) })),
-    ...list(quests).map((record) => ({ kind: 'quest', id: record?.id, name: clean(record?.title || record?.name) })),
+    ...list(npcs).map((record) => ({ kind: 'npc', id: record?.id, name: clean(record?.name), updated: editedAt(record) })),
+    ...list(locations).map((record) => ({ kind: 'location', id: record?.id, name: clean(record?.name), updated: editedAt(record) })),
+    ...list(quests).map((record) => ({ kind: 'quest', id: record?.id, name: clean(record?.title || record?.name), updated: editedAt(record) })),
   ];
   return rows
     .filter((row) => row.name && !row.name.includes('@') && row.name.length <= 80)

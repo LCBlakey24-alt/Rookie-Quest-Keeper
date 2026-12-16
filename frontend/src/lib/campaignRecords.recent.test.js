@@ -1,0 +1,26 @@
+import { loadCampaignRecords, recentRecords } from './campaignRecords';
+
+describe('recently edited campaign records', () => {
+  test('newest first, at most the limit, skipping records with no edit time', () => {
+    const rows = [
+      { kind: 'npc', name: 'Old', updated: '2026-01-01T00:00:00Z' },
+      { kind: 'quest', name: 'Newest', updated: '2026-12-15T10:00:00Z' },
+      { kind: 'location', name: 'Undated', updated: '' },
+      { kind: 'handout', name: 'Bad date', updated: 'not a date' },
+      { kind: 'encounter', name: 'Middle', updated: '2026-06-01T00:00:00Z' },
+    ];
+    expect(recentRecords(rows, 2).map((row) => row.name)).toEqual(['Newest', 'Middle']);
+    expect(recentRecords(null)).toEqual([]);
+  });
+
+  test('the record index keeps when each record was edited (or created)', async () => {
+    const data = {
+      npcs: [{ id: 'n1', name: 'Mara', updated_at: '2026-12-01T00:00:00Z' }],
+      locations: [{ id: 'l1', name: 'Balderin', created_at: '2026-11-01T00:00:00Z' }],
+      quests: [], 'combat-scenarios': [], handouts: [{ id: 'h1', title: 'Map scrap', updated_at: '2026-12-10T00:00:00Z' }],
+    };
+    const client = { get: (url) => Promise.resolve({ data: data[url.split('/').pop()] || [] }) };
+    const index = await loadCampaignRecords('c1', client);
+    expect(recentRecords(index).map((row) => row.name)).toEqual(['Map scrap', 'Mara', 'Balderin']);
+  });
+});
