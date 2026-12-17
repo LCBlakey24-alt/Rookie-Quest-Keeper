@@ -11,7 +11,7 @@ from models import (
 from typing import Optional, Dict, Any, List
 import uuid
 from datetime import datetime, timezone
-from utils.seasonal_weather import WEATHER_PATTERNS, calendar_forecast, resolve_weather
+from utils.seasonal_weather import WEATHER_PATTERNS, calendar_forecast, current_forecast
 from utils.custom_calendar_rules import check_calendar, validate_day, advance_calendar_date
 from utils.resilient_records import serialise_records
 
@@ -91,8 +91,7 @@ async def get_calendar(campaign_id: str, username: str = Depends(get_current_use
         )
         if not campaign:
             raise HTTPException(status_code=404, detail="Campaign not found")
-        scene = resolve_weather(campaign.get("campaign_environment") or {}, forecast)
-        forecast = {**scene["forecast"], "current_weather": scene["weather"]}
+        forecast = current_forecast(campaign.get("campaign_environment"), forecast)
     return CalendarView(**calendar, weather_patterns=list(WEATHER_PATTERNS), seasonal_forecast=forecast)
 
 @router.put("/campaigns/{campaign_id}/calendar", response_model=Calendar)

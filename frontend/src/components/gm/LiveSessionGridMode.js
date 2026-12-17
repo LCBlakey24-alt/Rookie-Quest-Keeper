@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BookOpen, Dices, FileText, Mail, Map, Swords, UserCircle, Users } from 'lucide-react';
 import LiveEncounterLauncher from './LiveEncounterLauncher';
+import LiveConditions from './LiveConditions';
 import LivePartyRow from './LivePartyRow';
 import { nextPreparedEncounterId } from './encounterSelection';
 import LiveToolRail, { LiveToolMenuButton } from './LiveToolRail';
@@ -56,7 +57,7 @@ function initialToolForCampaign(campaignId, storageKey, fallback = 'overview') {
   return readStoredTool(storageKey, fallback);
 }
 
-export default function LiveSessionGridMode({ campaignId, renderTool, onOpenSingleTab, onRollDice, onResumeCombat, refreshKey = 0, scenarios = [], players = [] }) {
+export default function LiveSessionGridMode({ campaignId, conditions, renderTool, onOpenSingleTab, onRollDice, onResumeCombat, refreshKey = 0, scenarios = [], players = [] }) {
   const storageKey = `gm.liveMode.focus.${campaignId || 'default'}`;
   const recentKey = `gm.liveMode.recent.${campaignId || 'default'}`;
   const categoryKey = `gm.liveMode.categories.${campaignId || 'default'}`;
@@ -209,13 +210,18 @@ export default function LiveSessionGridMode({ campaignId, renderTool, onOpenSing
       <main className="rqk-live-grid__main" style={mainStyle} key={`${refreshKey}-${activeTool}`}>
         {activeTool !== 'overview' && (
           <header className="rqk-live-grid__tool-header" style={toolHeaderStyle}>
-            <div style={toolTitleStyle}><strong>{liveToolLabel(activeTool)}</strong></div>
-            <span className="rqk-live-grid__live-pill" style={livePillStyle}>Live Play</span>
+            <div style={toolTitleStyle}>
+              <strong>{liveToolLabel(activeTool)}</strong>
+              {conditions && activeTool !== 'environment' && <LiveConditions conditions={conditions} />}
+            </div>
+            {activeTool === 'environment'
+              ? <button type="button" className="rqk-run-return" onClick={() => selectTool('overview')}>Back to overview</button>
+              : <span className="rqk-live-grid__live-pill" style={livePillStyle}>Live Play</span>}
           </header>
         )}
         <section className="rqk-live-grid__tool-body" style={toolBodyStyle}>
           {activeTool === 'overview' ? (
-            <RunScreen campaignId={campaignId} recentTools={recentTools} onSelect={selectTool} scenarios={scenarios} players={players} />
+            <RunScreen conditions={conditions} campaignId={campaignId} recentTools={recentTools} onSelect={selectTool} scenarios={scenarios} players={players} />
           ) : activeTool === 'combat' ? (
             <LiveEncounterLauncher
               campaignId={campaignId}
@@ -240,7 +246,7 @@ export default function LiveSessionGridMode({ campaignId, renderTool, onOpenSing
   );
 }
 
-function RunScreen({ campaignId, recentTools, onSelect, scenarios = [], players = [] }) {
+function RunScreen({ campaignId, conditions, recentTools, onSelect, scenarios = [], players = [] }) {
   const prepared = (Array.isArray(scenarios) ? scenarios : [])
     .filter(scenario => scenario.live_ready && !scenario.played && !scenario.legacy)
     .sort((a, b) => (a.planned_encounter_order ?? Infinity) - (b.planned_encounter_order ?? Infinity));
@@ -288,6 +294,7 @@ function RunScreen({ campaignId, recentTools, onSelect, scenarios = [], players 
           how hurt they are is what a GM looks for. */}
       <h2 style={srOnlyStyle}>Live Play</h2>
 
+      {conditions && <LiveConditions conditions={conditions} onOpen={() => onSelect('environment')} />}
       <LivePartyRow players={players} onOpenParty={() => onSelect('party')} />
 
       <LiveCampaignFinder campaignId={campaignId} onOpenTool={(toolId, options) => onSelect(toolId, options)} />
@@ -378,7 +385,7 @@ function EmptyTool({ title }) {
 const shellStyle = { display: 'grid', gap: 8, minWidth: 0, fontFamily: fontStack };
 const mainStyle = { minWidth: 0, background: rq.panel, border: `1px solid ${rq.line}` };
 const toolHeaderStyle = { minHeight: 48, padding: '0 11px', borderBottom: `1px solid ${rq.line}`, background: rq.card, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 };
-const toolTitleStyle = { display: 'flex', alignItems: 'center', gap: 7, color: rq.text, fontSize: 15 };
+const toolTitleStyle = { display: 'flex', flexWrap: 'wrap', overflowWrap: 'anywhere', alignItems: 'center', gap: 7, color: rq.text, fontSize: 15 };
 const livePillStyle = { padding: '4px 7px', background: rq.bg, color: rq.muted, border: `1px solid ${rq.line}`, fontSize: 9, fontWeight: 950, letterSpacing: '0.08em', textTransform: 'uppercase' };
 const toolBodyStyle = { padding: 8, minWidth: 0 };
 const runScreenStyle = { display: 'grid', gap: 10 };
