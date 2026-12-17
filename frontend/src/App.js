@@ -176,7 +176,9 @@ export function AppRoutes() {
       // before the new account can use it. Never key React with a raw token.
       if (previous && token && previous !== token && (!subject || subject !== sessionSubject(previous))) {
         setWorkspaceVersion(version => version + 1);
-        if (!isPublicBrandRoute && !/^\/tv(?:\/|$)/.test(location.pathname)) {
+        // A projected display must never navigate to a private dashboard.
+        // Remount it on its own route to recheck access for the new owner.
+        if (!isPublicBrandRoute && !isPlayerDisplay) {
           setReplacedLocation(location.key);
         }
       }
@@ -189,7 +191,7 @@ export function AppRoutes() {
       window.removeEventListener('rqk:auth-scope-changed', syncSession);
       window.removeEventListener('storage', syncSession);
     };
-  }, [isPublicBrandRoute, location.key, location.pathname, preview]);
+  }, [isPlayerDisplay, isPublicBrandRoute, location.key, preview]);
 
   useEffect(() => {
     if (!isAuthenticated || preview) return;
