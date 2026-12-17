@@ -189,3 +189,16 @@ test('a replacement session must pass its own profile check', async () => {
   expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
   expect(localStorage.getItem('dm_token')).toBeNull();
 });
+
+test.each(['/player-display/practice', '/campaign/practice/player-display', '/tv/sample'])(
+  'a projected player screen never opens a private dashboard on account change at %s',
+  async path => {
+    setAuthToken(sessionFor('fixture-one'));
+    openApp(path);
+    await screen.findByRole('heading', { name: 'Player display' });
+    act(() => setAuthToken(sessionFor('fixture-two')));
+    expect(screen.queryByText(/Dashboard for/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Player display' })).toBeVisible();
+    expect(screen.queryByLabelText('Private Rook draft')).not.toBeInTheDocument();
+  },
+);
