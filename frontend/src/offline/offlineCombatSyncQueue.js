@@ -181,11 +181,12 @@ function buildCombatStateRecord({ scope, campaignId, characterId, characterName,
   };
 }
 
-function buildCloseRecord({ scope, campaignId, displayState, existing }) {
+function buildCloseRecord({ scope, campaignId, battleId, displayState, existing }) {
   return {
     key: closeOperationKey(scope, campaignId),
     scope,
     type: 'combat-close',
+    battleId,
     campaignId: String(campaignId),
     displayState: displayState || existing?.displayState || {
       mode: 'blank',
@@ -232,7 +233,7 @@ export async function queueOfflineCombatState({ campaignId, characterId, charact
   return record;
 }
 
-export async function queueOfflineCombatClose({ campaignId, displayState } = {}) {
+export async function queueOfflineCombatClose({ campaignId, battleId, displayState } = {}) {
   if (!campaignId) return null;
   const scope = getOfflineCacheScope();
   const db = await openDb().catch(() => null);
@@ -240,7 +241,7 @@ export async function queueOfflineCombatClose({ campaignId, displayState } = {})
   const key = closeOperationKey(scope, campaignId);
   const existing = await readOperation(db, key);
   if (existing === READ_FAILED) { db.close(); return null; }
-  const record = buildCloseRecord({ scope, campaignId, displayState, existing });
+  const record = buildCloseRecord({ scope, campaignId, battleId, displayState, existing });
   const successful = scope === getOfflineCacheScope() && await putOperation(db, record);
   db.close();
   if (!successful) return null;
@@ -248,7 +249,7 @@ export async function queueOfflineCombatClose({ campaignId, displayState } = {})
   return record;
 }
 
-export async function queueOfflineCombatEnd({ campaignId, characters = [], loot = [], displayState } = {}) {
+export async function queueOfflineCombatEnd({ campaignId, battleId, characters = [], loot = [], displayState } = {}) {
   if (!campaignId) return null;
   const scope = getOfflineCacheScope();
   const safeCharacters = Array.isArray(characters)
@@ -293,7 +294,7 @@ export async function queueOfflineCombatEnd({ campaignId, characters = [], loot 
   const closeKey = closeOperationKey(scope, campaignId);
   const existingClose = await readOperation(db, closeKey);
   if (existingClose === READ_FAILED) { db.close(); return null; }
-  const closeRecord = buildCloseRecord({ scope, campaignId, displayState, existing: existingClose });
+  const closeRecord = buildCloseRecord({ scope, campaignId, battleId, displayState, existing: existingClose });
   const successful = scope === getOfflineCacheScope()
     && await putOperationsAtomically(db, [...characterRecords, ...lootRecords, closeRecord]);
   db.close();

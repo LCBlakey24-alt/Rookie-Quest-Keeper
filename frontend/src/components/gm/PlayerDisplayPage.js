@@ -68,7 +68,7 @@ function normalisePartyMember(value = {}) {
     hpStatus: base.hpStatus || 'healthy',
     speed: base.speed || raw.speed || 30,
     initiative: base.initiative ?? raw.initiative ?? raw.initiative_bonus ?? 0,
-    initiativeLabel: base.initiativeLabel || signed(base.initiative ?? raw.initiative),
+    initiativeLabel: value.initiativeLabel === '—' ? '—' : base.initiativeLabel || signed(base.initiative ?? raw.initiative),
     passivePerception: base.passivePerception || raw.passive_perception || raw.passivePerception || 10,
   };
 }
@@ -106,7 +106,8 @@ function normaliseCombatToken(token = {}, index = 0) {
 function buildCombatRoster(partyMembers = [], tokens = []) {
   const players = partyMembers.map((member, index) => ({ ...member, rawId: String(member.id || index), id: `player-${member.id || index}`, type: 'player', subtitle: `${member.className || 'Adventurer'}${member.race ? ` · ${member.race}` : ''}` }));
   const creatures = tokens.filter(isPlayerVisibleCombatToken);
-  return [...players, ...creatures].sort((a, b) => Number(b.initiative || 0) - Number(a.initiative || 0));
+  const score = row => row.initiativeLabel === '—' ? -Infinity : Number(row.initiative || 0);
+  return [...players, ...creatures].sort((a, b) => score(b) - score(a));
 }
 
 // Live Play names a player's turn "player-<id>"; the combat page uses the

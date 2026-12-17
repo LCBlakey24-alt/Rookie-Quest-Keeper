@@ -1,3 +1,4 @@
+import { isBattleId } from './battleId';
 import { getAuthToken } from '@/lib/auth';
 import { getOfflineIdentityFromToken } from '@/offline/offlineApiCache';
 import { normaliseCombatTerrain } from '@/data/genericCombatTerrain';
@@ -141,6 +142,7 @@ export function readCombatCheckpoint(campaignId, storage, options = {}) {
       version,
       ownerId: accountId,
       campaignId: String(campaignId),
+      battleId: isBattleId(parsed.battleId) ? parsed.battleId : '',
       scenarioId: String(parsed.scenarioId || ''),
       scenarioName: String(parsed.scenarioName || ''),
       combatants,

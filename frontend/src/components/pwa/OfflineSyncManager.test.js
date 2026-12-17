@@ -212,3 +212,14 @@ test('after a combat change syncs, the cached character is refreshed for the sam
   expect(refresh).toBeTruthy();
   expect(refresh[1].rqkExpectedAuthScope).toBe(getOfflineCacheScope());
 });
+
+test('replaying a confirmed closure carries only its own battle reference to cleanup', async () => {
+  const battleId = 'rqk-battle-' + 'a'.repeat(32);
+  queued = { key: 'close', campaignId: 'campaign-1', battleId, displayState: { mode: 'blank', sequence: 120 } };
+  apiClient.put.mockResolvedValue({ data: {} });
+  render(<OfflineSyncManager />);
+  await waitFor(() => expect(apiClient.delete).toHaveBeenCalledWith(
+    '/campaigns/campaign-1/combat-initiative/submissions',
+    expect.objectContaining({ params: { combat_id: battleId } }),
+  ));
+});
