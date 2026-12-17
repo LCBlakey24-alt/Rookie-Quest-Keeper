@@ -119,8 +119,10 @@ In code, use `BrandMiniLogo` and the constants in
 ### Character sheets
 
 - The printed and exported character sheets (`design/character-sheet-v8/`
-  and the app's copies in `frontend/public/pdf-templates/`) still carry the
-  campaign book in the header until they are rebuilt with the K.
+  and the app's copies in `frontend/public/pdf-templates/`) were rebuilt on
+  17 December 2026 with the K (`rqk-symbol.png`) in the header. The
+  black-and-white sheets use a greyscale copy with a near-black letter and a
+  mid-grey flag, made by the build script.
 
 ## Shapes and layout
 
