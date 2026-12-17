@@ -72,7 +72,10 @@ flag stands for the quest; the letter is Keeper. It replaces the campaign book
 - Do not retype "Rookie Quest Keeper" in a font to stand in for the logo. The
   lettering is drawn shapes inside the file.
 - Do not bring back the campaign book, the hexagon badge or any earlier Keeper
-  logo, even though some of those files are still in `frontend/public/brand/`.
+  logo. The old file names (`keeper-*`, `rookie-quest-keeper-*`,
+  `rqk-hex-logo*`, `rqk-logo-main*`, `rqk-logo-mini*`, `rqk-logo-symbol.png`,
+  `/images/logo-*.png`, `/favicon.svg` and `/rook-favicon.svg`) now hold the
+  K, so old links show the current logo. Do not use those names in new work.
 - Only the owner changes the logo. If a task seems to need a new or altered
   logo, stop and ask.
 
@@ -96,6 +99,10 @@ cache-bust is `?v=20261217-1`.
 In code, use `BrandMiniLogo` and the constants in
 `frontend/src/components/ui/BrandLogo.js` rather than typing a path.
 
+The Rookie Quest website (`LCBlakey24-alt/Rookie-Quest`) keeps its own copy of
+these files in `public/brand/keeper/` and lists them in its `docs/BRAND.md`.
+When the Keeper logo changes, update that copy too.
+
 ### Logo colours and lettering
 
 - On dark backgrounds the letter is off-white `#EDEDEF` and the flag is ember
@@ -112,9 +119,8 @@ In code, use `BrandMiniLogo` and the constants in
 - add a glow outside it;
 - put it on a busy image;
 - use the twin above 24px, or the full K in a browser tab;
-- use the campaign book, the hexagon badge (`rqk-hex-logo*`), the older
-  `rqk-logo-main*`, `rqk-logo-mini*`, `keeper-*` or `rookie-quest-keeper-*`
-  files, or the rook and shield files.
+- use the campaign book, the hexagon badge or the rook and shield art, or
+  link the old file names listed above in new work.
 
 ### Character sheets
 
