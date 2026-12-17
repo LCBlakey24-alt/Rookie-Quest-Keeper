@@ -33,6 +33,10 @@ export function additionsPayload(accepted) {
 }
 
 function readError(error) {
+  // The GM said no to the "Use Rook AI?" prompt: nothing was sent.
+  if (error?.code === 'RQK_AI_CONSENT_CANCELLED') {
+    return 'Rook was not used, because Rook AI is not allowed on this device. Ask again to allow it.';
+  }
   const detail = error?.formattedDetail || error?.response?.data?.detail;
   return typeof detail === 'string' ? detail : 'Rook could not suggest anything right now.';
 }
