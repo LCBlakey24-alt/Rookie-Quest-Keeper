@@ -23,7 +23,7 @@ import GlobalActionFillEffects from '@/components/ui/GlobalActionFillEffects';
 import GlobalScrollRecovery from '@/components/ui/GlobalScrollRecovery';
 import { ThemeProvider, useTheme, THEMES } from '@/contexts/ThemeContext';
 import apiClient from '@/lib/apiClient';
-import { getAuthToken, getStoredAuthUsername, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
+import { getAuthToken, getStoredAuthUsername, sessionSubject, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
 import { isLocalPreview, PREVIEW_USER } from '@/preview/previewMode';
 
 const CHUNK_RELOAD_KEY = 'rqk.chunk-reload-attempted';
@@ -136,8 +136,11 @@ function ThemeRouter() {
 export function AppRoutes() {
   const preview = isLocalPreview();
   const location = useLocation();
-  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(getAuthToken()));
-  const [username, setUsername] = useState(() => preview ? PREVIEW_USER : getStoredAuthUsername());
+  const sessionRef = useRef(getAuthToken());
+  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(sessionRef.current));
+  const [username, setUsername] = useState(() => preview ? PREVIEW_USER : sessionSubject(sessionRef.current) || getStoredAuthUsername());
+  const [workspaceVersion, setWorkspaceVersion] = useState(0);
+  const [replacedLocation, setReplacedLocation] = useState(null);
   const skipNextAuthProbeRef = useRef(false);
   const isPublicBrandRoute = PUBLIC_BRAND_PATHS.has(location.pathname) || location.pathname.startsWith('/auth') || location.pathname === '/reset-password';
   // The player display is shown to the whole table on a TV: no Rook, dice or
@@ -164,8 +167,21 @@ export function AppRoutes() {
   useEffect(() => {
     if (preview) return undefined;
     const syncSession = () => {
-      setIsAuthenticated(Boolean(getAuthToken()));
-      setUsername(getStoredAuthUsername());
+      const previous = sessionRef.current;
+      const token = getAuthToken();
+      const subject = sessionSubject(token);
+      sessionRef.current = token;
+      // A second sign-in can replace the account without going through a
+      // signed-out render. Drop mounted drafts and the old route's state
+      // before the new account can use it. Never key React with a raw token.
+      if (previous && token && previous !== token && (!subject || subject !== sessionSubject(previous))) {
+        setWorkspaceVersion(version => version + 1);
+        if (!isPublicBrandRoute && !/^\/tv(?:\/|$)/.test(location.pathname)) {
+          setReplacedLocation(location.key);
+        }
+      }
+      setIsAuthenticated(Boolean(token));
+      setUsername(subject || getStoredAuthUsername());
     };
     window.addEventListener('rqk:auth-scope-changed', syncSession);
     window.addEventListener('storage', syncSession);
@@ -173,7 +189,7 @@ export function AppRoutes() {
       window.removeEventListener('rqk:auth-scope-changed', syncSession);
       window.removeEventListener('storage', syncSession);
     };
-  }, [preview]);
+  }, [isPublicBrandRoute, location.key, location.pathname, preview]);
 
   useEffect(() => {
     if (!isAuthenticated || preview) return;
@@ -189,10 +205,12 @@ export function AppRoutes() {
       if (active && error?.response?.status === 401 && getAuthToken() === checkedToken) handleLogout();
     });
     return () => { active = false; };
-  }, [isAuthenticated, handleLogout, preview]);
+  }, [isAuthenticated, handleLogout, preview, workspaceVersion]);
+
+  if (replacedLocation === location.key && isAuthenticated) return <Navigate to="/home" replace />;
 
   return (
-    <>
+    <React.Fragment key={isPublicBrandRoute || /^\/tv(?:\/|$)/.test(location.pathname) ? 'public' : workspaceVersion}>
       <ThemeRouter />
       {!preview && <ImpersonationBanner />}
       <GlobalActionFillEffects />
@@ -260,7 +278,7 @@ export function AppRoutes() {
           {!preview && <GlobalFeedbackButton isAuthenticated={isAuthenticated} />}
         </Suspense>
       )}
-    </>
+    </React.Fragment>
   );
 }
 
