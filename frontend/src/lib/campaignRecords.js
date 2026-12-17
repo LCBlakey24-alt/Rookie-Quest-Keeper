@@ -1,5 +1,5 @@
 import apiClient from '@/lib/apiClient';
-import { buildMentionIndex, editedAt } from '@/lib/mentions';
+import { editedAt } from '@/lib/mentions';
 
 /**
  * What the campaign finders can find, where each kind opens in Creation Mode
@@ -14,31 +14,23 @@ export const FINDER_KINDS = {
   handout: { label: 'Handout', plural: 'Handouts', tab: 'handouts', liveTool: 'handouts' },
 };
 
-const clean = (value) => String(value ?? '').trim();
+const paths = { npc: 'npcs', location: 'locations', quest: 'quests', encounter: 'combat-scenarios', handout: 'handouts' };
+export const ALL_KINDS = Object.keys(paths);
 
-function extraRows(kind, records, nameOf) {
-  return (Array.isArray(records) ? records : [])
-    .map((record) => ({ kind, id: record?.id, name: clean(nameOf(record)), updated: editedAt(record) }))
-    .filter((row) => row.name && row.name.length <= 120);
-}
-
-/**
- * Read-only: this campaign's NPCs, places, quests, encounters and handouts as
- * one name index. A list that fails to load is just empty, so a finder still
- * works with whatever did load.
- */
-export async function loadCampaignRecords(campaignId, client = apiClient) {
-  const read = (path) => client.get(`/campaigns/${campaignId}/${path}`)
-    .then((response) => (Array.isArray(response.data) ? response.data : []))
-    .catch(() => []);
-  const [npcs, locations, quests, encounters, handouts] = await Promise.all([
-    read('npcs'), read('locations'), read('quests'), read('combat-scenarios'), read('handouts'),
-  ]);
-  return [
-    ...buildMentionIndex({ npcs, locations, quests }),
-    ...extraRows('encounter', encounters.filter((encounter) => !encounter?.legacy), (encounter) => encounter?.name),
-    ...extraRows('handout', handouts, (handout) => handout?.title || handout?.name),
-  ];
+// Keep only small references. Unlike @mentions, the finder can distinguish
+// records with the same name by ID. A failed list must stay distinguishable
+// from a successful search with no results.
+export async function loadCampaignList(campaignId, kind, client = apiClient) {
+  const response = await client.get(`/campaigns/${campaignId}/${paths[kind]}`);
+  if (!Array.isArray(response.data)) throw new Error('Invalid campaign list');
+  const rows = response.data
+    .filter(item => item && !(kind === 'encounter' && item.legacy))
+    .map(item => {
+      const title = kind === 'quest' || kind === 'handout' ? item.title : '';
+      return { kind, id: item.id, name: String(title || item.name || '').trim(), updated: editedAt(item) };
+    })
+    .filter(row => row.name);
+  return { rows, offline: Boolean(response.rqkOffline || response.headers?.['x-rqk-offline-cache'] === '1') };
 }
 
 /**

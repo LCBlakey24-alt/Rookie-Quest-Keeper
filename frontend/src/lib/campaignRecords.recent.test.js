@@ -1,4 +1,4 @@
-import { loadCampaignRecords, recentRecords } from './campaignRecords';
+import { ALL_KINDS, loadCampaignList, recentRecords } from './campaignRecords';
 
 describe('recently edited campaign records', () => {
   test('newest first, at most the limit, skipping records with no edit time', () => {
@@ -20,7 +20,8 @@ describe('recently edited campaign records', () => {
       quests: [], 'combat-scenarios': [], handouts: [{ id: 'h1', title: 'Map scrap', updated_at: '2026-12-10T00:00:00Z' }],
     };
     const client = { get: (url) => Promise.resolve({ data: data[url.split('/').pop()] || [] }) };
-    const index = await loadCampaignRecords('c1', client);
+    const lists = await Promise.all(ALL_KINDS.map(kind => loadCampaignList('c1', kind, client)));
+    const index = lists.flatMap(list => list.rows);
     expect(recentRecords(index).map((row) => row.name)).toEqual(['Map scrap', 'Mara', 'Balderin']);
   });
 });

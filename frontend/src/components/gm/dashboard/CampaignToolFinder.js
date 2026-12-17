@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Command, FileText, MapPin, ScrollText, Search, Swords, UserRound, X } from 'lucide-react';
-import { FINDER_KINDS, loadCampaignRecords, recentRecords } from '@/lib/campaignRecords';
+import { ALL_KINDS, FINDER_KINDS, recentRecords } from '@/lib/campaignRecords';
+import useCampaignFinder from '../useCampaignFinder';
 import { mentionMatches } from '@/lib/mentions';
 import { requestPrepFocus } from '@/lib/prepFocus';
 import { findCampaignTools } from './campaignToolSearch';
@@ -14,19 +15,22 @@ const RECORD_ICONS = { npc: UserRound, location: MapPin, quest: ScrollText, enco
  * and quests in this campaign by name. Records are only read (once, when the
  * finder first opens); choosing one opens its existing tab.
  */
-export default function CampaignToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
+export default function CampaignToolFinder(props) {
+  return <ToolFinder key={props.campaignId} {...props} />;
+}
+
+function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const triggerRef = useRef(null);
   const dialogRef = useRef(null);
   const inputRef = useRef(null);
-  const [records, setRecords] = useState(null);
+  const { records, pending, notice, retry } = useCampaignFinder(campaignId, open ? ALL_KINDS : []);
   const tools = useMemo(() => findCampaignTools(query), [query]);
   // With nothing typed, the records edited most recently are one tap away.
   const showingRecent = !query.trim();
   const recordMatches = useMemo(() => {
-    if (!records) return [];
     if (showingRecent) return recentRecords(records, 5);
     return query.trim().length >= 2 ? mentionMatches(records, query, 6) : [];
   }, [records, query, showingRecent]);
@@ -34,13 +38,6 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
     ...tools.map((tab) => ({ key: `tool-${tab.id}`, tab: tab.id, tool: tab })),
     ...recordMatches.map((row) => ({ key: `record-${row.kind}-${row.id || row.name}`, tab: FINDER_KINDS[row.kind].tab, record: row })),
   ], [tools, recordMatches]);
-
-  useEffect(() => {
-    if (!open || records || !campaignId) return undefined;
-    let live = true;
-    loadCampaignRecords(campaignId).then((index) => { if (live) setRecords(index); });
-    return () => { live = false; };
-  }, [open, records, campaignId]);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -98,7 +95,7 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
   }, [open]);
 
   const onSearchKey = event => {
-    if (!matches.length) return;
+    if (!matches.length || event.isComposing) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActiveIndex(previous => (previous + 1) % matches.length);
@@ -107,7 +104,8 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
       setActiveIndex(previous => (previous - 1 + matches.length) % matches.length);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      select(matches[activeIndex] || matches[0]);
+      const selected = matches[activeIndex] || matches[0];
+      if (!pending || selected.tool) select(selected);
     }
   };
 
@@ -171,7 +169,13 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
               <span>{tools.length} {tools.length === 1 ? 'tool' : 'tools'}</span>
             </div>
             <div className="rqk-tool-finder-results">
-              {matches.length ? matches.map((item, index) => {
+              {notice && (
+                <div role="status" className="rqk-tool-finder-empty">
+                  {notice}
+                  <button type="button" className="campaign-button" style={{ minHeight: 44 }} onClick={retry}>Retry</button>
+                </div>
+              )}
+              {matches.map((item, index) => {
                 const highlighted = index === activeIndex ? ' is-highlighted' : '';
                 const heading = item.record && index === tools.length ? (
                   <div className="rqk-tool-finder-section-title rqk-tool-finder-section-title--inner" key="records-title">
@@ -222,7 +226,11 @@ export default function CampaignToolFinder({ campaignId, campaignName, activeTab
                     <ArrowRight size={16} aria-hidden="true"/>
                   </button>
                 );
-              }) : <p className="rqk-tool-finder-empty">No matching tool or record. Try “NPC”, “calendar”, “combat” or a name.</p>}
+              })}
+              {pending && <p className="rqk-tool-finder-empty" role="status">Looking up campaign records…</p>}
+              {!matches.length && !notice && !pending && (
+                <p className="rqk-tool-finder-empty">No matching tool or record. Try “NPC”, “calendar”, “combat” or a name.</p>
+              )}
             </div>
             <footer className="rqk-tool-finder-footer">
               <span><kbd>↑</kbd> <kbd>↓</kbd> Choose</span>
