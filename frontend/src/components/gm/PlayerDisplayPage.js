@@ -610,7 +610,7 @@ function CombatDisplay({ payload, target, partyMembers = [] }) {
       <div style={combatMapStageStyle}>
         <CombatMapArtwork mapUrl={payload.map_url} title={payload.title} target={target} tokens={positionedTokens} battlefield={battlefield} />
         {unpositionedTokens.length > 0 && <div style={combatTokenShelfStyle}>{unpositionedTokens.map(token => <VisibleCreatureCard key={token.id || token.name} token={token} compact target={target} />)}</div>}
-        <div style={combatMapInfoStyle}>
+        <div className="rqk-player-display__encounter-plate" style={combatMapInfoStyle}>
           <p style={eyebrowStyle(target)}>Encounter</p>
           <h1>{payload.title || 'Combat'}</h1>
           {payload.caption && <span>{payload.caption}</span>}
