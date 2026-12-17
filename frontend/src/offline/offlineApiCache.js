@@ -153,12 +153,12 @@ function normaliseAudience(audience) {
   return audience === 'player' ? 'player' : 'gm';
 }
 
-function campaignPackKey(campaignId, audience = 'gm') {
-  return `${getOfflineCacheScope()}::${normaliseAudience(audience)}:${campaignId}`;
+function campaignPackKey(campaignId, audience, scope) {
+  return `${scope}::${normaliseAudience(audience)}:${campaignId}`;
 }
 
-function legacyCampaignPackKey(campaignId) {
-  return `${getOfflineCacheScope()}::campaign:${campaignId}`;
+function legacyCampaignPackKey(campaignId, scope) {
+  return `${scope}::campaign:${campaignId}`;
 }
 
 function openDb() {
@@ -288,74 +288,94 @@ export async function saveOfflineCampaignPackMetadata(pack = {}, expectedScope =
 
 export async function getOfflineCampaignPackMetadata(campaignId, audience = 'gm') {
   if (!campaignId) return null;
-  const db = await openDb().catch(() => null);
-  if (!db) return null;
-  const targetAudience = normaliseAudience(audience);
-
-  const record = await new Promise(resolve => {
-    const transaction = db.transaction(PACK_STORE, 'readonly');
-    const store = transaction.objectStore(PACK_STORE);
-    const request = store.get(campaignPackKey(campaignId, targetAudience));
-    request.onsuccess = () => {
-      if (request.result || targetAudience !== 'gm') {
-        resolve(request.result || null);
-        return;
-      }
-      const legacyRequest = store.get(legacyCampaignPackKey(campaignId));
-      legacyRequest.onsuccess = () => resolve(legacyRequest.result ? { ...legacyRequest.result, audience: 'gm' } : null);
-      legacyRequest.onerror = () => resolve(null);
-    };
-    request.onerror = () => resolve(null);
-  });
-  db.close();
-  return record;
-}
-
-export async function listOfflineCampaignPacks() {
-  const db = await openDb().catch(() => null);
-  if (!db) return [];
   const scope = getOfflineCacheScope();
-  const records = await new Promise(resolve => {
-    const transaction = db.transaction(PACK_STORE, 'readonly');
-    const request = transaction.objectStore(PACK_STORE).getAll();
-    request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result.filter(item => item.scope === scope) : []);
-    request.onerror = () => resolve([]);
-  });
-  db.close();
-  return records
-    .map(item => ({ ...item, audience: normaliseAudience(item.audience) }))
-    .sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
+  const db = await openDb();
+  if (!db) throw new Error('Offline storage is unavailable.');
+  try {
+    const record = await new Promise((resolve, reject) => {
+      const tx = db.transaction(PACK_STORE, 'readonly');
+      tx.onabort = () => reject(new Error('Could not read the offline copy.'));
+      const store = tx.objectStore(PACK_STORE);
+      const request = store.get(campaignPackKey(campaignId, audience, scope));
+      request.onerror = () => reject(new Error('Could not read the offline copy.'));
+      request.onsuccess = () => {
+        if (request.result || audience !== 'gm') {
+          resolve(request.result || null);
+          return;
+        }
+        const legacy = store.get(legacyCampaignPackKey(campaignId, scope));
+        legacy.onsuccess = () => resolve(legacy.result ? { ...legacy.result, audience: 'gm' } : null);
+        legacy.onerror = request.onerror;
+      };
+    });
+    if (scope !== getOfflineCacheScope()) return null;
+    if (record && record.scope !== scope) throw new Error('Could not verify the offline copy.');
+    return record;
+  } finally {
+    db.close();
+  }
 }
 
-export async function removeOfflineCampaignPack(campaignId, audience = 'gm') {
-  if (!campaignId) return;
-  const targetAudience = normaliseAudience(audience);
-  const current = await getOfflineCampaignPackMetadata(campaignId, targetAudience);
-  if (!current) return;
-
-  const allPacks = await listOfflineCampaignPacks();
-  const protectedKeys = new Set(
-    allPacks
-      .filter(pack => pack.key !== current.key)
-      .flatMap(pack => Array.isArray(pack.recordKeys) ? pack.recordKeys : [])
-      .filter(Boolean)
-  );
-  const removableKeys = (current.recordKeys || []).filter(key => !protectedKeys.has(key));
-
-  const db = await openDb().catch(() => null);
-  if (!db) return;
-  await new Promise(resolve => {
-    const transaction = db.transaction([RESPONSE_STORE, PACK_STORE], 'readwrite');
-    const responseStore = transaction.objectStore(RESPONSE_STORE);
-    removableKeys.forEach(key => responseStore.delete(key));
-    const packStore = transaction.objectStore(PACK_STORE);
-    packStore.delete(campaignPackKey(campaignId, targetAudience));
-    if (targetAudience === 'gm') packStore.delete(legacyCampaignPackKey(campaignId));
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => resolve();
-    transaction.onabort = () => resolve();
-  });
-  db.close();
+// Read dependencies and remove the confirmed copy in one transaction. An
+// aborted transaction must retain both the copy and its referenced assets.
+export async function removeOfflineCampaignPack(campaignId, audience, confirmed) {
+  const scope = getOfflineCacheScope();
+  const changed = () => new Error('The offline copy or account changed. Reopen the campaign and try again.');
+  if (!campaignId || !confirmed || confirmed.scope !== scope || ['anonymous', 'unknown'].includes(scope)) {
+    throw changed();
+  }
+  const key = campaignPackKey(campaignId, audience, scope);
+  const legacyKey = legacyCampaignPackKey(campaignId, scope);
+  const matches = item => item.key === key || (audience === 'gm' && item.key === legacyKey);
+  const db = await openDb();
+  if (!db) throw new Error('Offline storage is unavailable.');
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction([RESPONSE_STORE, PACK_STORE], 'readwrite');
+      const packs = tx.objectStore(PACK_STORE);
+      const request = packs.index('scope').getAll(scope);
+      let media;
+      const fail = () => reject(new Error('Could not remove the offline copy.'));
+      tx.onabort = fail;
+      tx.onerror = fail;
+      request.onerror = fail;
+      tx.oncomplete = () => resolve(media);
+      request.onsuccess = () => {
+        const owned = request.result.filter(item => item.scope === scope);
+        const current = owned.find(item => item.key === key) || owned.find(matches);
+        if (getOfflineCacheScope() !== scope || !current || current.key !== confirmed.key ||
+            current.savedAt !== confirmed.savedAt) {
+          reject(changed());
+          tx.abort();
+          return;
+        }
+        const others = owned.filter(item => !matches(item));
+        const shared = new Set(others.flatMap(item => item.recordKeys || []));
+        const responses = tx.objectStore(RESPONSE_STORE);
+        const copies = owned.filter(matches);
+        if (copies.some(copy => copy !== current && copy.savedAt > current.savedAt)) {
+          reject(changed());
+          tx.abort();
+          return;
+        }
+        for (const copy of copies) {
+          for (const recordKey of copy.recordKeys || []) {
+            if (typeof recordKey === 'string' && recordKey.startsWith(scope + '::') && !shared.has(recordKey)) {
+              responses.delete(recordKey);
+            }
+          }
+          packs.delete(copy.key);
+        }
+        media = {
+          scope,
+          urls: copies.flatMap(item => item.mediaUrls || []),
+          protectedUrls: others.flatMap(item => item.mediaUrls || []),
+        };
+      };
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export async function clearCurrentOfflineAccountData() {

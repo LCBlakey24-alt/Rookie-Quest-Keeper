@@ -2,7 +2,6 @@ import apiClient from '@/lib/apiClient';
 import {
   getOfflineCacheScope,
   getOfflineCampaignPackMetadata,
-  listOfflineCampaignPacks,
   removeOfflineCampaignPack,
   saveOfflineCampaignPackMetadata,
   storeOfflineApiResponse,
@@ -261,16 +260,16 @@ export async function getCampaignOfflinePack(campaignId) {
   return getOfflineCampaignPackMetadata(campaignId, 'gm');
 }
 
-export async function deleteCampaignOfflinePack(campaignId) {
-  const current = await getOfflineCampaignPackMetadata(campaignId, 'gm');
-  if (current?.mediaUrls?.length) {
-    const allPacks = await listOfflineCampaignPacks();
-    const protectedMedia = allPacks
-      .filter(pack => !(String(pack.campaignId) === String(campaignId) && pack.audience === 'gm'))
-      .flatMap(pack => Array.isArray(pack.mediaUrls) ? pack.mediaUrls : []);
-    await removeOfflineMediaUrls(current.mediaUrls, protectedMedia);
+export async function deleteCampaignOfflinePack(campaignId, confirmed, audience = 'gm') {
+  const { urls, protectedUrls, scope } = await removeOfflineCampaignPack(campaignId, audience, confirmed);
+  if (!urls.length) return true;
+  try {
+    await removeOfflineMediaUrls(urls, protectedUrls, scope);
+    return true;
+  } catch {
+    // IndexedDB has already committed. Report leftover cached files honestly.
+    return false;
   }
-  return removeOfflineCampaignPack(campaignId, 'gm');
 }
 
 export function formatOfflinePackAge(savedAt) {
