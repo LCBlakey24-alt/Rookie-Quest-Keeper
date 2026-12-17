@@ -1232,9 +1232,11 @@ export default function CombatPageTable() {
               title="Click a square, then point at another to measure. Click again to clear.">
               Ruler {measuring ? 'on' : 'off'}
             </button>
-            <button type="button" onClick={() => setMapZoom(value => Math.max(0.5, value - 0.2))}>−</button>
-            <span>{Math.round(mapZoom * 100)}%</span>
-            <button type="button" onClick={() => setMapZoom(value => Math.min(2, value + 0.2))}>+</button>
+            <div role="group" aria-label="Map zoom" className="combat-map-zoom">
+              <button type="button" onClick={() => setMapZoom(value => Math.max(0.5, value - 0.2))}>−</button>
+              <span>{Math.round(mapZoom * 100)}%</span>
+              <button type="button" onClick={() => setMapZoom(value => Math.min(2, value + 0.2))}>+</button>
+            </div>
           </div>
           <div className="combat-map-canvas" data-testid={selectedMap ? 'saved-combat-map' : 'generic-combat-map'}>
             <MapCanvas
@@ -1406,7 +1408,7 @@ const combatCss = `
   /* Outrank the global #root main rule so a sticky offset never shifts a relative map. */
   #root .combat-battle-layout .combat-map-view { grid-column: 1; grid-row: 1; position: sticky; top: 62px; max-width: none; min-width: 0; margin: 0; padding: 0; }
   .combat-battle-layout .combat-tracker { grid-column: 2; grid-row: 1; max-width: none; min-width: 0; margin: 0; padding: 0; }
-  .combat-battle-layout .combat-map-canvas { height: min(70vh,820px); }
+  .combat-battle-layout .combat-map-canvas { min-height: 280px; height: min(70vh, 820px, calc(100dvh - 294px)); }
   @media (max-width: 960px) {
     .combat-battle-layout { display: flex; flex-direction: column; }
     #root .combat-battle-layout .combat-map-view { order: 0; width: 100%; position: static; top: auto; }
@@ -1490,6 +1492,7 @@ const combatCss = `
   .combat-map-toolbar select { flex: 1 1 160px; min-height: 44px; min-width: 0; background: ${rq.panel}; border: 1px solid ${rq.line}; color: ${rq.text}; padding: 0 7px; }
   .combat-map-toolbar button { min-height: 44px; min-width: 44px; padding: 0 10px; white-space: nowrap; border: 1px solid ${rq.line}; background: ${rq.panel}; color: ${rq.text}; cursor: pointer; }
   .combat-map-toolbar button[aria-pressed='true'] { border-color: ${rq.red}; }
+  .combat-map-zoom { display: flex; gap: 4px; align-items: center; }
   .combat-map-toolbar span { min-width: 40px; color: ${rq.muted}; font-size: 11px; text-align: center; }
   .combat-map-canvas { height: min(68vh,700px); min-height: 420px; border: 1px solid ${rq.line}; background: #141414; overflow: hidden; }
   .combat-map-empty { min-height: 360px; display: grid; place-items: center; align-content: center; gap: 7px; border: 1px dashed ${rq.line}; color: ${rq.muted}; text-align: center; padding: 20px; }

@@ -935,7 +935,7 @@ test('private mid-fight reference keeps the map, turn and open combatant intact'
   fireEvent.click(card.querySelector('.combat-card-head'));
   expect(card).toHaveAttribute('data-expanded', 'true');
   expect(apiClient.get).not.toHaveBeenCalledWith('/campaigns/camp-1/handouts');
-  fireEvent.click(screen.getByRole('button', { name: 'Find NPCs and handouts' }));
+  fireEvent.click(screen.getByLabelText('Find NPCs and handouts'));
   const modal = within(await screen.findByRole('dialog'));
   fireEvent.change(modal.getByRole('searchbox'), { target: { value: 'keep' } });
   fireEvent.click(await modal.findByRole('button', { name: 'Dock keeper NPC' }));
@@ -970,13 +970,14 @@ test('failed handouts can retry independently and an account switch dismisses pr
     return { data: [] };
   });
   openColdTab();
-  fireEvent.click(await screen.findByRole('button', { name: 'Find NPCs and handouts' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load handouts.');
+  fireEvent.click(await screen.findByLabelText('Find NPCs and handouts'));
+  const modal = within(await screen.findByRole('dialog'));
+  expect(await modal.findByRole('alert')).toHaveTextContent('Couldn’t load handouts.');
   expect(screen.getByText('Showing offline NPCs.')).toBeInTheDocument();
   expect(screen.getByText('Scout')).toBeVisible();
   expect(screen.queryByText(/No NPCs/)).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Orders Handout' }));
+  fireEvent.click(modal.getByRole('button', { name: 'Retry' }));
+  fireEvent.click(await modal.findByRole('button', { name: 'Orders Handout' }));
   expect(screen.getByText('Attachment preview unavailable here.')).toBeVisible();
   expect(apiClient.get.mock.calls.filter(([path]) => path.endsWith('/npcs'))).toHaveLength(1);
   getAuthToken.mockReturnValue(null);
