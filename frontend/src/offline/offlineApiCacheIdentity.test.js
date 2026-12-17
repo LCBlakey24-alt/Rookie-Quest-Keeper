@@ -14,6 +14,7 @@ import {
   getOfflineCacheScope,
   stampOfflineCacheScope,
   offlineCacheScopeStillMatches,
+  readOfflineApiResponse,
 } from './offlineApiCache';
 
 function tokenFor(subject) {
@@ -122,4 +123,35 @@ describe('the cache key identifies the request it answers', () => {
     const b = getOfflineCacheKey({ method: 'get', url: '/srd/spells', params: { school: 'evocation', level: 1 } });
     expect(a).toBe(b);
   });
+});
+
+test.each(['switch', 'sign out', 'same account'])('an IndexedDB read rechecks its owner on completion after %s', async change => {
+  const original = Object.getOwnPropertyDescriptor(window, 'indexedDB');
+  const close = jest.fn();
+  const get = () => {
+    const request = { result: { scope: 'user:fixture-one', data: ['fixture'] } };
+    Promise.resolve().then(() => {
+      if (change === 'switch') signIn('fixture-two');
+      if (change === 'sign out') localStorage.clear();
+      request.onsuccess();
+    });
+    return request;
+  };
+  const open = () => {
+    const request = { result: { close, transaction: () => ({ objectStore: () => ({ get }) }) } };
+    Promise.resolve().then(() => request.onsuccess());
+    return request;
+  };
+  Object.defineProperty(window, 'indexedDB', { configurable: true, value: { open } });
+  try {
+    signIn('fixture-one');
+    const response = await readOfflineApiResponse(stampOfflineCacheScope({ url: '/campaigns/example/npcs' }));
+    expect(close).toHaveBeenCalled();
+    if (change === 'same account') expect(response.data).toEqual(['fixture']);
+    else expect(response).toBeNull();
+  } finally {
+    if (original) Object.defineProperty(window, 'indexedDB', original);
+    else delete window.indexedDB;
+    localStorage.clear();
+  }
 });

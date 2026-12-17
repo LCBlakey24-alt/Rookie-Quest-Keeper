@@ -225,19 +225,22 @@ export async function storeOfflineApiResponse(config, response) {
 
 export async function readOfflineApiResponse(config) {
   if (!isCacheableOfflineGet(config)) return null;
-  if (!offlineCacheScopeStillMatches(config)) return null;
+  const scope = scopeForConfig(config);
+  if (scope !== getOfflineCacheScope()) return null;
+  const key = getOfflineCacheKey({ ...config, rqkCacheScope: scope });
   const db = await openDb().catch(() => null);
   if (!db) return null;
+  if (scope !== getOfflineCacheScope()) { db.close(); return null; }
 
   const record = await new Promise(resolve => {
     const transaction = db.transaction(RESPONSE_STORE, 'readonly');
-    const request = transaction.objectStore(RESPONSE_STORE).get(getOfflineCacheKey(config));
+    const request = transaction.objectStore(RESPONSE_STORE).get(key);
     request.onsuccess = () => resolve(request.result || null);
     request.onerror = () => resolve(null);
   });
   db.close();
 
-  if (!record) return null;
+  if (!record || record.scope !== scope || scope !== getOfflineCacheScope()) return null;
   return {
     data: record.data,
     status: 200,
