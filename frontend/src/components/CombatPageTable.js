@@ -506,6 +506,9 @@ export default function CombatPageTable() {
 
   useEffect(() => {
     if (!initialised || !scenario || !campaignId) return undefined;
+    // While the linked map is still loading, the GM sees a stand-in floor.
+    // Do not flash that stand-in on the players' screen first.
+    if (selectedMapId && !selectedMap && !mapsLoaded) return undefined;
     const timer = window.setTimeout(() => {
       const gridCols = Number(displayedMap.width) || 30;
       const gridRows = Number(displayedMap.height) || 20;
@@ -545,7 +548,7 @@ export default function CombatPageTable() {
       })).catch(() => {});
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [active, campaignId, combatBanner, combatants, displayedMap, initialised, mapTokens, round, scenario, selectedMap, showEncounterImage, terrainType]);
+  }, [active, campaignId, combatBanner, combatants, displayedMap, initialised, mapTokens, mapsLoaded, round, scenario, selectedMap, selectedMapId, showEncounterImage, terrainType]);
 
   useEffect(() => {
     if (!initialised || !scenario || !campaignId) return undefined;
@@ -1210,7 +1213,9 @@ export default function CombatPageTable() {
               <option value="">Generic textured floor</option>
               {encounterHasImage && <option value="__encounter_image__">Encounter uploaded map</option>}
               {maps.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              {selectedMapId && !selectedMap && <option value={selectedMapId}>Missing linked map ({selectedMapId})</option>}
+              {selectedMapId && !selectedMap && (
+                <option value={selectedMapId}>{mapsLoaded ? `Missing linked map (${selectedMapId})` : 'Loading map…'}</option>
+              )}
             </select>
             {!selectedMap && !showEncounterImage && (
               <select aria-label="Generic battlefield terrain" value={terrainType}
