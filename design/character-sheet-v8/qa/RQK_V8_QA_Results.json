@@ -9,7 +9,7 @@
     "text_over_field": 0,
     "text_text_overlaps": 0,
     "off_palette_colours": 0,
-    "pdf_kb": 804
+    "pdf_kb": 540
   },
   {
     "edition": "2014",
@@ -21,7 +21,7 @@
     "text_over_field": 0,
     "text_text_overlaps": 0,
     "off_palette_colours": 0,
-    "pdf_kb": 622
+    "pdf_kb": 507
   },
   {
     "edition": "2024",
@@ -33,7 +33,7 @@
     "text_over_field": 0,
     "text_text_overlaps": 0,
     "off_palette_colours": 0,
-    "pdf_kb": 803
+    "pdf_kb": 540
   },
   {
     "edition": "2024",
@@ -45,6 +45,6 @@
     "text_over_field": 0,
     "text_text_overlaps": 0,
     "off_palette_colours": 0,
-    "pdf_kb": 621
+    "pdf_kb": 507
   }
 ]
