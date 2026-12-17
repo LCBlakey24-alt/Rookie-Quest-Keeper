@@ -69,6 +69,6 @@ test('encounters open straight in Encounter Review and handouts open Handouts; l
   expect(onOpenTool).toHaveBeenCalledWith('combat', { encounterId: 'e1' });
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ledger' } });
   fireEvent.click(await screen.findByTestId('live-find-handout-Dock Ledger'));
-  expect(onOpenTool).toHaveBeenLastCalledWith('handouts', {});
+  expect(onOpenTool).toHaveBeenLastCalledWith('handouts', { handoutId: 'h1' });
   expect(apiClient.post).not.toHaveBeenCalled();
 });

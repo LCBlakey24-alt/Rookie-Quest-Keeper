@@ -269,7 +269,7 @@ export default function LiveSessionGridPage() {
     fetchAllData();
   };
 
-  const renderTool = (toolId, { openEncounterReview } = {}) => {
+  const renderTool = (toolId, { openEncounterReview, handoutId, onShowAllHandouts } = {}) => {
     const lazyTool = (content) => (
       <Suspense fallback={<div style={toolLoadingStyle}><HexLoader size="sm" label="Loading tool…" /></div>}>
         {content}
@@ -280,7 +280,7 @@ export default function LiveSessionGridPage() {
       case 'combat': return lazyTool(<CombatTab theme={theme} campaignId={campaignId} scenarios={scenarios} selectedScenario={selectedScenario} setSelectedScenario={setSelectedScenario} launchCombat={launchCombat} quickStartCombat={quickStartCombat} players={players} setShowQuickCombat={() => {}} onScenarioSaved={updated => setScenarios(prev => prev.map(item => item.id === updated.id ? updated : item))} />);
       case 'party': return lazyTool(<PartyTab theme={theme} players={players} />);
       case 'notes': return lazyTool(<NotesTab theme={theme} campaignId={campaignId} quickNote={quickNote} setQuickNote={setQuickNote} processingNote={processingNote} handleSubmitNote={handleSubmitNote} sessionNotes={sessionNotes} setSessionNotes={setSessionNotes} />);
-      case 'handouts': return lazyTool(<GMHandoutsTab campaignId={campaignId} />);
+      case 'handouts': return lazyTool(<GMHandoutsTab campaignId={campaignId} handoutId={handoutId} onShowAll={onShowAllHandouts} />);
       case 'player-display': return lazyTool(<LivePlayerDisplayControls campaignId={campaignId} campaignName={campaign?.name || 'Campaign'} />);
       case 'maps': return lazyTool(<MapsTab campaignId={campaignId} />);
       case 'npcs': return lazyTool(<NpcsTab theme={theme} campaignId={campaignId} nameRace={nameRace} setNameRace={setNameRace} nameGender={nameGender} setNameGender={setNameGender} generatedName={generatedName} generateRandomName={generateRandomName} saveNameAsNPC={saveNameAsNPC} savingNPC={savingNPC} savedNames={savedNames} />);

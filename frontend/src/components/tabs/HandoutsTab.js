@@ -66,7 +66,11 @@ function emptyHandoutDraft() {
   };
 }
 
-function GMHandoutsTab({ campaignId }) {
+function isOfflineCopy(response) {
+  return response?.rqkOffline || response?.headers?.['x-rqk-offline-cache'] === '1';
+}
+
+function GMHandoutsTab({ campaignId, handoutId, onShowAll }) {
   const [handouts, setHandouts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -79,25 +83,43 @@ function GMHandoutsTab({ campaignId }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
 
-  useEffect(() => { loadHandouts(); }, [campaignId]);
+  const [loadError, setLoadError] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [recipientState, setRecipientState] = useState('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [recipientAttempt, setRecipientAttempt] = useState(0);
 
-  const loadHandouts = async () => {
+  useEffect(() => {
+    let active = true;
     setLoading(true);
-    try {
-      const [handoutsRes, recipientsRes] = await Promise.all([
-        apiClient.get(`/campaigns/${campaignId}/handouts`),
-        apiClient.get(`/campaigns/${campaignId}/handout-recipients`).catch(() => ({ data: { recipients: [] } })),
-      ]);
-      setHandouts(Array.isArray(handoutsRes.data) ? handoutsRes.data : []);
-      setRecipients(recipientsRes.data?.recipients || []);
-    } catch {
-      toast.error('Could not load lore, secrets, and handouts');
-    } finally {
-      setLoading(false);
-    }
-  };
+    apiClient.get(`/campaigns/${campaignId}/handouts`).then(response => {
+      if (!active) return;
+      if (!Array.isArray(response.data)) throw new Error('Invalid handout list');
+      setHandouts(response.data);
+      setOffline(Boolean(isOfflineCopy(response)));
+      setLoadError(false);
+    }).catch(() => {
+      if (active) setLoadError(true);
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [campaignId, attempt]);
+
+  // Opening a handout never shares it. The GM can still read it when the
+  // separate recipient list is unavailable, but cannot reveal to stale names.
+  useEffect(() => {
+    let active = true;
+    setRecipientState('loading');
+    apiClient.get(`/campaigns/${campaignId}/handout-recipients`).then(response => {
+      if (!active) return;
+      if (isOfflineCopy(response) || !Array.isArray(response.data?.recipients)) throw new Error('Recipients unavailable');
+      setRecipients(response.data.recipients);
+      setRecipientState('ready');
+    }).catch(() => { if (active) setRecipientState('error'); });
+    return () => { active = false; };
+  }, [campaignId, recipientAttempt]);
 
   const visibleHandouts = useMemo(() => {
+    if (handoutId) return handouts.filter(item => String(item.id) === String(handoutId));
     const query = searchTerm.trim().toLowerCase();
     return handouts.filter(handout => {
       const category = handout.category || 'clue';
@@ -106,7 +128,7 @@ function GMHandoutsTab({ campaignId }) {
         .some(value => String(value || '').toLowerCase().includes(query));
       return matchesCategory && matchesSearch;
     });
-  }, [handouts, searchTerm, categoryFilter]);
+  }, [handouts, handoutId, searchTerm, categoryFilter]);
 
   const counts = useMemo(() => {
     const lore = handouts.filter(item => item.category === 'lore').length;
@@ -164,6 +186,7 @@ function GMHandoutsTab({ campaignId }) {
     try {
       await apiClient.delete(`/campaigns/${campaignId}/handouts/${id}`);
       setHandouts(prev => prev.filter(item => item.id !== id));
+      if (handoutId) onShowAll?.();
       toast.success('Entry deleted');
     } catch {
       toast.error('Could not delete entry');
@@ -197,57 +220,80 @@ function GMHandoutsTab({ campaignId }) {
     });
   };
 
-  if (loading) return <section style={loadingStyle}>Loading lore, secrets, and handouts...</section>;
+  if (loading) return <section role="status" style={loadingStyle}>Loading handouts…</section>;
+  if (loadError) return (
+    <section role="alert" style={loadingStyle}>
+      Could not load handouts.
+      <button type="button" onClick={() => setAttempt(value => value + 1)} style={secondaryButtonStyle}>Retry handouts</button>
+    </section>
+  );
 
   return (
     <section data-testid="gm-handouts-tab" style={shellStyle}>
-      <header style={heroStyle}>
-        <div style={heroIconStyle}><BookOpen size={24} /></div>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <p style={eyebrowStyle}>Player knowledge control</p>
-          <h2 style={titleStyle}>Lore / Secrets / Handouts</h2>
-          <p style={subtitleStyle}>Create player-facing information once, then tick who knows it. Lore entries revealed to players appear in their character sheet Lore tab.</p>
-        </div>
-        <Button onClick={() => setShowCreate(prev => !prev)} style={primaryButtonStyle}>
-          {showCreate ? <X size={16} /> : <Plus size={16} />} {showCreate ? 'Close' : 'New Entry'}
-        </Button>
-      </header>
+      {handoutId ? (
+        <button type="button" onClick={onShowAll} style={{ ...secondaryButtonStyle, justifySelf: 'start' }}>
+          <BookOpen size={16} aria-hidden="true" /> All handouts
+        </button>
+      ) : (
+        <>
+          <header style={heroStyle}>
+            <div style={heroIconStyle}><BookOpen size={24} /></div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <p style={eyebrowStyle}>Player knowledge control</p>
+              <h2 style={titleStyle}>Lore / Secrets / Handouts</h2>
+              <p style={subtitleStyle}>Create player-facing information once, then tick who knows it. Lore entries revealed to players appear in their character sheet Lore tab.</p>
+            </div>
+            <Button onClick={() => setShowCreate(prev => !prev)} style={primaryButtonStyle}>
+              {showCreate ? <X size={16} /> : <Plus size={16} />} {showCreate ? 'Close' : 'New Entry'}
+            </Button>
+          </header>
 
-      <section style={ruleStyle}>
-        <p style={ruleLabelStyle}>Import rule</p>
-        <p style={ruleTextStyle}>Use this only for information the players can receive. Private GM-only truths stay in World Overview or GM notes until you reveal them.</p>
-      </section>
+          <section style={ruleStyle}>
+            <p style={ruleLabelStyle}>Import rule</p>
+            <p style={ruleTextStyle}>Use this only for information the players can receive. Private GM-only truths stay in World Overview or GM notes until you reveal them.</p>
+          </section>
 
-      <section style={statsStyle}>
-        <Stat label="Entries" value={counts.total} />
-        <Stat label="Lore entries" value={counts.lore} />
-        <Stat label="Revealed" value={counts.revealed} />
-        <Stat label="Unread copies" value={counts.unread} />
-      </section>
+          <section style={statsStyle}>
+            <Stat label="Entries" value={counts.total} />
+            <Stat label="Lore entries" value={counts.lore} />
+            <Stat label="Revealed" value={counts.revealed} />
+            <Stat label="Unread copies" value={counts.unread} />
+          </section>
 
-      {showCreate && (
-        <EntryForm
-          title="New lore, secret, or handout"
-          draft={draft}
-          setDraft={setDraft}
-          onSave={create}
-          onCancel={() => setShowCreate(false)}
-          campaignId={campaignId}
-        />
+          {showCreate && (
+            <EntryForm
+              title="New lore, secret, or handout"
+              draft={draft}
+              setDraft={setDraft}
+              onSave={create}
+              onCancel={() => setShowCreate(false)}
+              campaignId={campaignId}
+            />
+          )}
+
+          <section style={controlsStyle}>
+            <div style={searchWrapStyle}>
+              <Search size={17} style={searchIconStyle} />
+              <Input aria-label="Search handouts" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search title, content, category, file..." style={searchInputStyle} />
+            </div>
+            <select aria-label="Handout category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} style={selectStyle}>
+              <option value="all">All categories</option>
+              {CATEGORY_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </section>
+        </>
       )}
 
-      <section style={controlsStyle}>
-        <div style={searchWrapStyle}>
-          <Search size={17} style={searchIconStyle} />
-          <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search title, content, category, file..." style={searchInputStyle} />
+      {offline && <p role="status">Offline copy. Reconnect and refresh before sharing.</p>}
+      {!offline && recipientState === 'error' && (
+        <div role="alert" style={ruleStyle}>
+          Could not load players. Sharing is unavailable.
+          <button type="button" onClick={() => setRecipientAttempt(value => value + 1)} style={secondaryButtonStyle}>Retry players</button>
         </div>
-        <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} style={selectStyle}>
-          <option value="all">All categories</option>
-          {CATEGORY_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-        </select>
-      </section>
-
-      {handouts.length === 0 && !showCreate ? (
+      )}
+      {handoutId && !visibleHandouts.length ? (
+        <p role="status">This handout is unavailable. Open all handouts to choose another.</p>
+      ) : handouts.length === 0 && !showCreate ? (
         <section style={emptyStateStyle}>
           <BookOpen size={42} />
           <h3>No entries yet</h3>
@@ -266,6 +312,8 @@ function GMHandoutsTab({ campaignId }) {
             <GMEntryCard
               key={handout.id}
               handout={handout}
+              focused={Boolean(handoutId)}
+              recipientState={offline ? 'offline' : recipientState}
               recipients={recipients}
               selected={(selectedRecipients[handout.id] || [])}
               sharing={sharing === handout.id}
@@ -338,26 +386,34 @@ function EntryForm({ title, draft, setDraft, onSave, onCancel, campaignId }) {
   );
 }
 
-function GMEntryCard({ handout, recipients, selected, sharing, editing, editDraft, setEditDraft, onStartEdit, onCancelEdit, onSaveEdit, onDelete, onRevealAll, onRevealSelected, onToggleRecipient, campaignId }) {
+function GMEntryCard({ handout, focused, recipientState, recipients, selected, sharing, editing, editDraft, setEditDraft, onStartEdit, onCancelEdit, onSaveEdit, onDelete, onRevealAll, onRevealSelected, onToggleRecipient, campaignId }) {
+  const [expanded, setExpanded] = useState(false);
   const isLore = handout.category === 'lore';
   const revealedNames = handout.delivery_status?.map(status => status.username) || handout.shared_with || [];
   return (
     <article style={entryCardStyle(isLore)}>
       <header style={entryHeaderStyle}>
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ minWidth: 0, flex: '1 1 260px' }}>
           <div style={entryTitleRowStyle}>
             <h3 style={entryTitleStyle}>{handout.title}</h3>
             <span style={categoryBadgeStyle(isLore)}>{categoryLabel(handout.category || 'clue')}</span>
             {isLore && <span style={loreBadgeStyle}>Player Lore tab</span>}
             {getAttachmentUrl(handout) && <AttachmentIcon handout={handout} size={14} style={{ color: rq.text }} />}
           </div>
-          {handout.content && <p style={entryPreviewStyle}>{handout.content.slice(0, 260)}{handout.content.length > 260 ? '…' : ''}</p>}
+          {handout.content && (
+            <p style={entryPreviewStyle}>{focused || expanded || handout.content.length <= 260 ? handout.content : handout.content.slice(0, 260) + '…'}</p>
+          )}
+          {!focused && handout.content?.length > 260 && (
+            <button type="button" style={smallButtonStyle} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+              {expanded ? 'Show less' : 'Read full handout'}
+            </button>
+          )}
           {getAttachmentUrl(handout) && <AttachmentPreview handout={handout} compact />}
           <p style={entryMetaStyle}>{revealedNames.length ? `Known by ${revealedNames.length} player(s)` : 'Not revealed yet'}{handout.unread_count ? ` • ${handout.unread_count} unread` : ''}</p>
         </div>
         <div style={entryActionsStyle}>
           <button onClick={onStartEdit} style={smallButtonStyle}><Edit3 size={13} /> Edit</button>
-          <button onClick={onRevealAll} disabled={sharing || recipients.length === 0} style={goodButtonStyle}><Send size={13} /> {sharing ? 'Revealing…' : 'Reveal all'}</button>
+          <button onClick={onRevealAll} disabled={recipientState !== 'ready' || sharing || recipients.length === 0} style={goodButtonStyle}><Send size={13} /> {sharing ? 'Revealing…' : 'Reveal all'}</button>
           <button onClick={onDelete} aria-label={`Delete handout: ${handout.title || 'untitled'}`} style={dangerButtonStyle}><Trash2 size={13} /></button>
         </div>
       </header>
@@ -372,12 +428,13 @@ function GMEntryCard({ handout, recipients, selected, sharing, editing, editDraf
             <strong style={knowledgeTitleStyle}><Users size={15} /> Players who know this</strong>
             <p style={knowledgeHelpStyle}>Tick the players or characters who know this information, then reveal it to selected.</p>
           </div>
-          <button onClick={onRevealSelected} disabled={sharing || selected.length === 0} style={primaryMiniButtonStyle}>
+          <button onClick={onRevealSelected} disabled={recipientState !== 'ready' || sharing || selected.length === 0} style={primaryMiniButtonStyle}>
             <Eye size={13} /> Reveal to selected ({selected.length})
           </button>
         </div>
 
-        {recipients.length === 0 ? (
+        {recipientState === 'loading' ? <p role="status" style={emptyRecipientsStyle}>Loading players…</p>
+          : recipientState !== 'ready' ? null : recipients.length === 0 ? (
           <p style={emptyRecipientsStyle}>No linked players found yet. Once players join the campaign, they will appear here.</p>
         ) : (
           <div style={recipientGridStyle}>
@@ -683,21 +740,21 @@ function AttachmentPreview({ handout, compact = false }) {
   return <div style={pdfPreviewStyle(compact)}><strong>{name}</strong><a href={url} target="_blank" rel="noreferrer">{label}</a></div>;
 }
 
-const shellStyle = { display: 'grid', gap: 16, fontFamily: fontStack };
+const shellStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', overflowWrap: 'anywhere', gap: 16, fontFamily: fontStack };
 const loadingStyle = { minHeight: 180, display: 'grid', placeItems: 'center', color: rq.soft, background: rq.panel, border: `1px solid ${rq.line}`, fontFamily: fontStack };
 const heroStyle = { display: 'flex', alignItems: 'flex-start', gap: 14, justifyContent: 'space-between', flexWrap: 'wrap', background: rq.card, border: `1px solid ${rq.line}`, padding: 16 };
 const heroIconStyle = { width: 48, height: 48, display: 'grid', placeItems: 'center', background: rq.bg, color: rq.text, borderLeft: `1px solid ${rq.accent}`, flex: '0 0 auto' };
 const eyebrowStyle = { margin: '0 0 5px', color: rq.muted, fontSize: 14, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.1em' };
 const titleStyle = { margin: 0, color: rq.text, fontSize: 'clamp(26px, 4vw, 42px)', fontWeight: 950, letterSpacing: '-0.04em', lineHeight: 1.02 };
 const subtitleStyle = { margin: '7px 0 0', color: rq.soft, fontSize: 14, lineHeight: 1.45, maxWidth: 820 };
-const primaryButtonStyle = { minHeight: 42, border: 0, borderRadius: 0, background: rq.accent, color: rq.text, padding: '0 14px', fontWeight: 950, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer', fontFamily: fontStack };
-const secondaryButtonStyle = { minHeight: 42, border: 0, borderRadius: 0, background: rq.panel, color: rq.text, padding: '0 14px', fontWeight: 900, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer', fontFamily: fontStack };
+const primaryButtonStyle = { minHeight: 44, border: 0, borderRadius: 0, background: rq.accent, color: rq.text, padding: '0 14px', fontWeight: 950, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer', fontFamily: fontStack };
+const secondaryButtonStyle = { minHeight: 44, border: 0, borderRadius: 0, background: rq.panel, color: rq.text, padding: '0 14px', fontWeight: 900, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer', fontFamily: fontStack };
 const ruleStyle = { background: rq.panel, borderLeft: `1px solid ${rq.accent}`, padding: 14, display: 'grid', gap: 4 };
 const ruleLabelStyle = { margin: 0, color: rq.text, fontSize: 14, textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 950 };
 const ruleTextStyle = { margin: 0, color: rq.soft, lineHeight: 1.45, fontSize: 14 };
 const statsStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', borderTop: `1px solid ${rq.line}`, borderBottom: `1px solid ${rq.line}` };
 const statStyle = { minHeight: 64, padding: '10px 12px', display: 'grid', alignContent: 'center', gap: 3, borderRight: `1px solid ${rq.line}`, color: rq.text };
-const controlsStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(190px, 260px)', gap: 10 };
+const controlsStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 10 };
 const searchWrapStyle = { position: 'relative', minWidth: 0 };
 const searchIconStyle = { position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: rq.muted, zIndex: 1 };
 const inputStyle = { width: '100%', minHeight: 44, background: rq.input, border: `1px solid ${rq.lineStrong}`, color: rq.text, padding: '0 11px', fontFamily: fontStack, outline: 'none', colorScheme: 'dark', borderRadius: 0 };
@@ -712,25 +769,25 @@ const fieldStyle = { display: 'grid', gap: 6 };
 const labelStyle = { color: rq.muted, fontSize: 14, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.08em' };
 const categoryHelpStyle = { margin: '-4px 0 0', color: rq.muted, fontSize: 12 };
 const formActionsStyle = { display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap', borderTop: `1px solid ${rq.line}`, paddingTop: 12 };
-const listStyle = { display: 'grid', gap: 14 };
+const listStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14 };
 const emptyStateStyle = { display: 'grid', justifyItems: 'center', gap: 10, textAlign: 'center', background: rq.panel, border: `1px dashed ${rq.lineStrong}`, padding: 38, color: rq.muted };
-const entryCardStyle = (isLore) => ({ background: rq.card, border: `1px solid ${rq.line}`, borderLeft: `6px solid ${isLore ? rq.accent : rq.lineStrong}`, color: rq.text });
+const entryCardStyle = (isLore) => ({ background: rq.card, border: `1px solid ${rq.line}`, borderLeft: `2px solid ${isLore ? rq.accent : rq.lineStrong}`, color: rq.text });
 const entryHeaderStyle = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: 14, borderBottom: `1px solid ${rq.line}`, flexWrap: 'wrap' };
 const entryTitleRowStyle = { display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' };
 const entryTitleStyle = { margin: 0, color: rq.text, fontSize: 19, fontWeight: 950 };
 const categoryBadgeStyle = (active) => ({ background: active ? rq.accent : rq.panel, color: rq.text, padding: '4px 8px', fontSize: 14, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.08em' });
 const loreBadgeStyle = { background: rq.panel, color: rq.soft, padding: '4px 8px', fontSize: 14, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.08em', border: `1px solid ${rq.line}` };
-const entryPreviewStyle = { margin: '8px 0 0', color: rq.soft, fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' };
+const entryPreviewStyle = { margin: '8px 0 0', color: rq.soft, fontSize: 15, lineHeight: 1.5, whiteSpace: 'pre-wrap' };
 const entryMetaStyle = { margin: '8px 0 0', color: rq.muted, fontSize: 12 };
 const entryActionsStyle = { display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end' };
-const smallButtonStyle = { minHeight: 34, border: 0, borderRadius: 0, background: rq.panel, color: rq.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 900, fontFamily: fontStack };
+const smallButtonStyle = { minHeight: 44, minWidth: 44, border: 0, borderRadius: 0, background: rq.panel, color: rq.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 900, fontFamily: fontStack };
 const goodButtonStyle = { ...smallButtonStyle, background: rq.good };
 const dangerButtonStyle = { ...smallButtonStyle, background: 'rgba(208,0,0,0.32)' };
 const knowledgeBoxStyle = { padding: 14, display: 'grid', gap: 10, background: rq.panel };
 const knowledgeHeaderStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' };
 const knowledgeTitleStyle = { color: rq.text, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 };
 const knowledgeHelpStyle = { margin: '4px 0 0', color: rq.muted, fontSize: 12, lineHeight: 1.4 };
-const primaryMiniButtonStyle = { minHeight: 34, border: 0, borderRadius: 0, background: rq.accent, color: rq.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 950, fontFamily: fontStack };
+const primaryMiniButtonStyle = { minHeight: 44, minWidth: 44, border: 0, borderRadius: 0, background: rq.accent, color: rq.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 950, fontFamily: fontStack };
 const emptyRecipientsStyle = { margin: 0, color: rq.muted, fontSize: 13 };
 const recipientGridStyle = { display: 'flex', gap: 8, flexWrap: 'wrap' };
 const recipientPillStyle = (knows, checked) => ({ display: 'inline-flex', alignItems: 'center', gap: 6, color: rq.text, background: knows ? 'rgba(31,157,102,0.18)' : checked ? 'rgba(208,0,0,0.18)' : rq.bg, border: `1px solid ${knows ? 'rgba(31,157,102,0.5)' : checked ? 'rgba(208,0,0,0.5)' : rq.lineStrong}`, padding: '6px 9px', fontSize: 12, cursor: 'pointer' });

@@ -23,8 +23,9 @@ export function handOffRecord(storage, campaignId, record) {
   return FINDER_KINDS[record.kind]?.liveTool;
 }
 
-/** Options for the Live Play tool: an encounter opens straight in Encounter Review. */
+/** Options for the Live Play tool: open the selected record without persisting it. */
 export function toolOptionsFor(record) {
+  if (record.kind === 'handout' && record.id) return { handoutId: record.id };
   return record.kind === 'encounter' && record.id ? { encounterId: record.id } : {};
 }
 

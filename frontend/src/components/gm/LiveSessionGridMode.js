@@ -68,6 +68,7 @@ export default function LiveSessionGridMode({ campaignId, conditions, renderTool
   const [expandedCategories, setExpandedCategories] = useState(() => (
     readExpandedCategories(categoryKey, initialTool)
   ));
+  const [finderTarget, setFinderTarget] = useState(null);
   const [toolFilter, setToolFilter] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [authScopeVersion, setAuthScopeVersion] = useState(0);
@@ -85,6 +86,7 @@ export default function LiveSessionGridMode({ campaignId, conditions, renderTool
     setRecentTools(readRecentTools(recentKey));
     setExpandedCategories(readExpandedCategories(categoryKey, nextTool));
     setToolFilter('');
+    setFinderTarget(null);
     setDrawerOpen(false);
     setEncounterRequest(previous => ({
       campaignId: '', id: '', reopenLast: false, nonce: previous.nonce + 1,
@@ -136,6 +138,7 @@ export default function LiveSessionGridMode({ campaignId, conditions, renderTool
 
   const selectTool = (toolId, options = {}) => {
     setActiveTool(toolId);
+    setFinderTarget(options.fromFinder ? { campaignId, handoutId: options.handoutId } : null);
     if (toolId !== 'overview') {
       setRecentTools(prev => [toolId, ...prev.filter(id => id !== toolId)].slice(0, 4));
     }
@@ -214,7 +217,7 @@ export default function LiveSessionGridMode({ campaignId, conditions, renderTool
               <strong>{liveToolLabel(activeTool)}</strong>
               {conditions && activeTool !== 'environment' && <LiveConditions conditions={conditions} />}
             </div>
-            {activeTool === 'environment'
+            {activeTool === 'environment' || finderTarget?.campaignId === campaignId
               ? <button type="button" className="rqk-run-return" onClick={() => selectTool('overview')}>Back to overview</button>
               : <span className="rqk-live-grid__live-pill" style={livePillStyle}>Live Play</span>}
           </header>
@@ -235,6 +238,8 @@ export default function LiveSessionGridMode({ campaignId, conditions, renderTool
           ) : (
             renderTool?.(activeTool, {
                compact: false,
+               handoutId: finderTarget?.campaignId === campaignId ? finderTarget.handoutId : undefined,
+               onShowAllHandouts: () => setFinderTarget({ campaignId }),
                // Explicit handoff: a hidden/closed phone drawer has no DOM button
                // that an unrelated tool can safely click to open an encounter.
                openEncounterReview: (encounterId = '') => selectTool('combat', { encounterId }),
@@ -297,7 +302,7 @@ function RunScreen({ campaignId, conditions, recentTools, onSelect, scenarios = 
       {conditions && <LiveConditions conditions={conditions} onOpen={() => onSelect('environment')} />}
       <LivePartyRow players={players} onOpenParty={() => onSelect('party')} />
 
-      <LiveCampaignFinder campaignId={campaignId} onOpenTool={(toolId, options) => onSelect(toolId, options)} />
+      <LiveCampaignFinder campaignId={campaignId} onOpenTool={(toolId, options) => onSelect(toolId, { ...options, fromFinder: true })} />
 
       <section className="rqk-live-grid__session-brief" aria-label="Session at a glance">
         <div className="rqk-live-grid__brief-copy">
