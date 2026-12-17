@@ -11,8 +11,8 @@ import {
   BrandMiniLogo,
 } from './BrandLogo';
 
-describe('Keeper campaign book logo', () => {
-  it('uses the full book logo wherever the name is shown with the mark', () => {
+describe('Keeper flying-pennant logo', () => {
+  it('uses the full logo wherever the name is shown with the mark', () => {
     expect(BRAND_MAIN_LOGO_SRC).toBe('/brand/rqk-logo.svg');
     expect(BRAND_COMPACT_LOGO_SRC).toBe(BRAND_MAIN_LOGO_SRC);
     render(<><BrandMainLogo width={210} /><BrandCompactLogo width={140} /></>);
@@ -21,24 +21,25 @@ describe('Keeper campaign book logo', () => {
     logos.forEach((logo) => expect(logo).toHaveAttribute('src', BRAND_MAIN_LOGO_SRC));
   });
 
-  it('uses the book on its own as the small mark, with the bolder drawing under 48px', () => {
+  it('uses the mark on its own as the small logo, with the simpler twin under 24px', () => {
     expect(BRAND_MINI_LOGO_SRC).toBe('/brand/rqk-symbol.svg');
     expect(BRAND_APP_ICON_SRC).toBe('/brand/rqk-icon.svg');
     expect(brandMiniLogoSrc(64)).toBe('/brand/rqk-symbol.svg');
-    expect(brandMiniLogoSrc(48)).toBe('/brand/rqk-symbol.svg');
-    expect(brandMiniLogoSrc(28)).toBe('/brand/rqk-symbol-small.svg');
-    render(<BrandMiniLogo size={36} />);
+    expect(brandMiniLogoSrc(28)).toBe('/brand/rqk-symbol.svg');
+    expect(brandMiniLogoSrc(24)).toBe('/brand/rqk-symbol.svg');
+    expect(brandMiniLogoSrc(20)).toBe('/brand/rqk-symbol-small.svg');
+    render(<BrandMiniLogo size={16} />);
     const mini = screen.getByRole('img', { name: 'Rookie Quest Keeper' });
     expect(mini).toHaveAttribute('src', '/brand/rqk-symbol-small.svg');
-    expect(mini).toHaveAttribute('width', '36');
-    expect(mini).toHaveAttribute('height', '36');
+    expect(mini).toHaveAttribute('width', '16');
+    expect(mini).toHaveAttribute('height', '16');
   });
 
   it('ships the approved vector files with no embedded images or scripts', () => {
     const fs = require('fs');
     const path = require('path');
     const brandDir = path.join(__dirname, '..', '..', '..', 'public', 'brand');
-    for (const name of ['rqk-symbol.svg', 'rqk-symbol-small.svg', 'rqk-logo.svg', 'rqk-logo-light.svg', 'rqk-icon.svg']) {
+    for (const name of ['rqk-symbol.svg', 'rqk-symbol-small.svg', 'rqk-favicon.svg', 'rqk-logo.svg', 'rqk-logo-light.svg', 'rqk-icon.svg']) {
       const svg = fs.readFileSync(path.join(brandDir, name), 'utf8');
       expect(svg).toContain('<path ');
       expect(svg).toContain('Rookie Quest Keeper');
@@ -58,14 +59,14 @@ describe('Keeper installed-app asset references', () => {
     expect(svg).not.toMatch(/<image\b|data:image\/|<script\b/i);
     const manifest = JSON.parse(fs.readFileSync(path.join(publicDir, 'site.webmanifest'), 'utf8'));
     expect(manifest.icons).toEqual(expect.arrayContaining([
-      expect.objectContaining({ src: '/icons/keeper-192.png?v=20261216-1', sizes: '192x192', purpose: 'any' }),
-      expect.objectContaining({ src: '/icons/keeper-512.png?v=20261216-1', sizes: '512x512', purpose: 'any' }),
-      expect.objectContaining({ src: '/icons/keeper-maskable-512.png?v=20261216-1', sizes: '512x512', purpose: 'maskable' }),
+      expect.objectContaining({ src: '/icons/keeper-192.png?v=20261217-1', sizes: '192x192', purpose: 'any' }),
+      expect.objectContaining({ src: '/icons/keeper-512.png?v=20261217-1', sizes: '512x512', purpose: 'any' }),
+      expect.objectContaining({ src: '/icons/keeper-maskable-512.png?v=20261217-1', sizes: '512x512', purpose: 'maskable' }),
     ]));
     for (const { src, sizes, type } of manifest.icons) {
       // Android may retain a previous icon until the manifest URL changes.
       // Only the query string is cache-busted; the underlying PNG must exist.
-      expect(src).toMatch(/\?v=20261216-1$/);
+      expect(src).toMatch(/\?v=20261217-1$/);
       expect(type).toBe('image/png');
       const filePath = path.join(publicDir, src.slice(1).split('?')[0]);
       expect(fs.existsSync(filePath)).toBe(true);
@@ -77,10 +78,14 @@ describe('Keeper installed-app asset references', () => {
       expect(png.readUInt32BE(20)).toBe(height);
     }
     const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
-    expect(html).toContain('/site.webmanifest?v=20261216-1');
+    expect(html).toContain('/site.webmanifest?v=20261217-1');
     // Shortcuts that use the favicon rather than the PWA manifest must use
-    // the approved campaign book icon, not a stale legacy mark.
-    expect(html).toContain('/brand/rqk-icon-360.png?v=20261216-1');
+    // the approved icon, not a stale legacy mark. Browsers that read SVG tab
+    // icons get the simpler twin, declared last so it wins.
+    expect(html).toContain('/brand/rqk-icon-360.png?v=20261217-1');
+    const pngIcon = html.indexOf('/brand/rqk-icon-360.png');
+    const svgIcon = html.indexOf('<link rel="icon" type="image/svg+xml" href="/brand/rqk-favicon.svg?v=20261217-1" />');
+    expect(svgIcon).toBeGreaterThan(pngIcon);
     expect(html).not.toContain('rqk-hex-logo');
   });
 });

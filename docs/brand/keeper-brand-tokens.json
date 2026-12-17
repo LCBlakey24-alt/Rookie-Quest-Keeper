@@ -31,25 +31,26 @@
   "font": {
     "text": "Inter",
     "headings": "Inter",
-    "wordmark": "Oxanium 800 (drawn inside the logo files)"
+    "wordmark": "Inter Bold (drawn as shapes inside the logo files)"
   },
   "logo": {
-    "name": "Campaign book",
-    "since": "2026-12-16",
+    "name": "Flying-pennant K",
+    "since": "2026-12-17",
     "symbol": "frontend/public/brand/rqk-symbol.svg",
     "symbolSmall": "frontend/public/brand/rqk-symbol-small.svg",
+    "favicon": "frontend/public/brand/rqk-favicon.svg",
     "full": "frontend/public/brand/rqk-logo.svg",
     "fullOnLight": "frontend/public/brand/rqk-logo-light.svg",
     "icon": "frontend/public/brand/rqk-icon.svg",
     "colour": {
-      "bookTop": "#FCA23C",
-      "bookMiddle": "#EE8A34",
-      "bookBottom": "#C2622B",
-      "pages": "#FFF1DC",
-      "bookmark": "#FFC978",
-      "ink": "#17181C"
+      "letterOnDark": "#EDEDEF",
+      "flagOnDark": "#F2994A",
+      "letterOnLight": "#17181C",
+      "flagOnLight": "#E07E2E",
+      "iconBackground": "#17181C"
     },
     "retired": [
+      "Campaign book (2026-12-16 to 2026-12-17)",
       "frontend/public/brand/rqk-hex-logo.png",
       "frontend/public/brand/rqk-hex-logo.webp",
       "frontend/public/brand/rqk-hex-logo-360.png"

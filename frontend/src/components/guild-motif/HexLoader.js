@@ -81,7 +81,7 @@ export default function HexLoader({ size = 'md', label = '', withLogo = false, c
         <image
           className="rq-hex-loader__logo"
           href="/brand/rqk-symbol-small.svg"
-          x="-13" y="-18" width="26" height="36"
+          x="-13" y="-13" width="26" height="26"
           clipPath={`url(#${id}-centre)`}
           preserveAspectRatio="xMidYMid meet"
         />

@@ -112,7 +112,9 @@ Coast colours everywhere; the layout, shape, typography and wheel rules of
   icons and `apple-touch-icon.png`); the icon cache-bust is `?v=20261117-1`.
   (Superseded 16 December 2026: the logo is now the campaign book,
   `/brand/rqk-symbol*.svg` and `/brand/rqk-logo*.svg`; see
-  `docs/BRAND_PROFILE.md`. The icon cache-bust is `?v=20261216-1`.)
+  `docs/BRAND_PROFILE.md`. The icon cache-bust is `?v=20261216-1`.
+  Superseded again 17 December 2026: the logo is now the flying-pennant K in
+  the same files; the icon cache-bust is `?v=20261217-1`.)
 
 Where §3 or §4 below names a Neon Coast hex value, read the matching
 `--guild-*` token instead.
