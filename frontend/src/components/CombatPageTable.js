@@ -21,6 +21,7 @@ import QuickBestiaryCombatPicker from '@/components/gm/QuickBestiaryCombatPicker
 import MapCanvas from '@/components/MapBuilder/MapCanvas';
 import TargetedAttackPanel from '@/components/gm/TargetedAttackPanel';
 import NpcCompactStatBlock from '@/components/gm/NpcCompactStatBlock';
+import CombatReference from './combat/CombatReference';
 import { combatantDefences, hasStatBlock, statBlockRecord } from './combat/combatantReference';
 import { applyDeathSaveResult, resolveDeathSaveRoll } from '@/data/combatRollRules';
 import { getInitiativeModifier, rollInitiative } from '@/data/initiativeRules';
@@ -379,7 +380,6 @@ export default function CombatPageTable() {
       setShowBattleGrid(restored.show_grid !== false);
       setMapTokens(safeArray(restored.mapTokens));
       setExpandedId(restored.combatants[Math.max(0, Math.min(restored.currentTurn || 0, restored.combatants.length - 1))]?.id || '');
-      toast.info('Combat restored', { description: `Round ${Math.max(1, restored.round || 1)} checkpoint recovered.` });
     } else {
       battleStartTimeRef.current = Date.now();
       // Honour the prepared battlefield ONCE. Async map-list refreshes must
@@ -1097,7 +1097,7 @@ export default function CombatPageTable() {
         ><ArrowLeft size={18} aria-hidden="true" /></button>
         <div className="combat-title-wrap">
           <strong><Swords size={17} /> {scenario.name || 'Combat'}</strong>
-          <span>{campaignName}</span>
+          <span role="status">{fromRecovery && initialised ? 'Combat restored · ' : ''}{campaignName}</span>
         </div>
         <div className="combat-round"><span>Round</span><strong>{round}</strong></div>
         <button type="button" onClick={() => setHideMonsterHp(value => !value)} className="combat-icon-button" title="Hide or show enemy HP">{hideMonsterHp ? <EyeOff size={17} /> : <Eye size={17} />}</button>
@@ -1113,6 +1113,7 @@ export default function CombatPageTable() {
         <button type="button" onClick={() => setView('battle')} data-active={view === 'battle'} aria-pressed={view === 'battle'}><Swords size={14} /> Battle</button>
         <button type="button" onClick={() => setView('tracker')} data-active={view === 'tracker'} aria-pressed={view === 'tracker'}><Swords size={14} /> Tracker</button>
         <button type="button" onClick={() => setView('map')} data-active={view === 'map'} aria-pressed={view === 'map'}><Map size={14} /> Map</button>
+        <CombatReference key={JSON.stringify([accountId, campaignId])} campaignId={campaignId} accountId={accountId} />
       </nav>
 
       <div className={view === 'battle' ? 'combat-battle-layout' : 'combat-single-layout'}>
@@ -1390,7 +1391,7 @@ function CombatantCard({
 }
 
 const combatCss = `
-  .combat-table-page { min-height: 100vh; background: ${rq.bg}; color: ${rq.text}; padding-bottom: 78px; }
+  .combat-table-page { min-height: 100vh; background: ${rq.bg}; color: ${rq.text}; padding-bottom: calc(78px + env(safe-area-inset-bottom,0px)); }
   .combat-table-header { position: sticky; top: 0; z-index: 30; min-height: 58px; padding: 7px 10px; display: grid; grid-template-columns: 38px minmax(0,1fr) auto 38px 38px auto; gap: 6px; align-items: center; background: rgba(36,36,36,.97); border-bottom: 1px solid ${rq.line}; backdrop-filter: blur(12px); }
   .combat-icon-button { width: 38px; height: 38px; border: 1px solid ${rq.line}; background: ${rq.panel}; color: ${rq.text}; display: grid; place-items: center; cursor: pointer; }
   .combat-title-wrap { min-width: 0; display: grid; gap: 1px; }
@@ -1400,18 +1401,22 @@ const combatCss = `
   .combat-round span { color: ${rq.muted}; text-transform: uppercase; font-size: 7px; letter-spacing: .08em; }
   .combat-round strong { font-size: 16px; }
   .combat-next-top { min-height: 38px; border: 1px solid ${rq.pink}; background: ${rq.card}; color: #fff; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-weight: 950; cursor: pointer; }
-  .combat-view-tabs { max-width: 1680px; margin: 8px auto 0; padding: 0 8px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1px; }
+  .combat-view-tabs { max-width: 1680px; margin: 8px auto 0; padding: 0 8px; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1px; }
   .combat-battle-layout { max-width: 1680px; margin: 0 auto; padding: 8px; display: grid; grid-template-columns: minmax(0,1.3fr) minmax(350px,.9fr); gap: 10px; align-items: start; }
-  .combat-battle-layout .combat-map-view { grid-column: 1; grid-row: 1; position: sticky; top: 120px; max-width: none; min-width: 0; margin: 0; padding: 0; }
+  /* Outrank the global #root main rule so a sticky offset never shifts a relative map. */
+  #root .combat-battle-layout .combat-map-view { grid-column: 1; grid-row: 1; position: sticky; top: 62px; max-width: none; min-width: 0; margin: 0; padding: 0; }
   .combat-battle-layout .combat-tracker { grid-column: 2; grid-row: 1; max-width: none; min-width: 0; margin: 0; padding: 0; }
   .combat-battle-layout .combat-map-canvas { height: min(70vh,820px); }
   @media (max-width: 960px) {
     .combat-battle-layout { display: flex; flex-direction: column; }
-    .combat-battle-layout .combat-map-view { order: 0; width: 100%; position: static; }
+    #root .combat-battle-layout .combat-map-view { order: 0; width: 100%; position: static; top: auto; }
     .combat-battle-layout .combat-tracker { order: 1; width: 100%; }
     .combat-battle-layout .combat-map-canvas { height: min(55vh,510px); min-height: 280px; }
   }
-  .combat-view-tabs button { min-height: 38px; border: 1px solid ${rq.line}; background: ${rq.panel}; color: ${rq.muted}; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 900; cursor: pointer; }
+  .combat-view-tabs button { min-height: 44px; min-width: 0; border: 1px solid ${rq.line}; background: ${rq.panel}; color: ${rq.muted}; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 900; cursor: pointer; }
+  @media (max-width: 460px) {
+    .combat-view-tabs button { flex-direction: column; gap: 2px; font-size: 12px; padding: 4px 0; }
+  }
   .combat-view-tabs button[data-active="true"] { background: ${rq.card}; color: ${rq.text}; border-color: ${rq.red}; }
   .combat-tracker, .combat-map-view { max-width: 920px; margin: 0 auto; padding: 8px; display: grid; gap: 7px; }
   .combat-now { display: grid; gap: 2px; padding: 10px; background: ${rq.panel}; border: 1px solid ${rq.line}; border-left: 5px solid ${rq.green}; }
@@ -1490,7 +1495,17 @@ const combatCss = `
   .combat-map-empty { min-height: 360px; display: grid; place-items: center; align-content: center; gap: 7px; border: 1px dashed ${rq.line}; color: ${rq.muted}; text-align: center; padding: 20px; }
   .combat-map-empty strong { color: ${rq.text}; }
   .combat-map-empty span { max-width: 430px; font-size: 11px; line-height: 1.4; }
-  .combat-bottom-bar { position: fixed; z-index: 40; bottom: 0; left: 0; right: 0; min-height: 62px; padding: 7px max(10px,calc((100vw - 920px)/2 + 8px)); background: rgba(47,47,47,.97); border-top: 1px solid ${rq.line}; display: flex; justify-content: space-between; align-items: center; gap: 8px; backdrop-filter: blur(12px); }
+  .combat-bottom-bar { position: fixed; z-index: 40; bottom: 0; left: 0; right: 0; min-height: 62px; padding: 7px max(78px,calc((100vw - 920px)/2 + 8px)); padding-bottom: calc(7px + env(safe-area-inset-bottom,0px)); background: rgba(47,47,47,.97); border-top: 1px solid ${rq.line}; display: flex; justify-content: space-between; align-items: center; gap: 8px; backdrop-filter: blur(12px); }
+  /* Dock the existing launchers beside the turn controls, clear of the map and cards. */
+  #root:has(.combat-table-page) .rq-floating-dice {
+    left: 10px !important; bottom: calc(6px + env(safe-area-inset-bottom,0px)) !important;
+  }
+  #root:has(.combat-table-page) [data-testid="global-feedback-btn"] {
+    right: 10px !important; bottom: calc(9px + env(safe-area-inset-bottom,0px)) !important;
+  }
+  @media (max-width: 719px) {
+    .combat-table-page .combat-bottom-bar { padding-left: 68px; padding-right: 8px; }
+  }
   .combat-bottom-bar > span { min-width: 0; display: grid; gap: 1px; }
   .combat-bottom-bar strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .combat-bottom-bar small { color: ${rq.muted}; font-size: 9px; }

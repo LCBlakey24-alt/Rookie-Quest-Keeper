@@ -118,7 +118,7 @@ function ActionList({ title, items, onRoll, combatReady, sectionId }) {
   );
 }
 
-export default function NpcCompactStatBlock({ npc = {} }) {
+export default function NpcCompactStatBlock({ npc = {}, allowRolls = true }) {
   const [lastRoll, setLastRoll] = useState('');
   const [rollBurst, setRollBurst] = useState(null);
   const rollCounter = useRef(0);
@@ -171,7 +171,7 @@ export default function NpcCompactStatBlock({ npc = {} }) {
     rollCounter.current += 1;
     setRollBurst({ ...result, label: name, resultText, rollId: `${sectionId}-npc-${rollCounter.current}` });
   };
-  const canRoll = !unverified && !estimatedLegacy;
+  const canRoll = allowRolls && !unverified && !estimatedLegacy;
   const statSections = [
     { key: 'abilities', label: 'Abilities', visible: true },
     { key: 'traits', label: 'Traits', visible: specialAbilities.length > 0 ||
