@@ -170,9 +170,9 @@
     padding: 5px !important;
   }
 }
-@media (max-width: 719px) {
-  /* On a phone the map is small. Keep the encounter name to one short line
-     in the corner instead of a plate that covers a third of the map. */
+/* On a phone (either way up) the map is small. Keep the encounter name to
+   one short line in the corner instead of a plate that covers the map. */
+@media (max-width: 719px), (orientation: landscape) and (max-height: 500px) {
   .rqk-player-display__encounter-plate {
     top: 6px !important;
     left: 6px !important;
@@ -192,6 +192,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+@media (max-width: 719px) {
   /* Mobile intentionally hides the global Feedback launcher, so retaining its
      desktop clearance would needlessly squeeze the sync footer. */
   .rqk-player-display__footer {

@@ -747,6 +747,13 @@ function CombatMapArtwork({ mapUrl, title, target, tokens, battlefield = {} }) {
   );
 }
 
+// Two letters, like the roster portraits, so "Bandit" and "Bandit captain"
+// are not both "B" on the map.
+function tokenInitials(name) {
+  return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2)
+    .map(word => word[0].toUpperCase()).join('') || '?';
+}
+
 function MapToken({ token, target }) {
   const left = clampMapPercent(token.x);
   const top = clampMapPercent(token.y);
@@ -763,7 +770,7 @@ function MapToken({ token, target }) {
     }}>
       {token.image_url
         ? <img src={token.image_url} alt={token.name} style={tokenImageStyle} />
-        : <span>{String(token.name || '?').slice(0, 1).toUpperCase()}</span>}
+        : <span>{tokenInitials(token.name)}</span>}
     </div>
   );
 }
@@ -939,7 +946,9 @@ if (typeof document !== 'undefined' && !document.getElementById('rqk-player-disp
     [data-testid="player-display-page"]::after { content: ''; position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px rgba(0,0,0,0.78); z-index: 2; }
     [data-testid="standing-tv-party-sidebar"]::-webkit-scrollbar, [data-testid="standing-tv-party-sidebar"] *::-webkit-scrollbar, [data-testid="standing-tv-combat-hud"] *::-webkit-scrollbar, [data-testid="virtual-table-combat-hud"] *::-webkit-scrollbar { width: 8px; height: 8px; }
     [data-testid="standing-tv-party-sidebar"]::-webkit-scrollbar-thumb, [data-testid="standing-tv-party-sidebar"] *::-webkit-scrollbar-thumb, [data-testid="standing-tv-combat-hud"] *::-webkit-scrollbar-thumb, [data-testid="virtual-table-combat-hud"] *::-webkit-scrollbar-thumb { background: rgba(208,0,0,0.55); }
-    @media (max-width: 980px) { [data-testid="player-display-page"] [data-testid="standing-tv-party-sidebar"] { display: none !important; } [data-testid="standing-tv-combat-hud"] { grid-template-columns: 1fr !important; } }
+    @media (max-width: 980px) { [data-testid="player-display-page"] [data-testid="standing-tv-party-sidebar"] { display: none !important; } }
+    @media (max-width: 980px) and (orientation: portrait) { [data-testid="standing-tv-combat-hud"] { grid-template-columns: 1fr !important; grid-template-rows: auto minmax(0, 1fr) !important; } [data-testid="standing-tv-combat-hud"] > aside { max-height: 38vh; } }
+    @media (orientation: landscape) and (max-height: 620px) { [data-testid="standing-tv-combat-hud"] { grid-template-columns: minmax(130px, 28%) minmax(0, 1fr) !important; } }
   `;
   document.head.appendChild(style);
 }
