@@ -94,7 +94,7 @@ test('a slow or failed list never masks good results or claims there are no matc
   expect(screen.queryByText(/Nothing in this campaign/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('Mara Quill')).toBeVisible();
-  expect(apiClient.get).toHaveBeenCalledTimes(6);
+  expect(apiClient.get).toHaveBeenCalledTimes(10);
   expect(apiClient.get).toHaveBeenLastCalledWith('/campaigns/c1/npcs');
 });
 
@@ -106,7 +106,7 @@ test('a malformed list and cached records are labelled separately and refreshed'
   expect(screen.getByText('Could not load NPCs. Offline copy of Places.')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText(/Nothing in this campaign/)).toBeVisible();
-  expect(apiClient.get).toHaveBeenCalledTimes(7);
+  expect(apiClient.get).toHaveBeenCalledTimes(11);
 });
 
 test('only pin references persist and names are resolved for the current account and campaign', async () => {
@@ -187,4 +187,45 @@ test('a missing pinned record cannot open a different record and can be unpinned
   expect(await screen.findByTestId('live-find-handout-Unavailable')).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Unpin Unavailable (Handout)' }));
   expect(screen.queryByText('Pinned on this device')).not.toBeInTheDocument();
+});
+
+test('searches note bodies privately, pins only IDs and clears the preview when switching campaigns', async () => {
+  signIn();
+  const open = jest.fn();
+  apiClient.get.mockImplementation(async url => ({ data: url.endsWith('/ingame-notes') ? [
+    { id: 'n9', campaign_id: 'c1', content: 'Pier meeting\nA hidden lighthouse.' },
+  ] : [] }));
+  const view = render(<LiveCampaignFinder campaignId="c1" onOpenTool={open} />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'lighthouse' } });
+  fireEvent.click(await screen.findByTestId('live-find-note-n9'));
+  expect(screen.getByText(/A hidden lighthouse/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Results' })).toHaveFocus();
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  expect(screen.getByRole('searchbox')).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue('lighthouse');
+  expect(screen.queryByText('Other lighthouse')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Pin Pier meeting/ }));
+  expect(JSON.stringify(localStorage)).not.toMatch(/Pier meeting|lighthouse/);
+  fireEvent.click(screen.getByTestId('live-find-note-n9'));
+  view.rerender(<LiveCampaignFinder campaignId="c2" onOpenTool={open} />);
+  expect(screen.queryByText(/lighthouse/)).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+  expect(apiClient.post).not.toHaveBeenCalled();
+});
+
+test('party items and custom items stay distinct and extra results remain reachable', async () => {
+  apiClient.get.mockImplementation(async url => ({ data: url.endsWith('/inventory') ?
+    Array.from({ length: 6 }, (_, id) => ({ id: String(id), name: 'Relic', notes: 'Keep secret', quantity: id })) :
+    url.endsWith('/custom-items') ? [{ id: '0', name: 'Relic', properties: 'Moonlit', attunement: true }] : [] }));
+  render(<LiveCampaignFinder campaignId="c1" />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'relic' } });
+  fireEvent.click(await screen.findByText('Show more matches'));
+  fireEvent.click(screen.getAllByText('Party item 1 of 6')[0]);
+  expect(screen.getByText('Qty 0')).toBeVisible();
+  expect(screen.getByText('Keep secret')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Results' }));
+  fireEvent.click(screen.getByText('Custom item'));
+  expect(screen.getByText('Moonlit')).toBeVisible();
+  expect(screen.getByText('Requires attunement')).toBeVisible();
+  expect(screen.queryByText('Keep secret')).toBeNull();
 });

@@ -1,6 +1,6 @@
 import { getAuthToken, sessionSubject } from '@/lib/auth';
 
-const pinnable = ['npc', 'location', 'handout'];
+const pinnable = ['npc', 'location', 'handout', 'item', 'customItem', 'map', 'note'];
 export const canPin = record => pinnable.includes(record?.kind) && typeof record.id === 'string' && Boolean(record.id);
 export const sameRecord = (left, right) => left.kind === right.kind && left.id === right.id;
 
