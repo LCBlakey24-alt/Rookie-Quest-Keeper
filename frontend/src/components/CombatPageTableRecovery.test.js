@@ -310,9 +310,7 @@ test('offline End Combat refuses incomplete baseline without updating HP', async
     expect(await screen.findByTestId('combat-table-page')).toBeInTheDocument();
     await waitFor(() => expect(document.querySelector('.combat-round')).toHaveTextContent('4'));
     fireEvent.click(screen.getByTitle('End combat'));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      'This restored fight is missing its safe pre-combat baseline. Reconnect once before ending it offline.',
-    ));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This restored fight is missing its safe pre-combat baseline. Reconnect once before ending it offline.');
     expect(apiClient.patch).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).combatants[0].hp).toBe(22);
   } finally {
