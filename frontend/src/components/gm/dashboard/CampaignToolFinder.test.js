@@ -109,3 +109,15 @@ describe('finding campaign records by name', () => {
     expect(apiClient.get).toHaveBeenCalledTimes(5);
   });
 });
+
+test('Prep reports a missing list and retries without rereading the rest', async () => {
+  const client = require('@/lib/apiClient').default;
+  client.get.mockReset().mockResolvedValue({ data: [] }).mockRejectedValueOnce(new Error('offline'));
+  render(<CampaignToolFinder campaignId="practice" onSelect={jest.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Find a campaign tool' }));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missing fixture' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText(/No matching tool/)).toBeVisible();
+  expect(client.get).toHaveBeenCalledTimes(6);
+  expect(client.get).toHaveBeenLastCalledWith('/campaigns/practice/npcs');
+});
