@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, FileText, MapPin, Pin, PinOff, ScrollText, Search, Swords, UserRound } from 'lucide-react';
-import { ALL_KINDS, FINDER_KINDS } from '@/lib/campaignRecords';
+import { ArrowRight, Pin, PinOff, Search } from 'lucide-react';
+import { ALL_KINDS, finderMatches, FINDER_KINDS } from '@/lib/campaignRecords';
 import { persistLivePlayHandoff } from '@/lib/livePlayHandoffs';
-import { mentionMatches } from '@/lib/mentions';
+import CampaignRecordPreview, { RECORD_ICONS } from './CampaignRecordPreview';
 import useCampaignFinder from './useCampaignFinder';
 import { canPin, changePin, pinKey, readPins, sameRecord } from './liveFinderPins';
 import './LiveCampaignFinder.css';
 
-const ICONS = { npc: UserRound, location: MapPin, quest: ScrollText, encounter: Swords, handout: FileText };
 
 /**
  * Tell the Live Play tool which record to open, using the hand-offs those
@@ -48,6 +47,8 @@ function readPinState(storageKey) {
 }
 
 function Finder({ campaignId, onOpenTool, storageKey }) {
+  const [preview, setPreview] = useState(null);
+  const [limit, setLimit] = useState(6);
   const [query, setQuery] = useState('');
   const [pinState, setPinState] = useState(() => readPinState(storageKey));
   const { pins, pinError } = pinState;
@@ -55,7 +56,15 @@ function Finder({ campaignId, onOpenTool, storageKey }) {
   const searching = query.trim().length >= 2;
   const pinnedKinds = useMemo(() => [...new Set(pins.map(pin => pin.kind))], [pins]);
   const { records, lists, pending, notice, retry } = useCampaignFinder(campaignId, searching ? ALL_KINDS : pinnedKinds);
-  const matches = useMemo(() => searching ? mentionMatches(records, query, 6) : [], [searching, records, query]);
+  const found = useMemo(() => searching ? finderMatches(records, query, limit + 1) : [], [searching, records, query, limit]);
+  const matches = found.slice(0, limit);
+  const returnFocus = React.useRef(false);
+  useEffect(() => {
+    if (!preview && returnFocus.current) {
+      inputRef.current?.focus();
+      returnFocus.current = false;
+    }
+  }, [preview]);
   const shortcuts = useMemo(() => pins.flatMap(pin => {
     const rows = lists[pin.kind]?.rows;
     if (!rows) return [];
@@ -85,6 +94,11 @@ function Finder({ campaignId, onOpenTool, storageKey }) {
   const shown = searching ? matches : shortcuts;
   const open = (record) => {
     if (pinKey(campaignId) !== storageKey) return;
+    if (record.preview) {
+      returnFocus.current = true;
+      setPreview(record);
+      return;
+    }
     let storage = null;
     try { storage = window.localStorage; } catch { /* private mode */ }
     const tool = handOffRecord(storage, campaignId, record);
@@ -94,13 +108,16 @@ function Finder({ campaignId, onOpenTool, storageKey }) {
 
   return (
     <section className="rqk-live-finder" aria-label="Find in campaign" data-testid="live-campaign-finder">
+      {preview ? (
+        <CampaignRecordPreview record={preview} offline={lists[preview.kind]?.offline} onBack={() => setPreview(null)} />
+      ) : <>
       <label className="rqk-live-finder__search">
         <Search size={17} aria-hidden="true" />
         <input
           ref={inputRef}
           type="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={event => { setQuery(event.target.value); setLimit(6); }}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return;
             if (event.key === 'Escape') setQuery('');
@@ -123,7 +140,7 @@ function Finder({ campaignId, onOpenTool, storageKey }) {
           )}
           <div className="rqk-live-finder__results" data-pinned={!searching} aria-live="polite">
             {shown.map(record => {
-              const Icon = ICONS[record.kind];
+              const Icon = RECORD_ICONS[record.kind];
               const pinned = pins.some(pin => sameRecord(pin, record));
               const PinIcon = pinned ? PinOff : Pin;
               const kind = FINDER_KINDS[record.kind];
@@ -139,7 +156,7 @@ function Finder({ campaignId, onOpenTool, storageKey }) {
                     className="rqk-live-finder__result"
                     onClick={() => open(record)}
                     disabled={record.unavailable}
-                    data-testid={`live-find-${record.kind}-${record.name}`}
+                    data-testid={`live-find-${record.kind}-${record.kind === 'note' ? record.id : record.name}`}
                   >
                     <Icon size={16} aria-hidden="true" />
                     <strong>{record.name}</strong>
@@ -162,12 +179,15 @@ function Finder({ campaignId, onOpenTool, storageKey }) {
               );
             })}
           </div>
+          {found.length > limit && <button type="button" className="campaign-button" style={{ minHeight: 44 }}
+            onClick={() => setLimit(value => value + 6)}>Show more matches</button>}
           {pending && <p role="status" className="rqk-live-finder__note">Looking up campaign records…</p>}
           {searching && !pending && !notice && !matches.length && (
             <p role="status" className="rqk-live-finder__note">Nothing in this campaign matches “{query.trim()}”.</p>
           )}
         </>
       )}
+      </>}
     </section>
   );
 }

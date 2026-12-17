@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Command, FileText, MapPin, ScrollText, Search, Swords, UserRound, X } from 'lucide-react';
-import { ALL_KINDS, FINDER_KINDS, recentRecords } from '@/lib/campaignRecords';
+import { ArrowRight, Command, Search, X } from 'lucide-react';
+import { ALL_KINDS, finderMatches, FINDER_KINDS, RECENT_KINDS, recentRecords } from '@/lib/campaignRecords';
 import useCampaignFinder from '../useCampaignFinder';
-import { mentionMatches } from '@/lib/mentions';
+import CampaignRecordPreview, { RECORD_ICONS } from '../CampaignRecordPreview';
 import { requestPrepFocus } from '@/lib/prepFocus';
 import { findCampaignTools } from './campaignToolSearch';
 import './CampaignToolFinder.css';
 
-const RECORD_ICONS = { npc: UserRound, location: MapPin, quest: ScrollText, encounter: Swords, handout: FileText };
 
 /**
  * One campaign-scoped doorway to every GM workspace, and to the NPCs, places
@@ -21,25 +20,31 @@ export default function CampaignToolFinder(props) {
 
 function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
   const [open, setOpen] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [limit, setLimit] = useState(6);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const triggerRef = useRef(null);
   const dialogRef = useRef(null);
   const inputRef = useRef(null);
-  const { records, pending, notice, retry } = useCampaignFinder(campaignId, open ? ALL_KINDS : []);
+  const kinds = query.trim().length >= 2 ? ALL_KINDS : RECENT_KINDS;
+  const { records, lists, pending, notice, retry } = useCampaignFinder(campaignId, open ? kinds : []);
   const tools = useMemo(() => findCampaignTools(query), [query]);
   // With nothing typed, the records edited most recently are one tap away.
   const showingRecent = !query.trim();
-  const recordMatches = useMemo(() => {
+  const found = useMemo(() => {
     if (showingRecent) return recentRecords(records, 5);
-    return query.trim().length >= 2 ? mentionMatches(records, query, 6) : [];
-  }, [records, query, showingRecent]);
+    return query.trim().length >= 2 ? finderMatches(records, query, limit + 1) : [];
+  }, [records, query, showingRecent, limit]);
+  const recordMatches = useMemo(() => found.slice(0, limit), [found, limit]);
   const matches = useMemo(() => [
     ...tools.map((tab) => ({ key: `tool-${tab.id}`, tab: tab.id, tool: tab })),
     ...recordMatches.map((row) => ({ key: `record-${row.kind}-${row.id || row.name}`, tab: FINDER_KINDS[row.kind].tab, record: row })),
   ], [tools, recordMatches]);
 
   const close = useCallback(() => {
+    setPreview(null);
+    setLimit(6);
     setOpen(false);
     setQuery('');
     setActiveIndex(0);
@@ -47,6 +52,11 @@ function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
   }, []);
 
   const select = item => {
+    if (item.record?.preview) {
+      setPreview(item.record);
+      return;
+    }
+    setLimit(6);
     setOpen(false);
     setQuery('');
     setActiveIndex(0);
@@ -66,19 +76,20 @@ function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
       }
       if (event.key === 'Escape' && open) {
         event.preventDefault();
-        close();
+        if (preview) setPreview(null);
+        else close();
       }
     };
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
-  }, [open, close]);
+  }, [open, close, preview]);
 
   useEffect(() => {
     if (!open) return;
     inputRef.current?.focus();
     const trapFocus = event => {
       if (event.key !== 'Tab' || !dialogRef.current) return;
-      const controls = [...dialogRef.current.querySelectorAll('input:not([disabled]), button:not([disabled])')];
+      const controls = [...dialogRef.current.querySelectorAll('input:not([disabled]), button:not([disabled]), [tabindex="0"]')];
       if (!controls.length) return;
       const first = controls[0];
       const last = controls[controls.length - 1];
@@ -92,7 +103,7 @@ function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
     };
     window.addEventListener('keydown', trapFocus);
     return () => window.removeEventListener('keydown', trapFocus);
-  }, [open]);
+  }, [open, preview]);
 
   const onSearchKey = event => {
     if (!matches.length || event.isComposing) return;
@@ -144,11 +155,16 @@ function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
               <div className="rqk-tool-finder-intro">
                 <span className="rqk-tool-finder-eyebrow"><Command size={14} aria-hidden="true" /> GM QUICK ACCESS</span>
                 <h2 id="rqk-tool-finder-heading">Find a workspace</h2>
-                <p id="rqk-tool-finder-description">{campaignName || 'This campaign'} · Search tools, or NPCs, places, quests, encounters and handouts by name</p>
+                <p id="rqk-tool-finder-description">{campaignName || 'This campaign'} · Search tools, NPCs, places, quests, encounters, handouts, items, battle maps and GM notes</p>
               </div>
               <button type="button" className="rqk-tool-finder-close" onClick={close} aria-label="Close tool finder"><X size={20}/></button>
             </header>
 
+            {preview ? (
+              <div className="rqk-tool-finder-results">
+                <CampaignRecordPreview record={preview} offline={lists[preview.kind]?.offline} onBack={() => setPreview(null)} />
+              </div>
+            ) : <>
             <label className="rqk-tool-finder-search">
               <Search size={19} aria-hidden="true"/>
               <span className="sr-only">Search campaign tools</span>
@@ -156,9 +172,9 @@ function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
                 ref={inputRef}
                 type="search"
                 value={query}
-                onChange={event => { setQuery(event.target.value); setActiveIndex(0); }}
+                onChange={event => { setLimit(6); setQuery(event.target.value); setActiveIndex(0); }}
                 onKeyDown={onSearchKey}
-                placeholder="A tool, or any NPC, place, quest or encounter…"
+                placeholder="Search tools and campaign records…"
                 aria-label="Search campaign tools"
                 autoComplete="off"
               />
@@ -194,12 +210,12 @@ function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
                         className={`rqk-tool-finder-result${highlighted}`}
                         onMouseEnter={() => setActiveIndex(index)}
                         onClick={() => select(item)}
-                        data-testid={`finder-record-${item.record.kind}-${item.record.name}`}
+                        data-testid={`finder-record-${item.record.kind}-${item.record.kind === 'note' ? item.record.id : item.record.name}`}
                       >
                         <span className="rqk-tool-finder-result-icon"><Icon size={19} aria-hidden="true"/></span>
                         <span className="rqk-tool-finder-result-copy">
                           <strong>{item.record.name}</strong>
-                          <small>{kind.label} · opens {kind.plural}</small>
+                          <small>{kind.label} · {kind.preview ? 'GM quick view' : `opens ${kind.plural}`}</small>
                         </span>
                         <ArrowRight size={16} aria-hidden="true"/>
                       </button>
@@ -227,6 +243,8 @@ function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
                   </button>
                 );
               })}
+              {found.length > limit && <button type="button" className="campaign-button" style={{ minHeight: 44 }}
+                onClick={() => setLimit(value => value + 6)}>Show more matches</button>}
               {pending && <p className="rqk-tool-finder-empty" role="status">Looking up campaign records…</p>}
               {!matches.length && !notice && !pending && (
                 <p className="rqk-tool-finder-empty">No matching tool or record. Try “NPC”, “calendar”, “combat” or a name.</p>
@@ -237,6 +255,7 @@ function ToolFinder({ campaignId, campaignName, activeTab, onSelect }) {
               <span><kbd>Enter</kbd> Open</span>
               <span><kbd>Esc</kbd> Close</span>
             </footer>
+            </>}
           </section>
         </div>
       , document.body)}

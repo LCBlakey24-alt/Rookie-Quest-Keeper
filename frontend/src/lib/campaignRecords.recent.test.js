@@ -25,3 +25,8 @@ describe('recently edited campaign records', () => {
     expect(recentRecords(index).map((row) => row.name)).toEqual(['Map scrap', 'Mara', 'Balderin']);
   });
 });
+
+test('a mis-scoped response fails the source instead of showing foreign data or an empty list', async () => {
+  const client = { get: async () => ({ data: [{ id: 'other', campaign_id: 'c2', content: 'Other lighthouse' }] }) };
+  await expect(loadCampaignList('c1', 'note', client)).rejects.toThrow('Campaign list mismatch');
+});

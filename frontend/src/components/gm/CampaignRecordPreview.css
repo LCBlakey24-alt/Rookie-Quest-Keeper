@@ -1,0 +1,27 @@
+.rqk-record-preview {
+  display: grid; gap: 8px; min-width: 0; color: var(--guild-text, #f4f1ed);
+  font-size: 15px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.rqk-record-preview header, .rqk-record-preview header :is(button, span) {
+  display: flex; align-items: center; gap: 8px;
+}
+.rqk-record-preview header { justify-content: space-between; flex-wrap: wrap; }
+.rqk-record-preview header span, .rqk-record-preview small { color: var(--guild-muted, #c2c5cc); font-size: 13px; }
+.rqk-record-preview button {
+  cursor: pointer; padding: 0 12px; min-height: 44px; border-radius: 10px; background: transparent;
+  border: 1px solid var(--guild-line, #555962); font: inherit; color: inherit;
+}
+.rqk-record-body:focus-visible, .rqk-record-preview button:focus-visible { outline: 2px solid var(--guild-accent, #f2994a); outline-offset: -2px; }
+.rqk-record-body {
+  display: grid; gap: 10px; padding: 14px; min-width: 0; max-height: 56dvh; overflow: auto;
+  border: 1px solid var(--guild-line, #454954); background: var(--guild-bg, #191b20); border-radius: 12px;
+}
+.rqk-record-body :is(h3, p, ul) { margin: 0; min-width: 0; }
+.rqk-record-body h3 { font-size: 19px; font-weight: 650; }
+.rqk-record-body p { white-space: pre-wrap; }
+.rqk-record-body ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; }
+.rqk-record-body li {
+  border-radius: 7px; padding: 3px 8px; font-size: 13px; background: var(--guild-surface, #30343d);
+}
+.rqk-record-body li::first-letter { text-transform: uppercase; }
+.rqk-record-map { width: 100%; margin: auto; pointer-events: none; overflow: hidden; border-radius: 8px; }
