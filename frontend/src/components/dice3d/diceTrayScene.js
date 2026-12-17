@@ -67,7 +67,7 @@ const TRAY_HALF = 3.5;
 export const FLOOR_LOGO_URL = '/brand/rqk-symbol.png';
 export const FLOOR_LOGO_OPACITY = 0.2;
 const FLOOR_LOGO_HEIGHT = 4.4;
-const FLOOR_LOGO_ASPECT = 416 / 580; // width / height of rqk-symbol.png (the campaign book)
+const FLOOR_LOGO_ASPECT = 48 / 56; // width / height of rqk-symbol.png (the flying-pennant K)
 
 /** Where the floor logo goes for a throw's framing: centred under the view. */
 export function floorLogoPlacement(framing) {

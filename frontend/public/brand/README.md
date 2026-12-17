@@ -1,18 +1,19 @@
 # Rookie Quest Keeper brand assets
 
-**Current logo: the campaign book** (owner-approved 16 December 2026). The full colour, font and logo profile, with a note for AI assistants, is in [`docs/BRAND_PROFILE.md`](../../../docs/BRAND_PROFILE.md).
+**Current logo: the flying-pennant K** (owner-chosen 17 December 2026): a K whose upper arm is an ember flag. The full colour, font and logo profile, with a note for AI assistants, is in [`docs/BRAND_PROFILE.md`](../../../docs/BRAND_PROFILE.md).
 
 Use only these files for the Keeper logo:
 
-- `rqk-symbol.svg` — the book on its own (48px and larger).
-- `rqk-symbol-small.svg` — the book with a bolder die (under 48px).
-- `rqk-logo.svg` — the book with the name, for dark backgrounds.
-- `rqk-logo-light.svg` — the book with the name, for light backgrounds.
+- `rqk-symbol.svg` — the K on its own (24px and larger).
+- `rqk-symbol-small.svg` — the tiny-size twin with a notched flag (under 24px).
+- `rqk-favicon.svg` — the browser-tab icon (the twin; the letter turns graphite on light browser themes).
+- `rqk-logo.svg` — the K with the name, for dark backgrounds.
+- `rqk-logo-light.svg` — the K with the name, for light backgrounds.
 - `rqk-icon.svg` — the app icon.
 - `rqk-symbol.png`, `rqk-icon-360.png`, `rqk-social.png` — image copies for the dice tray, the browser icon and link previews.
-- `/favicon.png`, `/apple-touch-icon.png`, `/icons/keeper-192.png`, `/icons/keeper-512.png` and `/icons/keeper-maskable-512.png` — the installed-app icons, all made from the book.
+- `/favicon.png`, `/apple-touch-icon.png`, `/icons/keeper-192.png`, `/icons/keeper-512.png` and `/icons/keeper-maskable-512.png` — the installed-app icons, all made from the K.
 
-Everything else in this folder is an earlier logo, kept only so old links do not break. That includes the hexagon badge (`rqk-hex-logo*`). Do not use those files in new work. The sections below describe that older artwork.
+Everything else in this folder is an earlier logo, kept only so old links do not break. That includes the hexagon badge (`rqk-hex-logo*`). The campaign book (16 December 2026) used the same `rqk-*` file names and has been replaced in place. Do not use those files in new work. The sections below describe that older artwork.
 
 ## Earlier assets (retired)
 
