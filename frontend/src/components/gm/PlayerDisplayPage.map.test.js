@@ -188,4 +188,35 @@ describe('generic battlefield on the player display', () => {
     expect(screen.queryByTestId('combat-terrain-backdrop')).not.toBeInTheDocument();
     expect(screen.getByText('Battle map waiting')).toBeInTheDocument();
   });
+
+  test('draws a map painted square by square, sized by its own squares', () => {
+    renderBattlefield({
+      map_url: '', grid_cols: 30, grid_rows: 20,
+      terrain_grid: [
+        ['grass', 'grass', 'water', 'water'],
+        ['void', 'stone', 'mystery', 'stone'],
+      ],
+      tokens: [{ id: 'e1', name: 'Skeleton', type: 'enemy', x: 50, y: 50 }],
+    });
+    const painted = screen.getByTestId('combat-painted-terrain');
+    expect(painted).toHaveAttribute('viewBox', '0 0 4 2');
+    // 4x2 squares fit 960x540 at 960x480, centred.
+    expect(painted.style.width).toBe('960px');
+    expect(painted.style.top).toBe('30px');
+    const floors = [...painted.querySelectorAll('rect[data-terrain]')].map(rect => [
+      rect.getAttribute('data-terrain'), rect.getAttribute('width'),
+    ]);
+    expect(floors).toEqual([
+      ['grass', '2'], ['water', '2'],
+      ['void', '1'], ['stone', '1'], ['empty', '1'], ['stone', '1'],
+    ]);
+    expect(screen.queryByTestId('combat-terrain-backdrop')).not.toBeInTheDocument();
+    expect(screen.queryByText('Battle map waiting')).not.toBeInTheDocument();
+    expect(screen.getByTestId('combat-map-token-e1').style.left).toBe('50%');
+  });
+
+  test('a picture wins over painted squares', () => {
+    renderBattlefield({ map_url: 'https://example.com/map.png', terrain_grid: [['grass']], tokens: [] });
+    expect(screen.queryByTestId('combat-painted-terrain')).not.toBeInTheDocument();
+  });
 });

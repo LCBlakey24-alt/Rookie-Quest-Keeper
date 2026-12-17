@@ -724,6 +724,39 @@ test('a generic battlefield broadcasts its terrain, grid and token squares to th
   expect(JSON.stringify(payload)).not.toContain('Secret Beholder');
 });
 
+test('a painted map with no picture sends its squares to the player display', async () => {
+  const terrain = [['grass', 'water'], ['stone', 'lava']];
+  apiClient.get.mockImplementation(url => Promise.resolve({
+    data: url.endsWith('/maps') ? [{
+      id: 'map-painted', name: 'Painted cave', width: 2, height: 2, terrain,
+      objects: [{ type: 'chest', note: 'GM secret' }], tokens: [],
+    }] : [],
+  }));
+  render(
+    <MemoryRouter initialEntries={[{
+      pathname: `/combat/${CAMPAIGN}`,
+      state: {
+        source: 'live-play',
+        scenario: {
+          id: 'enc-cave', name: 'Cave fight', map_id: 'map-painted',
+          combatants: [{ id: 'enemy-1', name: 'Wolf', type: 'enemy', hp: 11, maxHp: 11 }],
+        },
+      },
+    }]}>
+      <Routes><Route path="/combat/:campaignId" element={<CombatPageTable />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  await waitFor(() => {
+    const latest = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()?.[1];
+    expect(latest?.terrain_grid).toEqual(terrain);
+  });
+  const payload = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()[1];
+  expect(payload.map_url).toBe('');
+  expect(payload.terrain_type).toBeUndefined();
+  expect(JSON.stringify(payload)).not.toContain('GM secret');
+});
+
 test('without a linked map, encounter starts on a generic stone floor without losing GM controls', async () => {
   render(
     <MemoryRouter initialEntries={[{

@@ -29,6 +29,10 @@ MODE_FIELDS = {
         # One of the public generic terrains (checked below), shown when the
         # battlefield has no picture. Never a URL or free text.
         'terrain_type',
+        # A map painted square by square in the Map Builder has no picture.
+        # Only its floor names travel (checked below); walls, doors, objects
+        # and fog never do.
+        'terrain_grid',
     },
     'battle-start': {'party'},
     # The request id is what a player's roll names to join this check, and
@@ -70,6 +74,9 @@ TOKEN = frozenset({
 GENERIC_TERRAINS = frozenset({
     'stone', 'cobblestone', 'grass', 'dirt', 'sand', 'wood', 'water', 'snow', 'mud', 'lava',
 })
+# Floor names a painted map may show. Anything else becomes 'empty'.
+TERRAIN_CELLS = GENERIC_TERRAINS | {'empty', 'void'}
+MAX_TERRAIN_SQUARES = 100
 SHOP_ITEM = frozenset({'name', 'price', 'quantity'})
 BANNER = frozenset({'id', 'eyebrow', 'title', 'text', 'subtitle', 'tone'})
 RESULT = frozenset({
@@ -141,6 +148,10 @@ def sanitize_player_display_payload(mode: str, payload: Any) -> Dict[str, Any]:
         out.pop('terrain_type')
     elif 'terrain_type' in out:
         out['terrain_type'] = str(out['terrain_type']).strip().lower()
+    if mode == 'combat' and isinstance(payload.get('terrain_grid'), list):
+        grid = _terrain_grid(payload['terrain_grid'])
+        if grid:
+            out['terrain_grid'] = grid
     if mode == 'combat' and isinstance(payload.get('tokens'), list):
         out['tokens'] = [
             _token_payload(item) for item in payload['tokens']
@@ -186,6 +197,20 @@ def public_display_state(state: Dict[str, Any]) -> Dict[str, Any]:
         'mode': mode,
         'payload': {} if unsupported_legacy_mode else sanitize_player_display_payload(mode, state.get('payload')),
     }
+
+
+def _terrain_cell(value: Any) -> str:
+    name = value.strip().lower() if isinstance(value, str) else ''
+    return name if name in TERRAIN_CELLS else 'empty'
+
+
+def _terrain_grid(rows: list) -> list:
+    """Floor names only, at most 100 x 100. Nested map data is dropped."""
+    grid = [
+        [_terrain_cell(cell) for cell in row[:MAX_TERRAIN_SQUARES]]
+        for row in rows[:MAX_TERRAIN_SQUARES] if isinstance(row, list)
+    ]
+    return grid if any(grid) else []
 
 
 def _token_payload(value: dict) -> dict:
