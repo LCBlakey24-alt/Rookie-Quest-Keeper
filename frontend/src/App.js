@@ -13,6 +13,7 @@ import '@/styles/featurePresentationStack.css';
 // extractor sees a single order.
 import '@/components/hex-sheet/HexPdfExport.css';
 import { installRollBurstPersistence } from '@/utils/persistRollBurst';
+import { loadWithChunkRetry } from '@/utils/staleAssetRecovery';
 import { Toaster } from '@/components/ui/sonner';
 import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import AppShell from '@/components/app/AppShell';
@@ -26,33 +27,10 @@ import apiClient from '@/lib/apiClient';
 import { getAuthToken, getStoredAuthUsername, sessionSubject, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
 import { isLocalPreview, PREVIEW_USER } from '@/preview/previewMode';
 
-const CHUNK_RELOAD_KEY = 'rqk.chunk-reload-attempted';
 const PUBLIC_BRAND_PATHS = new Set(['/', '/keeper']);
 
-function isChunkLoadError(error) {
-  const message = String(error?.message || error || '');
-  return /Loading chunk \d+ failed|ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed/i.test(message);
-}
-
 function lazyWithChunkRetry(importer) {
-  return React.lazy(async () => {
-    try {
-      const mod = await importer();
-      try { sessionStorage.removeItem(CHUNK_RELOAD_KEY); } catch {}
-      return mod;
-    } catch (error) {
-      if (isChunkLoadError(error)) {
-        try {
-          const alreadyTried = sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1';
-          if (!alreadyTried) {
-            sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
-            window.location.reload();
-          }
-        } catch {}
-      }
-      throw error;
-    }
-  });
+  return React.lazy(() => loadWithChunkRetry(importer));
 }
 
 const AuthPage = lazyWithChunkRetry(() => import('@/components/AuthPage'));
@@ -274,11 +252,11 @@ export function AppRoutes() {
         <Route path="*" element={<Navigate to={isAuthenticated ? '/home' : '/'} replace />} />
       </Routes>
       {isAuthenticated && !isPublicBrandRoute && !isPlayerDisplay && (
-        <Suspense fallback={null}>
-          {!preview && <RookGlobalAssistant />}
-          <FloatingDiceRoller />
-          {!preview && <GlobalFeedbackButton isAuthenticated={isAuthenticated} />}
-        </Suspense>
+        <>
+          {!preview && <Suspense fallback={null}><RookGlobalAssistant /></Suspense>}
+          <Suspense fallback={null}><FloatingDiceRoller /></Suspense>
+          {!preview && <Suspense fallback={null}><GlobalFeedbackButton isAuthenticated={isAuthenticated} /></Suspense>}
+        </>
       )}
     </React.Fragment>
   );
