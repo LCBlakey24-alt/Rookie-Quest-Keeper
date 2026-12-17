@@ -916,3 +916,72 @@ describe('withDisplayPosition', () => {
     expect(place({ id: 'not-on-map' })).toEqual({ id: 'not-on-map' });
   });
 });
+
+test('private mid-fight reference keeps the map, turn and open combatant intact', async () => {
+  saveFight();
+  apiClient.get.mockImplementation(async path => {
+    if (path === '/campaigns/camp-1/npcs') return { data: [
+      { id: 'n1', name: 'Dock keeper', notes: 'Private NPC clue', attacks: [{ name: 'Spear', bonus: '+3' }] },
+    ] };
+    if (path === '/campaigns/camp-1/handouts') return { data: [
+      { id: 'h1', title: 'Dock keeper', content: 'Private handout clue' },
+    ] };
+    return { data: [] };
+  });
+  openColdTab();
+  const canvas = await screen.findByTestId('map-canvas');
+  fireEvent.click(within(document.querySelector('.combat-map-toolbar')).getByRole('button', { name: '+' }));
+  const card = document.getElementById('combatant-c1');
+  fireEvent.click(card.querySelector('.combat-card-head'));
+  expect(card).toHaveAttribute('data-expanded', 'true');
+  expect(apiClient.get).not.toHaveBeenCalledWith('/campaigns/camp-1/handouts');
+  fireEvent.click(screen.getByLabelText('Find NPCs and handouts'));
+  const modal = within(await screen.findByRole('dialog'));
+  fireEvent.change(modal.getByRole('searchbox'), { target: { value: 'keep' } });
+  fireEvent.click(await modal.findByRole('button', { name: 'Dock keeper NPC' }));
+  expect(modal.getByText('Private NPC clue')).toBeInTheDocument();
+  expect(modal.queryByRole('button', { name: /Roll Spear/ })).toBeNull();
+  fireEvent.click(modal.getByRole('button', { name: 'Back to results' }));
+  expect(modal.getByRole('searchbox')).toHaveValue('keep');
+  fireEvent.click(modal.getByRole('button', { name: 'Dock keeper Handout' }));
+  expect(modal.getByText('Private handout clue')).toBeInTheDocument();
+  fireEvent.click(modal.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByTestId('map-canvas')).toBe(canvas);
+  expect(canvas).toHaveAttribute('data-zoom', '1.2');
+  expect(card).toHaveAttribute('data-expanded', 'true');
+  expect(document.querySelector('.combat-round')).toHaveTextContent('Round4');
+  expect(document.querySelector('.combat-now')).toHaveTextContent('Goblin');
+  expect(JSON.stringify(publishCampaignDisplayState.mock.calls)).not.toContain('Private');
+  expect(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).not.toContain('Private');
+  expect(apiClient.put).not.toHaveBeenCalled();
+  expect(apiClient.post).not.toHaveBeenCalled();
+});
+
+test('failed handouts can retry independently and an account switch dismisses private results', async () => {
+  saveFight();
+  let attempts = 0;
+  apiClient.get.mockImplementation(async path => {
+    if (path.endsWith('/npcs')) return { data: [{ id: 'n', name: 'Scout' }], rqkOffline: true };
+    if (path.endsWith('/handouts')) {
+      if (++attempts === 1) throw new Error('Unavailable');
+      return { data: [{ id: 'h', title: 'Orders', attachment_url: 'https://example.invalid/private' }] };
+    }
+    return { data: [] };
+  });
+  openColdTab();
+  fireEvent.click(await screen.findByLabelText('Find NPCs and handouts'));
+  const modal = within(await screen.findByRole('dialog'));
+  expect(await modal.findByRole('alert')).toHaveTextContent('Couldn’t load handouts.');
+  expect(screen.getByText('Showing offline NPCs.')).toBeInTheDocument();
+  expect(screen.getByText('Scout')).toBeVisible();
+  expect(screen.queryByText(/No NPCs/)).toBeNull();
+  fireEvent.click(modal.getByRole('button', { name: 'Retry' }));
+  fireEvent.click(await modal.findByRole('button', { name: 'Orders Handout' }));
+  expect(screen.getByText('Attachment preview unavailable here.')).toBeVisible();
+  expect(apiClient.get.mock.calls.filter(([path]) => path.endsWith('/npcs'))).toHaveLength(1);
+  getAuthToken.mockReturnValue(null);
+  fireEvent(window, new Event('storage'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.queryByText('Orders')).toBeNull();
+});

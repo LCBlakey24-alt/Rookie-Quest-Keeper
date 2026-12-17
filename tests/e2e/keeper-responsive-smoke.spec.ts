@@ -1293,3 +1293,62 @@ for (const size of [{ width: 320, height: 720 }, { width: 1024, height: 768 }]) 
     await assertFitsViewport(page, size.width);
   });
 }
+
+for (const size of [{ width: 390, height: 844 }, { width: 1024, height: 768 }]) {
+  test(`combat lookup returns to the same fight without overlaps at ${size.width}px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await avoidThirdPartyRequests(page);
+    await page.addInitScript(token => {
+      localStorage.setItem('dm_token', token);
+      localStorage.setItem('gm.activeCombat.practice', JSON.stringify({
+        version: 3, ownerId: 'responsive-display-user', campaignId: 'practice',
+        scenarioId: 'e1', scenarioName: 'River crossing', source: 'live-play', savedAt: Date.now(),
+        combatants: [
+          { id: 'a', name: 'Scout', type: 'player', hp: 15, maxHp: 22, ac: 15, initiative: 18 },
+          { id: 'b', name: 'Goblin', type: 'enemy', hp: 3, maxHp: 7, ac: 15, initiative: 12 },
+        ],
+        currentTurn: 1, round: 4, selectedMapId: '', mapTokens: [], collectedLoot: [],
+      }));
+    }, syntheticDisplayToken);
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      const data = path.endsWith('/auth/me') ? { username: 'responsive-display-user' }
+        : path.endsWith('/npcs') ? [{ id: 'npc', name: 'Harbour keeper', notes: 'Private clue' }]
+          : path.endsWith('/handouts') ? [{ id: 'note', title: 'Harbour chart', content: 'Test chart' }] : [];
+      return route.fulfill({ json: data });
+    });
+    await page.goto('/combat/practice');
+    await expect(page.locator('.combat-now')).toContainText('Goblin');
+    await expect(page.getByTestId('dice-roller-toggle')).toBeVisible();
+    const layout = await page.evaluate(() => {
+      const box = (key: string) => document.querySelector(key)!.getBoundingClientRect();
+      const map = box('.combat-map-view'), tracker = box('.combat-tracker');
+      const dice = box('[data-testid="dice-roller-toggle"]'), turn = box('.combat-bottom-bar > span');
+      const next = box('.combat-bottom-bar button'), feedback = box('[data-testid="global-feedback-btn"]');
+      return {
+        clearMap: map.bottom <= tracker.top || map.right <= tracker.left,
+        aligned: Math.abs(map.top - box('.combat-view-tabs').bottom) < 16,
+        clearBar: dice.right <= turn.left && (!feedback.width || next.right <= feedback.left),
+      };
+    });
+    expect(layout).toEqual({ clearMap: true, aligned: true, clearBar: true });
+    const toolbar = page.getByRole('group', { name: 'Map zoom' });
+    await toolbar.getByRole('button', { name: '+', exact: true }).click();
+    const find = page.getByRole('button', { name: 'Find NPCs and handouts' });
+    await find.click();
+    const modal = page.getByRole('dialog');
+    await modal.getByRole('searchbox').fill('harb');
+    await modal.getByText('Harbour keeper').click();
+    await expect(modal.getByText('Private clue')).toBeVisible();
+    await expect(modal).toBeInViewport({ ratio: 0.99 });
+    await modal.getByRole('button', { name: 'Back to results' }).click();
+    await modal.getByText('Harbour chart').click();
+    await expect(modal.getByText('Test chart')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(find).toBeFocused();
+    await expect(toolbar).toContainText('120%');
+    await expect(page.locator('.combat-round')).toContainText('4');
+    await expect(page.locator('.combat-now')).toContainText('Goblin');
+    await assertFitsViewport(page, size.width);
+  });
+}
