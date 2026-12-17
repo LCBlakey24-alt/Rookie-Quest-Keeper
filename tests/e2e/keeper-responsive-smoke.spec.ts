@@ -1352,3 +1352,47 @@ for (const size of [{ width: 390, height: 844 }, { width: 1024, height: 768 }]) 
     await assertFitsViewport(page, size.width);
   });
 }
+
+test('a combat save conflict leaves End combat and retry reachable on a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await avoidThirdPartyRequests(page);
+  await page.addInitScript(token => {
+    localStorage.setItem('dm_token', token);
+    localStorage.setItem('gm.activeCombat.practice', JSON.stringify({
+      version: 3, ownerId: 'responsive-display-user', campaignId: 'practice',
+      scenarioId: 'e1', scenarioName: 'River crossing', source: 'live-play', savedAt: Date.now(),
+      combatants: [
+        { id: 'a', character_id: 'scout', name: 'Scout', type: 'player', hp: 15, maxHp: 22, ac: 15, initiative: 18 },
+      ],
+      currentTurn: 0, round: 4, selectedMapId: '', mapTokens: [], collectedLoot: [],
+    }));
+  }, syntheticDisplayToken);
+  let attempts = 0;
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'PATCH' && path.endsWith('/characters/scout')) {
+      attempts++;
+      if (attempts === 1) return route.fulfill({ status: 409, json: { detail: 'Character changed' } });
+      return route.fulfill({ json: request.postDataJSON() });
+    }
+    return route.fulfill({ json: path.endsWith('/auth/me') ? { username: 'responsive-display-user' } : [] });
+  });
+  await page.goto('/combat/practice');
+  await expect(page.locator('.combat-now')).toContainText('Scout');
+  page.on('dialog', dialog => dialog.accept());
+  const end = page.getByRole('button', { name: 'End combat', exact: true });
+  await end.click();
+  const alert = page.getByRole('alert').filter({ hasText: 'Character changed' });
+  await expect(alert).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Keep playing' })).toBeInViewport();
+  await assertFitsViewport(page, 320);
+  await end.click({ trial: true, timeout: 2000 });
+  expect(attempts).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem('gm.activeCombat.practice'))).toBeTruthy();
+
+  await page.getByRole('button', { name: 'Retry ending combat' }).click();
+  await expect(page).toHaveURL(/\/gm-screen\/practice/);
+  expect(attempts).toBe(2);
+  expect(await page.evaluate(() => localStorage.getItem('gm.activeCombat.practice'))).toBeNull();
+});

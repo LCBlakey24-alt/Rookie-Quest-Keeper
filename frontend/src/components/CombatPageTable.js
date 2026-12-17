@@ -23,6 +23,7 @@ import MapCanvas from '@/components/MapBuilder/MapCanvas';
 import TargetedAttackPanel from '@/components/gm/TargetedAttackPanel';
 import NpcCompactStatBlock from '@/components/gm/NpcCompactStatBlock';
 import CombatReference from './combat/CombatReference';
+import CombatEndNotice from './combat/CombatEndNotice';
 import { combatantDefences, hasStatBlock, statBlockRecord } from './combat/combatantReference';
 import { applyDeathSaveResult, resolveDeathSaveRoll } from '@/data/combatRollRules';
 import { getInitiativeModifier, rollInitiative } from '@/data/initiativeRules';
@@ -245,6 +246,8 @@ export default function CombatPageTable() {
   // ending twice, which means two sets of character HP operations and two
   // loot writes to reconcile on the way back online.
   const endingRef = useRef(false);
+  const endButtonRef = useRef(null);
+  const [endError, setEndError] = useState('');
   const accountId = currentCombatAccount();
   const legacyOwnerVerified = Boolean(legacyProof
     && legacyProof.campaignId === campaignId
@@ -305,6 +308,7 @@ export default function CombatPageTable() {
   useEffect(() => {
     const onScopeChanged = () => {
       setInitialised(false);
+      setEndError('');
       setLegacyProof(null);
       setLegacyCheck(null);
       setCheckpointConflict(false);
@@ -382,6 +386,7 @@ export default function CombatPageTable() {
       checkpointRawRef.current = null;
     }
 
+    setEndError('');
     battleIdRef.current = restored?.battleId || newBattleId();
     const scenarioStart = safeArray(scenario.combatants).map(initialiseCombatant);
     const scenarioBaseStates = playerBaseStates(scenarioStart);
@@ -826,15 +831,16 @@ export default function CombatPageTable() {
         });
         savedCount += 1;
       }
-      toast.success('Loot added to party inventory');
+      if (!throwOnError) toast.success('Loot added to party inventory');
       setCollectedLoot([]);
       return true;
     } catch (error) {
       setCollectedLoot(pending.slice(savedCount));
-      toast.error(savedCount > 0
+      const message = savedCount > 0
         ? `${savedCount} loot item${savedCount === 1 ? '' : 's'} saved; ${pending.length - savedCount} still waiting`
-        : 'Could not add loot to party inventory');
-      if (throwOnError) throw error;
+        : 'Could not add loot to party inventory';
+      if (throwOnError) throw new Error(message, { cause: error });
+      toast.error(message);
       return false;
     }
   };
@@ -870,24 +876,21 @@ export default function CombatPageTable() {
 
   const endCombatOffline = async () => {
     if (!isCurrentCheckpointSafe()) {
-      toast.error('Combat changed or its owner cannot be verified. No HP or loot has been synchronised.');
-      return false;
+      throw new Error('Combat changed or its owner cannot be verified. No HP or loot has been synchronised.');
     }
     const realCharacters = combatants.filter(item => item.type === 'player' && item.character_id);
     const legacyPlayers = combatants.filter(item => item.type === 'player' && !item.character_id && item.legacy_player_id);
 
     if (legacyPlayers.length) {
-      toast.error('Reconnect before ending this fight: legacy roster HP cannot sync safely offline yet.');
-      return false;
+      throw new Error('Reconnect before ending this fight: legacy roster HP cannot sync safely offline yet.');
     }
 
     const missingBase = realCharacters.filter(item => !hasSafeCombatBaseline(initialPlayerStatesRef.current[String(item.character_id)]));
     if (missingBase.length) {
-      toast.error('This restored fight is missing its safe pre-combat baseline. Reconnect once before ending it offline.');
-      return false;
+      throw new Error('This restored fight is missing its safe pre-combat baseline. Reconnect once before ending it offline.');
     }
 
-    if (!isCurrentCheckpointSafe()) return false;
+    if (!isCurrentCheckpointSafe()) throw new Error('Checkpoint changed before the offline save. Review this fight before retrying.');
     const safeLoot = collectedLoot.map(ensureLootOperation);
     const displayState = blankCombatDisplay();
     const queued = await queueOfflineCombatEnd({
@@ -907,13 +910,11 @@ export default function CombatPageTable() {
       })),
     });
     if (!queued) {
-      toast.error('Rookie could not store the offline combat ending safely. The fight has been kept open.');
-      return false;
+      throw new Error('Rookie could not store the offline combat ending safely. The fight has been kept open.');
     }
 
     if (!isCurrentCheckpointSafe()) {
-      toast.error('Another session changed the checkpoint while combat was ending. This tab has not deleted it.');
-      return false;
+      throw new Error('Another session changed the checkpoint while combat was ending. This tab has not deleted it.');
     }
     publishDisplayState(campaignId, displayState);
     try { localStorage.removeItem(combatKey); checkpointRawRef.current = null; } catch { /* ignore */ }
@@ -930,13 +931,20 @@ export default function CombatPageTable() {
   const endCombat = async () => {
     if (endingRef.current) return;
     if (!isCurrentCheckpointSafe()) {
-      toast.error('Combat checkpoint changed or its owner is unverified. No HP updates were sent.');
+      setEndError('Combat checkpoint changed or its owner is unverified. No HP updates were sent.');
       return;
     }
     if (!window.confirm('End this combat? Player combat state will be saved.')) return;
     endingRef.current = true;
+    setEndError('');
+    const battleId = battleIdRef.current;
     try {
       await runEndCombat();
+    } catch (error) {
+      if (currentCombatAccount() !== accountId || battleIdRef.current !== battleId) return;
+      const detail = error?.response?.data?.detail;
+      const message = typeof detail === 'string' ? detail : error?.message;
+      setEndError(typeof message === 'string' && message.trim() ? message : 'Check your connection and review the fight before retrying.');
     } finally {
       // Released on every path that leaves the fight open, so a refused or
       // failed attempt can be retried. A successful end navigates away.
@@ -945,40 +953,35 @@ export default function CombatPageTable() {
   };
 
   const runEndCombat = async () => {
-
     if (navigator.onLine === false) {
       await endCombatOffline();
       return;
     }
 
+    await syncPlayerState();
+    if (!isCurrentCheckpointSafe()) throw new Error('Checkpoint changed while HP was syncing. Combat has been preserved for review.');
+    if (collectedLoot.length) await saveLoot({ throwOnError: true });
+
+    const displayState = blankCombatDisplay();
+    publishDisplayState(campaignId, displayState);
+    let cleanupQueued = false;
     try {
-      await syncPlayerState();
-      if (!isCurrentCheckpointSafe()) throw new Error('Checkpoint changed while HP was syncing. Combat has been preserved for review.');
-      if (collectedLoot.length) await saveLoot({ throwOnError: true });
-
-      const displayState = blankCombatDisplay();
-      publishDisplayState(campaignId, displayState);
-      let cleanupQueued = false;
-      try {
-        await Promise.all([
-          apiClient.delete(`/campaigns/${campaignId}/combat-initiative/submissions`, { params: { combat_id: battleIdRef.current } }),
-          apiClient.put(`/campaigns/${campaignId}/display-state`, displayState),
-        ]);
-      } catch {
-        const queued = await queueOfflineCombatClose({ campaignId, displayState, battleId: battleIdRef.current });
-        if (!queued) throw new Error('Player state saved, but Rookie could not queue the remaining combat cleanup.');
-        cleanupQueued = true;
-      }
-
-      if (!isCurrentCheckpointSafe()) throw new Error('Combat checkpoint changed during ending; it has not been deleted.');
-      try { localStorage.removeItem(combatKey); checkpointRawRef.current = null; } catch { /* ignore */ }
-      toast.success(cleanupQueued
-        ? 'Combat ended and player state saved · display cleanup will retry automatically'
-        : 'Combat ended and player state saved');
-      navigate(endOfCombatRoute(source, campaignId), { replace: true });
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || error?.message || 'Could not safely end combat. The fight is still open so you can retry.');
+      await Promise.all([
+        apiClient.delete(`/campaigns/${campaignId}/combat-initiative/submissions`, { params: { combat_id: battleIdRef.current } }),
+        apiClient.put(`/campaigns/${campaignId}/display-state`, displayState),
+      ]);
+    } catch {
+      const queued = await queueOfflineCombatClose({ campaignId, displayState, battleId: battleIdRef.current });
+      if (!queued) throw new Error('Player state saved, but Rookie could not queue the remaining combat cleanup.');
+      cleanupQueued = true;
     }
+
+    if (!isCurrentCheckpointSafe()) throw new Error('Combat checkpoint changed during ending; it has not been deleted.');
+    try { localStorage.removeItem(combatKey); checkpointRawRef.current = null; } catch { /* ignore */ }
+    toast.success(cleanupQueued
+      ? 'Combat ended and player state saved · display cleanup will retry automatically'
+      : 'Combat ended and player state saved');
+    navigate(endOfCombatRoute(source, campaignId), { replace: true });
   };
 
   const resetCheckpoint = () => {
@@ -994,6 +997,7 @@ export default function CombatPageTable() {
     // Keep the old checkpoint until React has persisted the reset roster.
     // Removing it first creates a data-loss window if the tab closes.
     apiClient.delete(`/campaigns/${campaignId}/combat-initiative/submissions`, { params: { combat_id: battleIdRef.current } }).catch(() => null);
+    setEndError('');
     battleIdRef.current = newBattleId();
     const loaded = startingCombatantsRef.current.map((item, index) => initialiseCombatant({
       ...item,
@@ -1130,6 +1134,7 @@ export default function CombatPageTable() {
       <header className="combat-table-header">
         <button
           type="button"
+          ref={endButtonRef}
           onClick={endCombat}
           className="combat-icon-button"
           data-testid="combat-end"
@@ -1149,6 +1154,13 @@ export default function CombatPageTable() {
         ><RotateCcw size={16} /></button>
         <button type="button" onClick={nextTurn} className="combat-next-top"><SkipForward size={16} /> Next</button>
       </header>
+
+      {endError && (
+        <CombatEndNotice message={endError} onRetry={endCombat} onDismiss={() => {
+          setEndError('');
+          endButtonRef.current?.focus();
+        }} />
+      )}
 
       <nav className="combat-view-tabs" aria-label="Combat workspace views">
         <button type="button" onClick={() => setView('battle')} data-active={view === 'battle'} aria-pressed={view === 'battle'}><Swords size={14} /> Battle</button>
@@ -1432,8 +1444,8 @@ function CombatantCard({
 
 const combatCss = `
   .combat-table-page { min-height: 100vh; background: ${rq.bg}; color: ${rq.text}; padding-bottom: calc(78px + env(safe-area-inset-bottom,0px)); }
-  .combat-table-header { position: sticky; top: 0; z-index: 30; min-height: 58px; padding: 7px 10px; display: grid; grid-template-columns: 38px minmax(0,1fr) auto 38px 38px auto; gap: 6px; align-items: center; background: rgba(36,36,36,.97); border-bottom: 1px solid ${rq.line}; backdrop-filter: blur(12px); }
-  .combat-icon-button { width: 38px; height: 38px; border: 1px solid ${rq.line}; background: ${rq.panel}; color: ${rq.text}; display: grid; place-items: center; cursor: pointer; }
+  .combat-table-header { position: sticky; top: 0; z-index: 30; min-height: 58px; padding: 7px 10px; display: grid; grid-template-columns: 44px minmax(0,1fr) auto 44px 44px auto; gap: 6px; align-items: center; background: rgba(36,36,36,.97); border-bottom: 1px solid ${rq.line}; backdrop-filter: blur(12px); }
+  .combat-icon-button { width: 44px; height: 44px; border: 1px solid ${rq.line}; background: ${rq.panel}; color: ${rq.text}; display: grid; place-items: center; cursor: pointer; }
   .combat-title-wrap { min-width: 0; display: grid; gap: 1px; }
   .combat-title-wrap strong { display: flex; align-items: center; gap: 6px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .combat-title-wrap span { color: ${rq.muted}; font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1559,7 +1571,7 @@ const combatCss = `
   .combat-bottom-bar small { color: ${rq.muted}; font-size: 9px; }
   .combat-bottom-bar button { min-height: 42px; border: 1px solid ${rq.pink}; background: ${rq.card}; color: #fff; padding: 0 16px; display: inline-flex; align-items: center; gap: 6px; font-weight: 950; cursor: pointer; }
   @media (max-width: 680px) {
-    .combat-table-header { grid-template-columns: 36px minmax(0,1fr) 48px 36px; }
+    .combat-table-header { grid-template-columns: 44px minmax(0,1fr) 48px 44px; }
     .combat-table-header .combat-round { grid-column: 3; grid-row: 1; min-width: 48px; }
     .combat-table-header > .combat-icon-button:nth-of-type(2) { grid-column: 4; }
     .combat-table-header > .combat-icon-button:nth-of-type(3), .combat-next-top { display: none; }
