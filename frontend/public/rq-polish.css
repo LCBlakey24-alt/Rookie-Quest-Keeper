@@ -21,11 +21,11 @@
 #root .rq-brand-emblem-core {
   color: transparent !important;
   font-size: 0 !important;
-  background-color: #1a1b1f !important;
-  background-image: url('/brand/rookie-quest-keeper-app-icon.svg') !important;
+  background-color: #17181c !important;
+  background-image: url('/brand/rqk-icon.svg') !important;
   background-repeat: no-repeat !important;
   background-position: center !important;
-  background-size: 88% !important;
+  background-size: 100% !important;
 }
 
 #root .rq-brand-mark {

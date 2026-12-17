@@ -51,9 +51,30 @@
     },
     "retired": [
       "Campaign book (2026-12-16 to 2026-12-17)",
+      "Hexagon RQK badge",
+      "Rook sword-and-shield and earlier Keeper art"
+    ],
+    "oldFileNamesNowHoldingTheK": [
+      "frontend/public/brand/keeper-app-icon.png",
+      "frontend/public/brand/keeper-compact-wordmark.png",
+      "frontend/public/brand/keeper-favicon.png",
+      "frontend/public/brand/keeper-primary-logo.png",
+      "frontend/public/brand/keeper-symbol.png",
+      "frontend/public/brand/rookie-quest-keeper-app-icon.svg",
+      "frontend/public/brand/rookie-quest-keeper-main-logo.svg",
       "frontend/public/brand/rqk-hex-logo.png",
       "frontend/public/brand/rqk-hex-logo.webp",
-      "frontend/public/brand/rqk-hex-logo-360.png"
+      "frontend/public/brand/rqk-hex-logo-360.png",
+      "frontend/public/brand/rqk-logo-main.png",
+      "frontend/public/brand/rqk-logo-main.svg",
+      "frontend/public/brand/rqk-logo-main.webp",
+      "frontend/public/brand/rqk-logo-mini.png",
+      "frontend/public/brand/rqk-logo-mini.svg",
+      "frontend/public/brand/rqk-logo-symbol.png",
+      "frontend/public/images/logo-main.png",
+      "frontend/public/images/logo-mini.png",
+      "frontend/public/favicon.svg",
+      "frontend/public/rook-favicon.svg"
     ]
   },
   "minTouchTarget": 44

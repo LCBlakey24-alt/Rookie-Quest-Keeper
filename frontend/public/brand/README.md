@@ -13,26 +13,17 @@ Use only these files for the Keeper logo:
 - `rqk-symbol.png`, `rqk-icon-360.png`, `rqk-social.png` — image copies for the dice tray, the browser icon and link previews.
 - `/favicon.png`, `/apple-touch-icon.png`, `/icons/keeper-192.png`, `/icons/keeper-512.png` and `/icons/keeper-maskable-512.png` — the installed-app icons, all made from the K.
 
-Everything else in this folder is an earlier logo, kept only so old links do not break. That includes the hexagon badge (`rqk-hex-logo*`). The campaign book (16 December 2026) used the same `rqk-*` file names and has been replaced in place. Do not use those files in new work. The sections below describe that older artwork.
+## Old file names (17 December 2026)
 
-## Earlier assets (retired)
+These names belonged to earlier logos (the rook sword and shield, the wax seal, the hexagon "RQK" badge and others). They now hold the flying-pennant K, at the same pixel sizes, so old links, emails and bookmarks show the current logo:
 
-- `rookie-quest-keeper-main-logo.svg` — **canonical main and compact wordmark**, supplied by the product owner and converted to font-independent vector paths. Cropped viewBox removes export padding, not artwork.
-- `keeper-primary-logo.png` — legacy raster fallback for existing social preview metadata; **not** the visible site wordmark.
-- `keeper-compact-wordmark.png` — legacy raster file; not used by the shared logo component
-- `rookie-quest-keeper-app-icon.svg` — **canonical square icon** (owner-supplied artwork, true vector paths, transparent rounded corners, navy and citrus gradient).
-- `/favicon.png` (64px) — PNG fallback for browsers without SVG favicon support.
-- `/apple-touch-icon.png` (180px) — Apple touch icon with solid navy padding.
-- `/icons/keeper-192.png` and `/icons/keeper-512.png` — PWA icon PNG fallbacks.
-- `/icons/keeper-maskable-512.png` — separate safe-area padded PWA maskable icon.
-- `keeper-symbol.png`, `keeper-favicon.png` and `keeper-app-icon.png` — historical/compatibility artwork; do not reference in new product UI.
+- `keeper-app-icon.png`, `keeper-favicon.png`, `rookie-quest-keeper-app-icon.svg` — the app icon.
+- `keeper-primary-logo.png`, `keeper-compact-wordmark.png`, `rookie-quest-keeper-main-logo.svg`, `rqk-logo-main.webp` — the K with the name.
+- `keeper-symbol.png`, `rqk-hex-logo.png`, `rqk-hex-logo.webp`, `rqk-hex-logo-360.png`, `rqk-logo-main.png`, `rqk-logo-main.svg`, `rqk-logo-mini.png`, `rqk-logo-mini.svg`, `rqk-logo-symbol.png`, `/images/logo-main.png`, `/images/logo-mini.png` — the K on its own.
+- `/favicon.svg`, `/rook-favicon.svg` — the browser-tab icon.
 
-The matching browser files are `/favicon.png` and `/apple-touch-icon.png`.
+Do not use these names in new work; use the files listed above.
 
-Older `rqk-logo-*`, rook/book/shield and generic Rookie Quest logo files are legacy compatibility assets only and must not be used for new Keeper UI.
+`rookie-quest-emblem.webp` is the parent Rookie Quest brand's emblem (used on the link back to the Rookie Quest site) and `rook-mascot.webp` is Rook, the in-app helper. Neither is the Keeper logo.
 
 Older palette (Guild Ledger, retired): ink navy `#0B1B2B`, parchment `#EADFC8`, brass `#C9A96B`, wine seal `#7F2D2D`. Do not use for new work.
-
-## Current deployment scope
-
-The owner supplied a separate approved square `RQ/K` icon in November 2026. Use it as the website mini mark and browser favicon, and the matching exported PNGs for iOS and PWA installation. The horizontal Keeper wordmark remains unchanged. The source SVG and original PNG are retained in OneDrive under Rookie Quest / 00 - Brand & Visual Identity / 01 - Logos / Keeper.

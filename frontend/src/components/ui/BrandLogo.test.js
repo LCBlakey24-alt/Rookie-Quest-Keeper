@@ -48,6 +48,26 @@ describe('Keeper flying-pennant logo', () => {
   });
 });
 
+describe('Old Keeper logo file names', () => {
+  it('serve the current flying-pennant K so old links show the new logo', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const publicDir = path.join(__dirname, '..', '..', '..', 'public');
+    const read = (rel) => fs.readFileSync(path.join(publicDir, rel), 'utf8');
+    const same = {
+      'brand/rookie-quest-keeper-app-icon.svg': 'brand/rqk-icon.svg',
+      'brand/rookie-quest-keeper-main-logo.svg': 'brand/rqk-logo.svg',
+      'brand/rqk-logo-main.svg': 'brand/rqk-symbol.svg',
+      'brand/rqk-logo-mini.svg': 'brand/rqk-symbol.svg',
+      'favicon.svg': 'brand/rqk-favicon.svg',
+      'rook-favicon.svg': 'brand/rqk-favicon.svg',
+    };
+    for (const [oldName, current] of Object.entries(same)) {
+      expect(read(oldName)).toBe(read(current));
+    }
+  });
+});
+
 describe('Keeper installed-app asset references', () => {
   it('keeps real vector paths and declares correctly sized PNG fallbacks', () => {
     const fs = require('fs');
@@ -55,7 +75,6 @@ describe('Keeper installed-app asset references', () => {
     const publicDir = path.join(__dirname, '..', '..', '..', 'public');
     const svg = fs.readFileSync(path.join(publicDir, 'brand', 'rookie-quest-keeper-app-icon.svg'), 'utf8');
     expect(svg).toContain('<path ');
-    expect(svg).toContain('linearGradient');
     expect(svg).not.toMatch(/<image\b|data:image\/|<script\b/i);
     const manifest = JSON.parse(fs.readFileSync(path.join(publicDir, 'site.webmanifest'), 'utf8'));
     expect(manifest.icons).toEqual(expect.arrayContaining([
