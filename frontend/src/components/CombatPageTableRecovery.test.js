@@ -665,7 +665,7 @@ test('hidden encounter creatures never reach the player display broadcast', asyn
           id: 'enc-hidden', name: 'Hidden Threat', combatants: [
             { id: 'hero-1', name: 'Aria', type: 'player', character_id: 'hero-1', hp: 18, maxHp: 25 },
             { id: 'enemy-visible', name: 'Revealed Guard', type: 'enemy', hp: 12, maxHp: 12 },
-            { id: 'enemy-hidden', name: 'Secret Beholder', type: 'enemy', hp: 99, maxHp: 99, hidden: true },
+            { id: 'enemy-hidden', name: 'Secret Beholder', type: 'enemy', hp: 99, maxHp: 99, initiative: 99, hidden: true },
             { id: 'enemy-private', name: 'Secret Dragon', type: 'enemy', hp: 150, maxHp: 150, player_visible: false },
           ],
         },
@@ -680,6 +680,7 @@ test('hidden encounter creatures never reach the player display broadcast', asyn
 
   const combatPayload = createDisplayState.mock.calls.find(([mode]) => mode === 'combat')[1];
   expect(combatPayload.tokens.map(token => token.name)).toEqual(['Revealed Guard']);
+  expect(combatPayload.active_id).toBe('');
   expect(JSON.stringify(combatPayload)).not.toContain('Secret Beholder');
   expect(JSON.stringify(combatPayload)).not.toContain('Secret Dragon');
 });
@@ -984,4 +985,75 @@ test('failed handouts can retry independently and an account switch dismisses pr
   fireEvent(window, new Event('storage'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(screen.queryByText('Orders')).toBeNull();
+});
+
+const fixtureBattleId = 'rqk-battle-' + 'a'.repeat(32);
+
+test('a player phone total reaches the correct fight once, even across corrections and refresh', async () => {
+  saveFight({ battleId: fixtureBattleId });
+  const response = { combat_id: fixtureBattleId, submissions: [
+    { character_id: 'char-1', character_name: 'Rina', initiative: 21, updated_at: '2026-01-01T12:00:00Z' },
+  ] };
+  apiClient.get.mockImplementation(async url => ({ data: url.endsWith('/submissions') ? response : [] }));
+  const tab = openColdTab();
+  const getInput = () => screen.getByLabelText('Rina Ironside initiative');
+  await waitFor(() => expect(getInput()).toHaveValue(21));
+  fireEvent.blur(getInput());
+  expect(screen.getByText(/Player submitted/)).toBeInTheDocument();
+  fireEvent.change(getInput(), { target: { value: '0' } });
+  fireEvent.blur(getInput());
+  await waitFor(() => expect(getInput()).toHaveValue(0));
+  tab.unmount();
+  const second = openColdTab();
+  await screen.findByTestId('combat-table-page');
+  expect(getInput()).toHaveValue(0);
+  expect(screen.getByText(/GM entered/)).toBeInTheDocument();
+  second.unmount();
+  response.submissions[0].updated_at = '2026-01-01T12:01:00Z';
+  response.submissions[0].initiative = 19;
+  openColdTab();
+  await waitFor(() => expect(getInput()).toHaveValue(19));
+  expect(screen.getByText(/Player submitted/)).toBeInTheDocument();
+});
+
+test('ignore other battles and preserve valid totals on empty or fractional edits', async () => {
+  saveFight({ battleId: fixtureBattleId });
+  apiClient.get.mockImplementation(async url => ({ data: url.endsWith('/submissions') ? {
+    combat_id: 'old', submissions: [{ character_id: 'char-1', initiative: 23 }],
+  } : [] }));
+  openColdTab();
+  await screen.findByTestId('combat-table-page');
+  for (const value of ['', '4.5']) {
+    const field = screen.getByLabelText('Rina Ironside initiative');
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+    expect(screen.getByLabelText('Rina Ironside initiative')).toHaveValue(18);
+  }
+});
+
+test('new battles wait for unrolled player initiative and keep the battle reference across recovery', async () => {
+  const tab = render(
+    <MemoryRouter initialEntries={[{ pathname: `/combat/${CAMPAIGN}`, state: { scenario: {
+      id: 'template', name: 'Crossing', combatants: [
+        { id: 'p1', character_id: 'p1', type: 'player', name: 'Scout', hp: 11 },
+        { id: 'e1', type: 'enemy', name: 'Guard', hp: 10, initiative: -1 },
+      ],
+    } } }]}>
+      <Routes><Route path="/combat/:campaignId" element={<CombatPageTable />} /></Routes>
+    </MemoryRouter>,
+  );
+  const read = () => JSON.parse(localStorage.getItem(combatCheckpointKey(CAMPAIGN)));
+  await screen.findByTestId('combat-table-page');
+  expect(screen.getByLabelText('Scout initiative')).toHaveValue(null);
+  expect(read().combatants[0].id).toBe('e1');
+  expect(read().combatants[1].initiativeRoll).toBeNull();
+  const id = read().battleId;
+  expect(id).toMatch(/^rqk-battle-[a-f0-9]{32}$/);
+  tab.unmount();
+  openColdTab();
+  await screen.findByTestId('combat-table-page');
+  expect(read().battleId).toBe(id);
+  expect(screen.getByLabelText('Scout initiative')).toHaveValue(null);
+  fireEvent.click(screen.getByRole('button', { name: 'Roll Scout initiative' }));
+  expect(read().combatants.find(row => row.id === 'p1').initiativeSource).toBe('rook');
 });

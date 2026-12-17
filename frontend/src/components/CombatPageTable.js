@@ -9,9 +9,10 @@ import {
   recoveredBaselines,
   scenarioFromCheckpoint,
 } from './combat/combatCheckpoint';
+import { newBattleId } from './combat/battleId';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, BookOpen, Check, ChevronDown, ChevronUp, Dices, Eye, EyeOff, Heart, Map, Package,
+  ArrowLeft, BookOpen, Check, ChevronDown, ChevronUp, Dices, Eye, EyeOff, Heart, Map as MapIcon, Package,
   Play, Plus, RotateCcw, Shield, SkipForward, Skull, Swords, Trash2,
 } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
@@ -102,8 +103,15 @@ function initialiseCombatant(source, index) {
   const maxHp = Math.max(1, numberOr(source.maxHp ?? source.max_hp ?? source.hit_points ?? source.hp, 10));
   const hp = Math.max(0, Math.min(maxHp, numberOr(source.hp ?? source.current_hit_points, maxHp)));
   const initiativeMod = getInitiativeModifier(source);
-  const rolledInitiative = rollInitiative(initiativeMod);
-  const initiativeRoll = numberOr(source.initiativeRoll, rolledInitiative.natural);
+  const total = source.initiative;
+  const hasTotal = total != null && String(total).trim() !== '' && Number.isFinite(Number(total));
+  const savedRoll = Number(source.initiativeRoll);
+  const hasRoll = Number.isInteger(savedRoll) && savedRoll >= 1 && savedRoll <= 20;
+  // A linked player without a result can submit, enter a physical total, or
+  // ask the GM to roll. Only explicit rerolls may generate a player result.
+  const rollNow = !hasTotal && !hasRoll && (source.type !== 'player' || source.initiativeSource === 'rook');
+  const initiativeRoll = hasRoll ? savedRoll : rollNow ? rollInitiative(initiativeMod).natural : null;
+  const initiative = hasTotal ? Number(total) : initiativeRoll == null ? null : initiativeRoll + initiativeMod;
   return {
     ...source,
     id: source.id || `combatant-${Date.now()}-${index}`,
@@ -115,7 +123,8 @@ function initialiseCombatant(source, index) {
     ac: numberOr(source.ac ?? source.armor_class, 10),
     initiativeRoll,
     initiativeMod,
-    initiative: numberOr(source.initiative, initiativeRoll + initiativeMod),
+    initiative,
+    initiativeSource: rollNow ? 'rook' : source.initiativeSource,
     conditions: safeArray(source.conditions),
     deathSaves: source.deathSaves || {
       successes: numberOr(source.death_saves_successes, 0),
@@ -123,6 +132,25 @@ function initialiseCombatant(source, index) {
     },
     concentrating_on: source.concentrating_on || source.concentration || '',
   };
+}
+
+const initiativeOrder = (a, b) => a.initiative === b.initiative ? 0 : (b.initiative ?? -Infinity) - (a.initiative ?? -Infinity);
+const enteringInitiative = rows => rows.some(row => row.initiative == null);
+
+function InitiativeInput({ combatant, onCommit, label }) {
+  const total = combatant.initiative ?? '';
+  return <input key={total} type="number" step="1" defaultValue={total} placeholder="—" aria-label={label}
+    onBlur={event => {
+      const field = event.currentTarget;
+      if (!field.value || !Number.isSafeInteger(field.valueAsNumber)) {
+        if (field.value || field.validity.badInput) toast.error('Enter a whole-number initiative total');
+        field.value = String(total);
+      } else if (field.valueAsNumber !== total) onCommit(field.valueAsNumber);
+    }}
+    onKeyDown={event => {
+      if (event.key === 'Escape') event.currentTarget.value = String(total);
+      if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
+    }} />;
 }
 
 function statusFor(combatant) {
@@ -146,6 +174,7 @@ function combatantForDisplay(combatant) {
       hp: combatant.hp, current_hp: combatant.hp, maxHp: combatant.maxHp, max_hp: combatant.maxHp,
     } : {}),
     initiative: combatant.initiative,
+    ...(combatant.initiative == null ? { initiativeLabel: '—' } : {}),
     image_url: combatant.image_url || combatant.portrait_url || combatant.token_url || '',
     subtitle: combatant.role || combatant.occupation || (combatant.type === 'npc' ? 'NPC' : combatant.type === 'player' ? 'Player' : 'Enemy'),
   };
@@ -155,7 +184,6 @@ function combatantForDisplay(combatant) {
 // centre, which is how the player display places its pins. Combatants with
 // no square on the map are left unpositioned (shown beside the map).
 export function withDisplayPosition(mapTokens, cols, rows) {
-  // A plain object: this file imports lucide's Map icon, which shadows the global Map.
   const squares = Object.fromEntries(safeArray(mapTokens).map(token => [String(token.id), token]));
   return item => {
     const square = Object.prototype.hasOwnProperty.call(squares, String(item.id)) ? squares[String(item.id)] : null;
@@ -264,7 +292,8 @@ export default function CombatPageTable() {
   const [combatBanner, setCombatBanner] = useState(null);
   const bannerTimerRef = useRef(null);
   const battleStartTimeRef = useRef(0);
-  const initiativeSubmissionRef = useRef({});
+  const battleIdRef = useRef('');
+  const [initiativeUnavailable, setInitiativeUnavailable] = useState(false);
   const initialPlayerStatesRef = useRef({});
   const startingCombatantsRef = useRef(null);
   const checkpointRawRef = useRef(null);
@@ -353,6 +382,7 @@ export default function CombatPageTable() {
       checkpointRawRef.current = null;
     }
 
+    battleIdRef.current = restored?.battleId || newBattleId();
     const scenarioStart = safeArray(scenario.combatants).map(initialiseCombatant);
     const scenarioBaseStates = playerBaseStates(scenarioStart);
 
@@ -390,13 +420,13 @@ export default function CombatPageTable() {
       setMapOverrideGeneric(scenario.battlefield_mode === 'generic' || scenario.battlefield_mode === 'none');
       setTerrainType(normaliseCombatTerrain(scenario.terrain_type));
       setShowBattleGrid(scenario.show_grid !== false);
-      const loaded = scenarioStart.sort((a, b) => b.initiative - a.initiative);
+      const loaded = scenarioStart.sort(initiativeOrder);
       initialPlayerStatesRef.current = playerBaseStates(loaded);
       startingCombatantsRef.current = snapshotStartingCombatants(loaded);
       setCombatants(loaded);
       setCollectedLoot([]);
       setExpandedId(loaded[0]?.id || '');
-      if (loaded.length) toast.success(`${loaded.length} combatants rolled initiative`);
+      if (enteringInitiative(loaded)) toast.info('Waiting for player initiative. Enter totals or roll in Initiative Setup.');
     }
     setInitialised(true);
   }, [campaignId, combatKey, navigate, scenario, source, fromRecovery, recovery, accountId, checkpointConflict, routerScenario]);
@@ -441,6 +471,7 @@ export default function CombatPageTable() {
         campaignId,
         source,
         campaignName,
+        battleId: battleIdRef.current,
         scenarioId: scenario.id || scenario.name,
         scenarioName: scenario.name,
         combatants,
@@ -461,6 +492,7 @@ export default function CombatPageTable() {
     } catch { /* local checkpoint is best effort */ }
   }, [campaignId, campaignName, collectedLoot, combatKey, combatants, currentTurn, initialised, mapTokens, round, scenario, selectedMapId, mapOverrideGeneric, terrainType, showBattleGrid, source, accountId, legacyOwnerVerified, checkpointConflict]);
 
+  const pendingCount = combatants.filter(row => row.initiative == null).length;
   const active = combatants[currentTurn] || null;
   const selectedMap = useMemo(() => maps.find(item => String(item.id) === String(selectedMapId)) || null, [maps, selectedMapId]);
   const encounterHasImage = Boolean(scenario?.map_url
@@ -521,14 +553,13 @@ export default function CombatPageTable() {
       const visibleCreatures = combatants
         .filter(item => item.type !== 'player' && isPlayerVisibleCombatToken(item))
         .map(item => placed(combatantForDisplay(item)));
-      const activeId = active?.id || '';
+      const activeId = [...players, ...visibleCreatures].some(item => item.id === active?.id) ? active.id : '';
       const mapUrl = selectedMap?.map_url || selectedMap?.background_url || selectedMap?.backgroundImage || selectedMap?.background_image
         || (showEncounterImage ? scenario.map_url : '') || '';
       // With no picture, the players see the same generic terrain as the GM.
       const terrain = mapUrl || selectedMap ? '' : terrainType;
       publishCampaignDisplayState(campaignId, createDisplayState('combat', {
-        combat_id: scenario.id || scenario.name || 'combat',
-        scenario_id: scenario.id || '',
+        combat_id: battleIdRef.current,
         title: scenario.name || 'Combat',
         round,
         active_id: activeId,
@@ -558,7 +589,12 @@ export default function CombatPageTable() {
       try {
         const response = await apiClient.get(`/campaigns/${campaignId}/combat-initiative/submissions`);
         if (cancelled) return;
-        const rows = safeArray(response.data?.submissions);
+        if (response.data?.combat_id !== battleIdRef.current || !Array.isArray(response.data?.submissions)) {
+          setInitiativeUnavailable(true);
+          return;
+        }
+        setInitiativeUnavailable(false);
+        const rows = response.data.submissions;
         if (!rows.length) return;
 
         const byCharacter = new Map(rows.filter(row => row?.character_id).map(row => [row.character_id, row]));
@@ -572,38 +608,40 @@ export default function CombatPageTable() {
           const submission = byCharacter.get(characterId);
           if (!submission) return combatant;
 
-          const initiative = numberOr(submission.initiative, combatant.initiative);
+          const initiative = submission.initiative;
+          if (!Number.isInteger(initiative) || initiative < -20 || initiative > 100) return combatant;
           const signature = `${initiative}:${submission.updated_at || ''}`;
-          if (initiativeSubmissionRef.current[characterId] !== signature) {
-            initiativeSubmissionRef.current[characterId] = signature;
-            announced.push(submission);
-          }
-          if (initiative === combatant.initiative && combatant.initiativeSource === 'player') return combatant;
+          // Remember the accepted revision in the GM checkpoint. A poll or
+          // reload must never reapply the same submission over a GM edit.
+          if (combatant.acceptedSubmission === signature) return combatant;
+          announced.push(submission);
           changed = true;
-          return { ...combatant, initiative, initiativeSource: 'player' };
+          return { ...combatant, initiative, initiativeRoll: null, initiativeSource: 'player', acceptedSubmission: signature };
         });
 
         if (changed) {
-          updated.sort((a, b) => b.initiative - a.initiative);
+          updated.sort(initiativeOrder);
           setCombatants(updated);
-          if (activeId) setCurrentTurn(Math.max(0, updated.findIndex(item => item.id === activeId)));
+          if (round === 1 && currentTurn === 0 && enteringInitiative(combatants)) setCurrentTurn(0);
+          else if (activeId) setCurrentTurn(Math.max(0, updated.findIndex(item => item.id === activeId)));
         }
 
         announced.forEach(submission => {
           toast.success(`${submission.character_name || 'Player'} submitted initiative ${submission.initiative}`);
         });
       } catch {
-        // Initiative sharing is additive; combat remains fully usable if polling fails.
+        if (!cancelled) setInitiativeUnavailable(true);
       }
     };
 
+    if (!combatants.some(row => row.type === 'player')) return undefined;
     syncPlayerInitiative();
     const interval = window.setInterval(syncPlayerInitiative, 2200);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [campaignId, combatants, currentTurn, initialised, scenario]);
+  }, [campaignId, combatants, currentTurn, initialised, round, scenario]);
 
   const focusCombatant = (id) => {
     setExpandedId(id);
@@ -702,10 +740,11 @@ export default function CombatPageTable() {
 
   const updateInitiative = (id, value) => {
     const activeId = active?.id;
-    const updated = combatants.map(combatant => combatant.id === id ? { ...combatant, initiative: numberOr(value, combatant.initiative), initiativeSource: 'gm' } : combatant)
-      .sort((a, b) => b.initiative - a.initiative);
+    const updated = combatants.map(combatant => combatant.id === id ? { ...combatant, initiative: value, initiativeRoll: null, initiativeSource: 'gm' } : combatant)
+      .sort(initiativeOrder);
     setCombatants(updated);
-    if (activeId) setCurrentTurn(Math.max(0, updated.findIndex(item => item.id === activeId)));
+    if (round === 1 && currentTurn === 0 && enteringInitiative(combatants)) setCurrentTurn(0);
+    else if (activeId) setCurrentTurn(Math.max(0, updated.findIndex(item => item.id === activeId)));
   };
 
   const rerollInitiative = id => {
@@ -714,9 +753,9 @@ export default function CombatPageTable() {
       if (id && combatant.id !== id) return combatant;
       const rolled = rollInitiative(combatant.initiativeMod);
       return { ...combatant, initiativeRoll: rolled.natural, initiative: rolled.total, initiativeSource: 'rook' };
-    }).sort((a, b) => b.initiative - a.initiative);
+    }).sort(initiativeOrder);
     setCombatants(updated);
-    if (id && activeId) setCurrentTurn(Math.max(0, updated.findIndex(item => item.id === activeId)));
+    if (id && activeId && !(round === 1 && currentTurn === 0 && enteringInitiative(combatants))) setCurrentTurn(Math.max(0, updated.findIndex(item => item.id === activeId)));
     else {
       setCurrentTurn(0);
       setExpandedId(updated[0]?.id || '');
@@ -747,7 +786,7 @@ export default function CombatPageTable() {
   const addCombatant = (incoming) => {
     const prepared = initialiseCombatant(incoming, combatants.length);
     const activeId = active?.id;
-    const updated = [...combatants, prepared].sort((a, b) => b.initiative - a.initiative);
+    const updated = [...combatants, prepared].sort(initiativeOrder);
     setCombatants(updated);
     if (activeId) setCurrentTurn(Math.max(0, updated.findIndex(item => item.id === activeId)));
     setExpandedId(prepared.id);
@@ -852,6 +891,7 @@ export default function CombatPageTable() {
     const safeLoot = collectedLoot.map(ensureLootOperation);
     const displayState = blankCombatDisplay();
     const queued = await queueOfflineCombatEnd({
+      battleId: battleIdRef.current,
       campaignId,
       displayState,
       characters: realCharacters.map(item => ({
@@ -921,11 +961,11 @@ export default function CombatPageTable() {
       let cleanupQueued = false;
       try {
         await Promise.all([
-          apiClient.delete(`/campaigns/${campaignId}/combat-initiative/submissions`),
+          apiClient.delete(`/campaigns/${campaignId}/combat-initiative/submissions`, { params: { combat_id: battleIdRef.current } }),
           apiClient.put(`/campaigns/${campaignId}/display-state`, displayState),
         ]);
       } catch {
-        const queued = await queueOfflineCombatClose({ campaignId, displayState });
+        const queued = await queueOfflineCombatClose({ campaignId, displayState, battleId: battleIdRef.current });
         if (!queued) throw new Error('Player state saved, but Rookie could not queue the remaining combat cleanup.');
         cleanupQueued = true;
       }
@@ -953,14 +993,15 @@ export default function CombatPageTable() {
     if (!window.confirm('Reset this fight to the encounter start and reroll initiative?')) return;
     // Keep the old checkpoint until React has persisted the reset roster.
     // Removing it first creates a data-loss window if the tab closes.
-    apiClient.delete(`/campaigns/${campaignId}/combat-initiative/submissions`).catch(() => null);
-    initiativeSubmissionRef.current = {};
+    apiClient.delete(`/campaigns/${campaignId}/combat-initiative/submissions`, { params: { combat_id: battleIdRef.current } }).catch(() => null);
+    battleIdRef.current = newBattleId();
     const loaded = startingCombatantsRef.current.map((item, index) => initialiseCombatant({
       ...item,
       initiative: undefined,
       initiativeRoll: undefined,
+      acceptedSubmission: undefined,
       initiativeSource: 'rook',
-    }, index)).sort((a, b) => b.initiative - a.initiative);
+    }, index)).sort(initiativeOrder);
     initialPlayerStatesRef.current = playerBaseStates(loaded);
     setCombatants(loaded);
     setCollectedLoot([]);
@@ -1112,7 +1153,7 @@ export default function CombatPageTable() {
       <nav className="combat-view-tabs" aria-label="Combat workspace views">
         <button type="button" onClick={() => setView('battle')} data-active={view === 'battle'} aria-pressed={view === 'battle'}><Swords size={14} /> Battle</button>
         <button type="button" onClick={() => setView('tracker')} data-active={view === 'tracker'} aria-pressed={view === 'tracker'}><Swords size={14} /> Tracker</button>
-        <button type="button" onClick={() => setView('map')} data-active={view === 'map'} aria-pressed={view === 'map'}><Map size={14} /> Map</button>
+        <button type="button" onClick={() => setView('map')} data-active={view === 'map'} aria-pressed={view === 'map'}><MapIcon size={14} /> Map</button>
         <CombatReference key={JSON.stringify([accountId, campaignId])} campaignId={campaignId} accountId={accountId} />
       </nav>
 
@@ -1122,32 +1163,29 @@ export default function CombatPageTable() {
           <section className="combat-now">
             <span className="combat-eyebrow">Current turn</span>
             <strong>{active?.name || 'No combatants'}</strong>
-            {active && <span>Init {active.initiative} · AC {active.ac} · HP {active.hp}/{active.maxHp}{active.tempHp ? ` +${active.tempHp} temp` : ''}</span>}
+            {active && <span>Init {active.initiative ?? '—'} · AC {active.ac} · HP {active.hp}/{active.maxHp}{active.tempHp ? ` +${active.tempHp} temp` : ''}</span>}
           </section>
 
-          <details className="combat-initiative-panel">
-            <summary><Dices size={14} /> Initiative Setup <span>GM · Rook · player phones</span></summary>
+          <details className="combat-initiative-panel" open={pendingCount > 0}>
+            <summary><Dices size={14} /> Initiative Setup <span>{pendingCount ? `${pendingCount} awaiting a roll` : 'Review totals'}</span></summary>
             <div className="combat-initiative-body">
+              {initiativeUnavailable && <span role="status" className="combat-phone-status">Phone totals haven’t synced. Retrying automatically. You can enter totals here.</span>}
               <div className="combat-initiative-tools">
-                <span>Players can submit from their campaign page. You can also enter physical totals here or let Rook roll.</span>
-                <button type="button" onClick={() => rerollInitiative(null)}><Dices size={13} /> Roll All</button>
+                <span>Players can submit from their phones. Enter a final total or roll for one combatant.</span>
+                <button type="button" onClick={() => {
+                  if (window.confirm('Reroll everyone’s initiative, including player totals, and return to the top of the order?')) rerollInitiative(null);
+                }}><Dices size={16} /> Reroll all</button>
               </div>
               <div className="combat-initiative-grid">
                 {combatants.map(combatant => (
                   <div key={combatant.id} className="combat-initiative-row">
                     <span>
                       <strong>{combatant.name}</strong>
-                      <small>{combatant.initiativeMod >= 0 ? '+' : ''}{combatant.initiativeMod} mod{combatant.initiativeSource === 'player' ? ' · Player submitted' : combatant.initiativeSource === 'rook' ? ' · Rook rolled' : ''}</small>
+                      <small>{combatant.initiativeMod >= 0 ? '+' : ''}{combatant.initiativeMod} mod · {combatant.initiative == null ? 'Awaiting roll' :
+                        ({ player: 'Player submitted', rook: 'Rook rolled', gm: 'GM entered' })[combatant.initiativeSource] || 'Saved total'}</small>
                     </span>
-                    <input
-                      key={`${combatant.id}-${combatant.initiative}`}
-                      type="number"
-                      defaultValue={combatant.initiative}
-                      aria-label={`${combatant.name} initiative`}
-                      onBlur={event => updateInitiative(combatant.id, event.target.value)}
-                      onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-                    />
-                    <button type="button" onClick={() => rerollInitiative(combatant.id)} title={`Roll ${combatant.name} initiative`}><Dices size={13} /></button>
+                    <InitiativeInput combatant={combatant} label={`${combatant.name} initiative`} onCommit={value => updateInitiative(combatant.id, value)} />
+                    <button type="button" onClick={() => rerollInitiative(combatant.id)} aria-label={`Roll ${combatant.name} initiative`}><Dices size={18} /></button>
                   </div>
                 ))}
               </div>
@@ -1292,7 +1330,7 @@ function CombatantCard({
   return (
     <article id={`combatant-${combatant.id}`} className="combat-card" data-current={isCurrent} data-expanded={expanded}>
       <button type="button" onClick={onToggle} className="combat-card-head">
-        <span className="combat-init">{combatant.initiative}</span>
+        <span className="combat-init">{combatant.initiative ?? '—'}</span>
         <span className="combat-card-name">
           <strong>{combatant.name}</strong>
           <small>{combatant.type === 'player' ? 'Player' : combatant.type === 'npc' ? 'NPC' : 'Enemy'}{status ? ` · ${status}` : ''}</small>
@@ -1381,7 +1419,7 @@ function CombatantCard({
           )}
 
           <section className="combat-order-tools">
-            <label>Initiative<input type="number" value={combatant.initiative} onChange={event => onInitiative(event.target.value)} /></label>
+            <label>Initiative<InitiativeInput combatant={combatant} label="Initiative" onCommit={onInitiative} /></label>
             <button type="button" onClick={() => onMove('up')}><ChevronUp size={14} /> Up</button>
             <button type="button" onClick={() => onMove('down')}><ChevronDown size={14} /> Down</button>
             <button type="button" onClick={onRemove} className="remove"><Trash2 size={14} /> Remove</button>
@@ -1423,22 +1461,29 @@ const combatCss = `
   .combat-tracker, .combat-map-view { max-width: 920px; margin: 0 auto; padding: 8px; display: grid; gap: 7px; }
   .combat-now { display: grid; gap: 2px; padding: 10px; background: ${rq.panel}; border: 1px solid ${rq.line}; border-left: 5px solid ${rq.green}; }
   .combat-now .combat-eyebrow, .combat-section-label { color: ${rq.muted}; font-size: 8px; font-weight: 950; text-transform: uppercase; letter-spacing: .09em; }
-  .combat-now strong { font-size: 18px; }
+  .combat-now strong { overflow-wrap: anywhere; font-size: 18px; }
   .combat-now > span:last-child { color: ${rq.soft}; font-size: 11px; }
   .combat-initiative-panel, .combat-add-panel { background: ${rq.panel}; border: 1px solid ${rq.line}; }
   .combat-initiative-panel summary, .combat-add-panel summary { min-height: 38px; padding: 0 9px; display: flex; align-items: center; gap: 5px; cursor: pointer; color: ${rq.soft}; font-size: 10px; font-weight: 900; list-style: none; }
   .combat-initiative-panel summary span { margin-left: auto; color: ${rq.muted}; font-size: 8px; font-weight: 700; }
   .combat-initiative-body, .combat-add-panel > div { padding: 7px; border-top: 1px solid ${rq.line}; display: grid; gap: 6px; }
   .combat-initiative-tools { display: flex; justify-content: space-between; align-items: center; gap: 7px; flex-wrap: wrap; }
-  .combat-initiative-tools span { color: ${rq.muted}; font-size: 9px; }
-  .combat-initiative-tools button { min-height: 30px; border: 1px solid ${rq.red}; background: rgba(var(--guild-h3-rgb),.10); color: ${rq.text}; padding: 0 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 9px; font-weight: 900; }
-  .combat-initiative-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 4px; }
-  .combat-initiative-row { min-height: 38px; display: grid; grid-template-columns: minmax(0,1fr) 58px 32px; gap: 4px; align-items: center; background: ${rq.bg}; border: 1px solid ${rq.line}; padding: 4px; }
-  .combat-initiative-row > span { min-width: 0; display: grid; gap: 1px; }
-  .combat-initiative-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
-  .combat-initiative-row small { color: ${rq.muted}; font-size: 8px; }
-  .combat-initiative-row input { width: 100%; min-width: 0; min-height: 30px; box-sizing: border-box; background: ${rq.panel}; border: 1px solid ${rq.line}; color: ${rq.text}; text-align: center; }
-  .combat-initiative-row button { width: 30px; height: 30px; border: 1px solid ${rq.line}; background: ${rq.card}; color: ${rq.soft}; display: grid; place-items: center; cursor: pointer; }
+  .combat-initiative-panel { border-radius: 10px; }
+  .combat-initiative-panel summary { min-height: 48px; font-size: 14px; font-weight: 700; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  .combat-initiative-panel summary span { font-size: 12px; font-weight: 500; }
+  .combat-initiative-panel[open] summary { color: var(--guild-accent, #f2994a); }
+  .combat-initiative-body { padding: 10px; gap: 10px; }
+  .combat-initiative-tools span, .combat-phone-status { font-size: 13px; line-height: 1.45; color: ${rq.soft}; flex: 1 1 190px; }
+  .combat-phone-status { padding: 8px; border-left: 2px solid var(--guild-accent, #f2994a); }
+  .combat-initiative-tools button { min-height: 44px; border: 1px solid ${rq.line}; color: ${rq.text}; border-radius: 8px; background: ${rq.card}; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; font-weight: 600; }
+  .combat-initiative-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 278px),1fr)); gap: 6px; }
+  .combat-initiative-row { display: grid; grid-template-columns: minmax(0,1fr) 76px 44px; gap: 6px; align-items: center; background: ${rq.bg}; border: 1px solid ${rq.line}; border-radius: 9px; padding: 8px; }
+  .combat-initiative-row > span { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+  .combat-initiative-row strong { font-size: 14px; }
+  .combat-initiative-row small { color: ${rq.muted}; font-size: 12px; }
+  .combat-initiative-row input { width: 100%; padding-inline: 3px; min-width: 0; min-height: 44px; font-size: 16px; box-sizing: border-box; background: ${rq.panel}; border: 1px solid ${rq.line}; border-radius: 8px; color: ${rq.text}; text-align: center; }
+  .combat-initiative-row button { width: 44px; height: 44px; border: 1px solid ${rq.line}; border-radius: 8px; background: ${rq.card}; color: ${rq.soft}; display: grid; place-items: center; cursor: pointer; }
+  .combat-initiative-panel :is(button,input,summary):focus-visible { outline: 2px solid var(--guild-focus-ring, #f2994a); outline-offset: 1px; }
   .combat-list { display: grid; gap: 5px; }
   .combat-card { background: ${rq.panel}; border: 1px solid ${rq.line}; overflow: hidden; }
   .combat-card[data-current="true"] { border-color: ${rq.green}; box-shadow: inset 4px 0 ${rq.green}; }
