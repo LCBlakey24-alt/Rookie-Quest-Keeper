@@ -5,7 +5,12 @@ Never store/broadcast/return an entire arbitrary GM payload to that audience.
 This is an output allowlist, not an HTML/content moderation mechanism: text
 intentionally entered as a public title/caption/description will be displayed.
 """
+import re
 from typing import Any, Dict
+
+# Only opaque per-fight references may cross the player display boundary.
+# Saved encounter IDs and GM labels are never copied into this field.
+BATTLE_ID = re.compile(r'rqk-battle-[0-9a-f]{32}')
 
 DISPLAY_MODES = frozenset({
     'blank', 'title', 'image', 'npc-grid', 'combat', 'battle-start',
@@ -131,6 +136,9 @@ def sanitize_player_display_payload(mode: str, payload: Any) -> Dict[str, Any]:
     if not isinstance(payload, dict):
         return {}
     out = _scalar_fields(payload, COMMON | MODE_FIELDS.get(mode, set()))
+    battle_id = payload.get('combat_id')
+    if mode == 'combat' and isinstance(battle_id, str) and BATTLE_ID.fullmatch(battle_id):
+        out['combat_id'] = battle_id
     if out.get('display_target') not in (None, 'standing-tv', 'virtual-table'):
         out.pop('display_target', None)
     if isinstance(payload.get('banner'), dict):
