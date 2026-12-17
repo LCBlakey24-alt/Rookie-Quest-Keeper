@@ -196,8 +196,14 @@ describe('generic battlefield on the player display', () => {
         ['grass', 'grass', 'water', 'water'],
         ['void', 'stone', 'mystery', 'stone'],
       ],
-      tokens: [{ id: 'e1', name: 'Skeleton', type: 'enemy', x: 50, y: 50 }],
+      tokens: [
+        { id: 'e1', name: 'Skeleton', type: 'enemy', x: 50, y: 50 },
+        { id: 'e2', name: 'Bandit captain', type: 'enemy', x: 20, y: 20 },
+      ],
     });
+    // Two letters, so "Bandit" and "Bandit captain" are not both "B".
+    expect(screen.getByTestId('combat-map-token-e2')).toHaveTextContent('BC');
+    expect(screen.getByTestId('combat-map-token-e1')).toHaveTextContent('S');
     const painted = screen.getByTestId('combat-painted-terrain');
     expect(painted).toHaveAttribute('viewBox', '0 0 4 2');
     // 4x2 squares fit 960x540 at 960x480, centred.
