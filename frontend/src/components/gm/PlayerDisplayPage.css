@@ -455,3 +455,89 @@
   outline: 2px solid var(--guild-focus-ring);
   outline-offset: 2px;
 }
+
+/* A single cue over the already-mounted battlefield. Size from the space
+   between the display header and footer, including on a short projector. */
+.rqk-player-display .rqk-battle-start {
+  container-type: size;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  color: var(--guild-text, #f7f4f0);
+  background: radial-gradient(ellipse at 50% 42%, #332524, #191b20 65%);
+  border: 2px solid #b84641;
+  box-shadow: inset 0 0 7vmin rgba(195, 53, 43, .5);
+}
+.rqk-battle-start__frame {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: min(4cqh, 5cqw);
+  width: 96cqw;
+  line-height: 1.1;
+  animation: rqkBattleEnter 500ms ease-out both;
+}
+.rqk-battle-start__crest {
+  width: min(21cqh, 25cqw);
+  aspect-ratio: 0.866;
+  display: grid;
+  place-items: center;
+  color: #1a1919;
+  background: var(--guild-accent, #f2994a);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+.rqk-battle-start__crest svg { width: 58%; height: auto; }
+.rqk-battle-start__frame p {
+  margin: 0;
+  font-size: min(4cqw, 4.8cqh);
+  font-weight: 650;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+.rqk-battle-start__frame h1 {
+  margin: 0;
+  font-family: var(--rq-font-display, Inter, sans-serif);
+  font-size: min(9.4cqw, 18cqh);
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: 1;
+}
+.rqk-battle-start__frame strong {
+  display: inline-flex;
+  align-items: center;
+  gap: .6em;
+  font-size: min(5cqw, 6cqh);
+  letter-spacing: .09em;
+  color: var(--guild-accent, #f2994a);
+}
+.rqk-battle-start__frame strong svg { width: 1em; height: 1em; }
+.rqk-battle-start__overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  background: var(--guild-bg, #191b20);
+  animation: rqkBattleFade var(--intro-duration) ease-in-out both;
+}
+.rqk-battle-start__overlay::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  height: 4px;
+  background: var(--guild-accent, #f2994a);
+  transform-origin: left;
+  animation: rqkBattleTime var(--intro-duration) linear both;
+}
+@keyframes rqkBattleTime { to { transform: scaleX(0); } }
+@keyframes rqkBattleEnter { from { opacity: 0; transform: translateY(8px); } }
+@keyframes rqkBattleFade { 0%, 87% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .rqk-player-display__table-combat, .rqk-battle-start__frame, .rqk-battle-start__overlay { animation: none !important; }
+  .rqk-battle-start__overlay::after { display: none; animation: none; }
+}
