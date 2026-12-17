@@ -7,7 +7,7 @@
  * combat encounter found" while the whole fight stayed in localStorage.
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CHECKPOINT_VERSION, combatCheckpointKey } from './combat/combatCheckpoint';
 import { getAuthToken } from '@/lib/auth';
@@ -722,6 +722,41 @@ test('a generic battlefield broadcasts its terrain, grid and token squares to th
   }
   expect(payload.tokens.map(token => token.name)).toEqual(['Wolf']);
   expect(JSON.stringify(payload)).not.toContain('Secret Beholder');
+});
+
+test('while the linked map loads, the GM sees "Loading map" and players see nothing yet', async () => {
+  let finishMaps;
+  apiClient.get.mockImplementation(url => (url.endsWith('/maps')
+    ? new Promise(resolve => { finishMaps = resolve; })
+    : Promise.resolve({ data: [] })));
+  render(
+    <MemoryRouter initialEntries={[{
+      pathname: `/combat/${CAMPAIGN}`,
+      state: {
+        source: 'live-play',
+        scenario: {
+          id: 'enc-slow', name: 'Slow road', map_id: 'map-slow', battlefield_mode: 'saved',
+          combatants: [{ id: 'enemy-1', name: 'Wolf', type: 'enemy', hp: 11, maxHp: 11 }],
+        },
+      },
+    }]}>
+      <Routes><Route path="/combat/:campaignId" element={<CombatPageTable />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  const source = await screen.findByRole('combobox', { name: 'Battlefield map source' });
+  expect(within(source).getByRole('option', { name: 'Loading map…' })).toBeInTheDocument();
+  await new Promise(resolve => setTimeout(resolve, 300));
+  expect(createDisplayState.mock.calls.filter(([mode]) => mode === 'combat')).toHaveLength(0);
+
+  await act(async () => {
+    finishMaps({ data: [{ id: 'map-slow', name: 'Slow road map', width: 4, height: 3, terrain: [['grass']], tokens: [] }] });
+  });
+  await waitFor(() => {
+    const latest = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()?.[1];
+    expect(latest?.terrain_grid).toEqual([['grass']]);
+  });
+  expect(within(source).queryByRole('option', { name: 'Loading map…' })).not.toBeInTheDocument();
 });
 
 test('a painted map with no picture sends its squares to the player display', async () => {
