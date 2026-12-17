@@ -189,4 +189,22 @@ describe('CampaignWorkbookImportDialog', () => {
     expect(screen.queryByTestId('workbook-rook')).not.toBeInTheDocument();
     expect(apiClient.post.mock.calls[1][1].get('rook_additions')).toBeNull();
   });
+
+  test('declining the Rook AI prompt says so instead of a vague failure', async () => {
+    apiClient.post.mockImplementation((url) => {
+      if (url === '/campaign-workbook/preview') {
+        return Promise.resolve({ data: {
+          counts: { NPC: 1 }, total_records: 1, target: 'existing', warnings: [],
+          rook_fillable: [{ section: 'NPC', index: 0, name: 'Mara Quill', blank: ['backstory'], fingerprint: 'abc123', values: { name: 'Mara Quill' } }],
+        } });
+      }
+      return Promise.reject(Object.assign(new Error('cancelled'), { code: 'RQK_AI_CONSENT_CANCELLED' }));
+    });
+    render(<CampaignWorkbookImportDialog campaignId="camp-123" campaignName="The Sky Roads" onImported={jest.fn()} onClose={jest.fn()} />);
+    confirmRights();
+    fireEvent.change(screen.getByLabelText('Completed workbook (.docx or .md)'), { target: { files: [uploadFile()] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview contents' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask Rook to fill blank boxes for Mara Quill' }));
+    expect(await screen.findByText(/Rook AI is not allowed on this device/)).toBeInTheDocument();
+  });
 });
