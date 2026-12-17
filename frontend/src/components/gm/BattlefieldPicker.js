@@ -1,4 +1,5 @@
 import React from 'react';
+import { Check } from 'lucide-react';
 import {
   GENERIC_COMBAT_TERRAINS,
   genericCombatBackdropStyle,
@@ -15,14 +16,10 @@ const info = {
   generic: 'Use a ready-to-play textured floor, no map upload required.',
   none: 'No map prepared: fight on plain stone.',
 };
-// The battleground art is textured; its controls follow the app's flat
-// Neon Coast surfaces, fine borders and restrained inward glow.
 const choiceStyle = selected => ({
-  border: '1px solid rgba(201,210,230,.32)',
-  boxShadow: selected ? 'var(--guild-control-glow-hot, inset 0 0 9px rgba(255,176,102,.23))'
-    : 'var(--guild-control-glow, inset 0 0 7px rgba(79,179,255,.13))',
-  background: 'var(--guild-bg, #0A2342)',
-  color: 'var(--guild-text, #FFFFFF)',
+  border: selected ? '1px solid var(--guild-accent, #F2994A)' : '1px solid var(--guild-line, #474a53)',
+  background: 'var(--guild-bg, #191b20)',
+  color: selected ? 'var(--guild-accent, #F2994A)' : 'var(--guild-text, #f5f1ed)',
   cursor: 'pointer',
 });
 const tileButton = selected => ({
@@ -35,7 +32,8 @@ const previewStyle = texture => ({
 });
 const modeStyle = selected => ({
   ...choiceStyle(selected),
-  fontSize: 13, padding: '10px 12px', minHeight: 44, borderRadius: 6,
+  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 0,
+  fontSize: 13, padding: '8px 10px', minHeight: 46, borderRadius: 8,
 });
 
 /**
@@ -60,8 +58,8 @@ export default function BattlefieldPicker({
     || selectedMap?.background_image || selectedMap?.image_url || selectedMap?.image_data || '';
   return (
     <section aria-label="Encounter battlefield" data-testid="battlefield-picker"
-      style={{ display: 'grid', gap: 11, color: 'var(--guild-text, #FFFFFF)' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 7 }}
+      style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 10, color: 'var(--guild-text, #FFFFFF)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%, 146px),1fr))', gap: 7 }}
         role="group" aria-label="Battlefield source">
         {[
           ['saved','Saved battle map'],
@@ -70,27 +68,31 @@ export default function BattlefieldPicker({
         ].map(([value,label]) => (
           <button key={value} type="button" onClick={() => onModeChange?.(value)}
             aria-pressed={selectedMode===value} style={modeStyle(selectedMode===value)}>
-            {label}
+            {selectedMode === value && <Check size={15} aria-hidden="true" />}{label}
           </button>
         ))}
       </div>
-      <span style={{ opacity: .8, fontSize: 12 }}>{info[selectedMode]}</span>
+      <span style={{ color: 'var(--guild-muted, #c5c6cd)', fontSize: 13 }}>{info[selectedMode]}</span>
       {selectedMode === 'saved' && (
         <div style={{ display: 'grid', gap: 8 }}>
           <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>
             Campaign battle map
             <select aria-label="Saved battlefield map" value={mapId} onChange={event => onMapIdChange?.(event.target.value)}
-              style={{ width: '100%', minHeight: 44, padding: 10, fontSize: 16, background: 'var(--guild-bg, #0A2342)', color: 'var(--guild-text, #FFFFFF)', border: '1px solid rgba(201,210,230,.32)', borderRadius: 6 }}>
-              <option value="">Use an uploaded map below, or choose a map</option>
+              style={{ minWidth: 0, width: '100%', minHeight: 44, padding: 10, fontSize: 16, background: 'var(--guild-bg, #0A2342)', color: 'var(--guild-text, #FFFFFF)', border: '1px solid rgba(201,210,230,.32)', borderRadius: 6 }}>
+              <option value="">{compact ? 'Choose a saved map' : 'Use an uploaded map below, or choose a map'}</option>
               {maps.map(item => <option key={item.id} value={String(item.id)}>{item.name || 'Untitled map'}</option>)}
-              {mapId && !selectedMap && <option value={mapId}>Previously linked map ({mapId})</option>}
+              {mapId && !selectedMap && <option value={mapId}>Previously linked map</option>}
             </select>
           </label>
           {selectedMap && (
-            <div aria-label="Saved battlefield preview" style={{ ...previewStyle({}), minHeight: compact ? 90 : 132, overflow: 'hidden', display: 'grid', placeItems: 'center', background: '#343a44' }}>
+            <div aria-label="Saved battlefield preview" style={{ ...previewStyle({}), minHeight: compact ? 64 : 132, overflow: 'hidden', display: 'grid', placeItems: 'center', background: '#343a44' }}>
               {image
                 ? <img src={image} alt={selectedMap.name || 'Saved map preview'} style={{ maxWidth: '100%', maxHeight: 210, objectFit: 'contain' }} />
-                : <span style={{ padding: 12, textAlign: 'center' }}>Map selected: {selectedMap.name || 'Untitled map'}</span>}
+                : <span style={{ padding: 12, textAlign: 'center', overflowWrap: 'anywhere' }}>{selectedMap.name || 'Untitled map'}
+                  {selectedMap.width > 0 && selectedMap.height > 0 && <small style={{ display: 'block' }}>
+                    {selectedMap.width} × {selectedMap.height} squares
+                    {selectedMap.feet_per_square > 0 && ` · ${selectedMap.feet_per_square} ft per square`}
+                  </small>}</span>}
             </div>
           )}
         </div>
@@ -102,13 +104,15 @@ export default function BattlefieldPicker({
       )}
       {selectedMode === 'generic' && (
         <div role="group" aria-label="Generic terrain textures"
-          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax('+(compact?'98':'116')+'px,1fr))', gap: 8 }}>
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%, '+(compact?'104':'116')+'px),1fr))', gap: 8 }}>
           {GENERIC_COMBAT_TERRAINS.map(item => (
             <button key={item.id} type="button" style={tileButton(item.id === terrain)}
               onClick={() => onTerrainChange?.(item.id)} aria-pressed={item.id === terrain}
               aria-label={item.label} data-testid={'terrain-choice-'+item.id}>
-              <span aria-hidden="true" data-rq-texture="" style={previewStyle({ ...genericCombatBackdropStyle(item.id), backgroundSize: '20px 20px, 20px 20px, 80px 80px' })} />
-              <strong style={{ fontSize: 11 }}>{item.label}</strong>
+              <span aria-hidden="true" data-rq-texture="" style={previewStyle({ minHeight: compact ? 40 : 68, ...genericCombatBackdropStyle(item.id), backgroundSize: '20px 20px, 20px 20px, 80px 80px' })} />
+              <strong style={{ fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
+                {item.label}{item.id === terrain && <Check size={14} aria-hidden="true" />}
+              </strong>
             </button>
           ))}
         </div>
