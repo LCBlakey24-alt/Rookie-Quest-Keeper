@@ -534,6 +534,10 @@ export default function CombatPageTable() {
         tokens: visibleCreatures,
         map_url: mapUrl,
         terrain_type: terrain || undefined,
+        // A map painted in the Map Builder has no picture. Send its floor
+        // names only; the server drops walls, doors, objects and anything else.
+        terrain_grid: selectedMap && !mapUrl && Array.isArray(selectedMap.terrain)
+          ? selectedMap.terrain : undefined,
         grid_cols: gridCols,
         grid_rows: gridRows,
         feet_per_square: Number(displayedMap.feet_per_square || scenario.feet_per_square) || 5,

@@ -13,6 +13,7 @@ import { getPlayerDisplayTarget } from '@/data/playerDisplayTarget';
 import { rollActorDisplayName } from '@/lib/rollActorLabels';
 import { clampMapPercent, getCombatTokenMapPosition, isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
 import { GENERIC_COMBAT_TERRAINS, genericCombatBackdropStyle } from '@/data/genericCombatTerrain';
+import PaintedTerrainBackdrop, { readPaintedTerrainGrid } from '@/components/gm/PaintedTerrainBackdrop';
 import './PlayerDisplayPage.css';
 
 const fontStack = 'var(--rq-body-font, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
@@ -568,10 +569,13 @@ function CombatDisplay({ payload, target, partyMembers = [] }) {
     }));
   const positionedTokens = [...heroPins, ...tokens.filter(token => token.x !== null && token.y !== null)];
   const unpositionedTokens = tokens.filter(token => token.x === null || token.y === null);
+  // A map painted in the Map Builder: its own squares set the grid's shape.
+  const painted = readPaintedTerrainGrid(payload.terrain_grid);
   const battlefield = {
     terrainType: KNOWN_TERRAINS.has(String(payload.terrain_type || '')) ? payload.terrain_type : '',
-    cols: Number(payload.grid_cols) || 30,
-    rows: Number(payload.grid_rows) || 20,
+    painted,
+    cols: painted?.cols || Number(payload.grid_cols) || 30,
+    rows: painted?.rows || Number(payload.grid_rows) || 20,
   };
   const activeId = String(payload.active_id || payload.activeCombatantId || payload.turn_id || payload.current_turn_id || roster[0]?.id || '');
   const round = payload.round || payload.round_number || payload.turn_round || '';
@@ -698,12 +702,13 @@ function CombatMapArtwork({ mapUrl, title, target, tokens, battlefield = {} }) {
 
   // Do not paint tokens over a stale image when the GM switches maps.
   const imageReady = Boolean(mapUrl && loadedImage && loadedImage.url === mapUrl);
-  // No picture but a generic terrain: draw the GM's terrain at the grid's
-  // own shape, so token percentages land on the same squares.
-  const terrainType = !mapUrl ? battlefield.terrainType : '';
+  // No picture: draw the painted squares or the generic terrain at the
+  // grid's own shape, so token percentages land on the same squares.
+  const painted = !mapUrl ? battlefield.painted : null;
+  const terrainType = !mapUrl && !painted ? battlefield.terrainType : '';
   const bounds = imageReady
     ? getContainedMapRect(container.width, container.height, loadedImage.width, loadedImage.height)
-    : (terrainType && container.width > 0 && container.height > 0
+    : ((painted || terrainType) && container.width > 0 && container.height > 0
       ? getContainedMapRect(container.width, container.height, battlefield.cols, battlefield.rows)
       : null);
   return (
@@ -716,6 +721,10 @@ function CombatMapArtwork({ mapUrl, title, target, tokens, battlefield = {} }) {
               height: event.currentTarget.naturalHeight,
             })}
             onError={() => setLoadedImage(null)} />
+        : painted
+          ? (bounds && <PaintedTerrainBackdrop grid={painted} style={{
+              position: 'absolute', left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height,
+            }} />)
         : terrainType
           ? (bounds && <div data-testid="combat-terrain-backdrop" data-terrain={terrainType} data-rq-texture="" aria-hidden="true" style={{
               position: 'absolute', left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height,
