@@ -541,3 +541,14 @@
   .rqk-player-display__table-combat, .rqk-battle-start__frame, .rqk-battle-start__overlay { animation: none !important; }
   .rqk-battle-start__overlay::after { display: none; animation: none; }
 }
+
+/* Keep the 44px fullscreen control inside the header even on a short table.
+   Compact repeated status labels to give portrait screens more map space. */
+.rqk-player-display:is([data-display-mode='combat'], [data-display-mode='battle-start']) .rqk-player-display__status {
+  min-height: 52px !important;
+}
+@media (max-width: 719px) {
+  .rqk-player-display:is([data-display-mode='combat'], [data-display-mode='battle-start']) .rqk-player-display__status > span:nth-of-type(-n+3) {
+    display: none !important;
+  }
+}

@@ -285,8 +285,11 @@ export default function PlayerDisplayPage({ tvCode = '' }) {
   const payload = state?.payload || {};
   const partyMembers = useMemo(() => {
     const fromPayload = Array.isArray(payload.party) ? payload.party.map(normalisePartyMember) : [];
+    // A GM can intentionally exclude every player from an encounter.
+    // Never refill an explicit combat roster from the campaign directory.
+    if (mode === 'combat' && Array.isArray(payload.party)) return fromPayload.filter(member => member?.name);
     return (fromPayload.length ? fromPayload : party).filter(member => member?.name).slice(0, 10);
-  }, [payload.party, party]);
+  }, [payload.party, party, mode]);
   const showPartySidebar = !restricted && !isTable(target) && !['combat', 'battle-start', 'group-check'].includes(mode) && partyMembers.length > 0;
   const syncLabel = syncLabelFor(syncStatus, updatedLabel, mode);
 
