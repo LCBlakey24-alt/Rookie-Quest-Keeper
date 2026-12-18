@@ -25,7 +25,7 @@ describe('HexLoader', () => {
 
   test('withLogo puts the Rookie mark in the centre', () => {
     const { container } = render(<HexLoader size="lg" withLogo />);
-    expect(container.querySelector('image')).toHaveAttribute('href', '/brand/rqk-hex-logo-360.png');
+    expect(container.querySelector('image')).toHaveAttribute('href', '/brand/rqk-symbol-small.svg');
     expect(container.firstChild).toHaveClass('rq-hex-loader--lg');
   });
 

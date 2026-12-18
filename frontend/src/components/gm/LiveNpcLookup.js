@@ -102,8 +102,13 @@ export default function LiveNpcLookup({ campaignId }) {
     } catch { /* focus handoff is best effort */ }
 
     load({ notifyFailure: true }).then((result) => {
-      if (alive && focusId && activeCampaignRef.current === campaignId && result?.npcs?.some((npc) => npc.id === focusId)) {
+      if (!alive || !focusId || activeCampaignRef.current !== campaignId) return;
+      const match = result?.npcs?.find(npc => npc.id === focusId);
+      if (match) {
+        setSearch(match.name || '');
         setExpandedId(focusId);
+      } else if (result?.npcs) {
+        setLoadWarning('The selected NPC is unavailable. Choose another from the list.');
       }
     }).finally(() => {
       if (alive && activeCampaignRef.current === campaignId) setLoading(false);

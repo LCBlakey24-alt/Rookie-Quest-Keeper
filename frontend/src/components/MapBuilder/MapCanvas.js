@@ -48,6 +48,7 @@ function MapCanvas({
   onFogChange,
   showGrid,
   gridSize = GRID_SIZE,
+  fitPreview = false,
   zoom: controlledZoom,
   onZoomChange,
   isPlayerView = false,
@@ -526,8 +527,8 @@ function MapCanvas({
       const canvas = canvasRef.current;
       const container = containerRef.current;
       if (canvas && container) {
-        canvas.width = container.clientWidth;
-        canvas.height = container.clientHeight;
+        canvas.width = fitPreview ? map.width * gridSize : container.clientWidth;
+        canvas.height = fitPreview ? map.height * gridSize : container.clientHeight;
         drawMap();
       }
     };
@@ -535,7 +536,7 @@ function MapCanvas({
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
     return () => window.removeEventListener('resize', resizeCanvas);
-  }, [drawMap]);
+  }, [drawMap, fitPreview, gridSize, map.height, map.width]);
 
   return (
     <div 
@@ -557,7 +558,7 @@ function MapCanvas({
         onMouseLeave={handleMouseUp}
         onWheel={handleWheel}
         onContextMenu={(e) => e.preventDefault()}
-        style={{ display: 'block' }}
+        style={fitPreview ? { display: 'block', width: '100%', height: '100%' } : { display: 'block' }}
       />
     </div>
   );

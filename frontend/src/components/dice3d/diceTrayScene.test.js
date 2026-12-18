@@ -214,13 +214,13 @@ describe('the logo on the tray floor', () => {
   test('sits centred under each throw, just below the shadow floor', () => {
     const placement = floorLogoPlacement({ target: [1.2, 0, -0.8] });
     expect(placement.position).toEqual([1.2, -0.01, -0.8]);
-    expect(placement.width / placement.height).toBeCloseTo(598 / 720, 5);
+    expect(placement.width / placement.height).toBeCloseTo(48 / 56, 5);
   });
 
-  test('is faint and uses the hexagon Rookie mark', () => {
+  test('is faint and uses the Keeper mark', () => {
     expect(FLOOR_LOGO_OPACITY).toBeGreaterThan(0);
     expect(FLOOR_LOGO_OPACITY).toBeLessThanOrEqual(0.25);
-    expect(FLOOR_LOGO_URL).toBe('/brand/rqk-hex-logo.png');
+    expect(FLOOR_LOGO_URL).toBe('/brand/rqk-symbol.png');
   });
 });
 

@@ -1,5 +1,5 @@
 import RouteLoadingScreen from '@/components/RouteLoadingScreen';
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, BookOpen, Dices, HelpCircle, LogOut, Monitor, MoreHorizontal, Sparkles, Sword } from 'lucide-react';
@@ -59,7 +59,16 @@ export default function LiveSessionGridPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [players, setPlayers] = useState([]);
   const [scenarios, setScenarios] = useState([]);
-  const [calendar, setCalendar] = useState(null);
+  const [conditions, setConditions] = useState(null);
+  const conditionsRequest = useRef(0);
+  const showConfirmedScene = useCallback(scene => {
+    conditionsRequest.current += 1;
+    setConditions(previous => ({
+      calendar: previous?.calendar,
+      forecast: scene.forecast,
+      weather: scene.weather,
+    }));
+  }, []);
   const [sessionNotes, setSessionNotes] = useState([]);
   const [loadErrors, setLoadErrors] = useState([]);
   const [quickNote, setQuickNote] = useState('');
@@ -86,13 +95,23 @@ export default function LiveSessionGridPage() {
   });
 
   const fetchAllData = useCallback(async () => {
+    const request = ++conditionsRequest.current;
     try {
       const { sections, errors } = await loadLiveSessionSections(apiClient, campaignId);
 
       if (sections.campaign.ok) setCampaign(sections.campaign.data || null);
       if (sections.players.ok) setPlayers(Array.isArray(sections.players.data) ? sections.players.data : []);
       if (sections.scenarios.ok) setScenarios(Array.isArray(sections.scenarios.data) ? sections.scenarios.data : []);
-      if (sections.calendar.ok) setCalendar(sections.calendar.data || null);
+      if (request === conditionsRequest.current && sections.calendar.ok && sections.campaign.ok) {
+        const calendar = sections.calendar.data;
+        const forecast = calendar?.seasonal_forecast;
+        const scene = sections.campaign.data?.campaign_environment;
+        const seasonal = calendar?.custom_months?.[calendar.current_month - 1]?.weather_pattern;
+        setConditions({
+          calendar, forecast,
+          weather: seasonal ? forecast?.current_weather : scene?.weather,
+        });
+      }
       if (sections.notes.ok) setSessionNotes(Array.isArray(sections.notes.data) ? sections.notes.data.slice(0, 30) : []);
 
       setLoadErrors(errors);
@@ -250,7 +269,7 @@ export default function LiveSessionGridPage() {
     fetchAllData();
   };
 
-  const renderTool = (toolId, { openEncounterReview } = {}) => {
+  const renderTool = (toolId, { openEncounterReview, handoutId, onShowAllHandouts } = {}) => {
     const lazyTool = (content) => (
       <Suspense fallback={<div style={toolLoadingStyle}><HexLoader size="sm" label="Loading tool…" /></div>}>
         {content}
@@ -261,13 +280,13 @@ export default function LiveSessionGridPage() {
       case 'combat': return lazyTool(<CombatTab theme={theme} campaignId={campaignId} scenarios={scenarios} selectedScenario={selectedScenario} setSelectedScenario={setSelectedScenario} launchCombat={launchCombat} quickStartCombat={quickStartCombat} players={players} setShowQuickCombat={() => {}} onScenarioSaved={updated => setScenarios(prev => prev.map(item => item.id === updated.id ? updated : item))} />);
       case 'party': return lazyTool(<PartyTab theme={theme} players={players} />);
       case 'notes': return lazyTool(<NotesTab theme={theme} campaignId={campaignId} quickNote={quickNote} setQuickNote={setQuickNote} processingNote={processingNote} handleSubmitNote={handleSubmitNote} sessionNotes={sessionNotes} setSessionNotes={setSessionNotes} />);
-      case 'handouts': return lazyTool(<GMHandoutsTab campaignId={campaignId} />);
+      case 'handouts': return lazyTool(<GMHandoutsTab campaignId={campaignId} handoutId={handoutId} onShowAll={onShowAllHandouts} />);
       case 'player-display': return lazyTool(<LivePlayerDisplayControls campaignId={campaignId} campaignName={campaign?.name || 'Campaign'} />);
       case 'maps': return lazyTool(<MapsTab campaignId={campaignId} />);
       case 'npcs': return lazyTool(<NpcsTab theme={theme} campaignId={campaignId} nameRace={nameRace} setNameRace={setNameRace} nameGender={nameGender} setNameGender={setNameGender} generatedName={generatedName} generateRandomName={generateRandomName} saveNameAsNPC={saveNameAsNPC} savingNPC={savingNPC} savedNames={savedNames} />);
       case 'monsters': return lazyTool(<MonstersTab theme={theme} campaignId={campaignId} onOpenCombat={encounter => openMonsterEncounterInCombat(encounter, openEncounterReview)} />);
       case 'location': return lazyTool(<PartyLocationTracker campaignId={campaignId} />);
-      case 'environment': return lazyTool(<EnvironmentControl key={campaignId} campaignId={campaignId} />);
+      case 'environment': return lazyTool(<EnvironmentControl key={campaignId} campaignId={campaignId} onSceneConfirmed={showConfirmedScene} />);
       case 'reference-hub': return lazyTool(<UnifiedReferenceCenter campaignId={campaignId} onRollDamage={rollQuickDice} isCompact={false} />);
       case 'tables': return lazyTool(<LiveRollTablesPanel campaignId={campaignId} onSaveAsNote={addLiveResultToNotes} />);
       case 'loot': return lazyTool(<LootGenerator />);
@@ -297,7 +316,6 @@ export default function LiveSessionGridPage() {
             <div style={{ minWidth: 0 }}>
               <p className="rqk-live-page__eyebrow" style={eyebrowStyle}>Live Play Mode</p>
               <h1 style={titleStyle}><Sword size={22} color={theme.accent.primary} /> {campaign?.name || 'Live Session'}</h1>
-              {calendar && <p style={calendarStyle}>{calendar.custom_months?.[calendar.current_month - 1]?.name || 'Month'} {calendar.current_day}, Year {calendar.current_year}</p>}
             </div>
           </div>
           <div className="rqk-live-page__actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -320,7 +338,7 @@ export default function LiveSessionGridPage() {
           <LiveStoryFocusPanel campaignId={campaignId} />
         </details>
         <section className="rqk-live-page__workspace" style={gridShellStyle}>
-          <LiveSessionGridMode campaignId={campaignId} theme={theme} renderTool={renderTool} onOpenSingleTab={handleLiveToolOpen} onRollDice={rollQuickDice} onResumeCombat={resumeCombat} refreshKey={sessionRefreshKey} scenarios={scenarios} players={players} />
+          <LiveSessionGridMode campaignId={campaignId} conditions={conditions} theme={theme} renderTool={renderTool} onOpenSingleTab={handleLiveToolOpen} onRollDice={rollQuickDice} onResumeCombat={resumeCombat} refreshKey={sessionRefreshKey} scenarios={scenarios} players={players} />
         </section>
         <GroupCheckRequestPanel campaignId={campaignId} players={players} />
 
@@ -340,7 +358,6 @@ const pageStyle = { minHeight: '100dvh', background: theme.bg.primary, color: th
 const headerStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: theme.bg.panel, border: `1px solid ${theme.border}`, padding: '8px 10px', flexShrink: 0 };
 const eyebrowStyle = { color: theme.accent.primary, fontSize: 11, fontWeight: 950, letterSpacing: 1.3, textTransform: 'uppercase', margin: '0 0 4px' };
 const titleStyle = { color: theme.text.primary, display: 'flex', alignItems: 'center', gap: 8, fontSize: 'clamp(17px, 1.5vw, 20px)', fontWeight: 950, margin: 0, minWidth: 0 };
-const calendarStyle = { color: theme.accent.primary, margin: '2px 0 0', fontSize: 11, fontWeight: 900 };
 const smallButtonStyle = { display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 0, fontWeight: 900, minHeight: 34, padding: '6px 10px', fontSize: 12, fontFamily: fontStack };
 // No inline display: the stylesheet shows this toggle on phones only.
 const { display: _moreDisplay, ...moreButtonStyle } = smallButtonStyle;

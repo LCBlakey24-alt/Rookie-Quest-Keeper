@@ -194,3 +194,40 @@ def test_calendar_home_shows_an_active_override_with_the_underlying_forecast(mon
     assert result.seasonal_forecast['current_weather'] == 'ash'
     assert result.seasonal_forecast['overridden']
     assert result.seasonal_forecast['weather'] != 'ash'
+
+
+def test_live_bootstrap_resolves_current_weather_from_the_gm_owned_campaign(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+    from routes import dashboard_bootstrap as live
+
+    db = MagicMock()
+    db.campaigns.find_one = AsyncMock(return_value=None)
+    db.calendars.find_one = AsyncMock()
+    monkeypatch.setattr(live, 'db', db)
+    monkeypatch.setattr(live, 'build_live_party_rows', AsyncMock(return_value=[]))
+    with pytest.raises(HTTPException) as denied:
+        asyncio.run(live.get_live_play_bootstrap('friday', 'other'))
+    assert denied.value.status_code == 404
+    db.calendars.find_one.assert_not_called()
+
+    for table in [db.combat_scenarios, db.ingame_notes, db.story_arcs, db.maps, db.npcs]:
+        cursor = table.find.return_value
+        cursor.sort.return_value = cursor
+        cursor.to_list = AsyncMock(return_value=[])
+    db.campaign_display_states.find_one = AsyncMock(return_value={'mode': 'blank'})
+    db.campaigns.find_one.return_value = {'id': 'friday', 'campaign_environment': {
+        'weather': 'fog', 'weather_override_date': '592/1/2', 'weather_override_value': 'ash',
+    }}
+    current = calendar(day=2)
+    current['custom_months'][0].update(season='Long Night', weather_pattern='winter')
+    db.calendars.find_one.return_value = current
+    result = asyncio.run(live.get_live_play_bootstrap('friday', 'fixture-gm'))
+    assert db.campaigns.find_one.call_args.args[0] == {'id': 'friday', 'dm_user_id': 'fixture-gm'}
+    forecast = result['calendar']['seasonal_forecast']
+    assert forecast['overridden'] and forecast['current_weather'] == 'ash'
+    assert forecast['season'] == 'Long Night'
+    current['current_day'] = 3
+    result = asyncio.run(live.get_live_play_bootstrap('friday', 'fixture-gm'))
+    forecast = result['calendar']['seasonal_forecast']
+    assert not forecast['overridden']
+    assert forecast['current_weather'] == forecast['weather']

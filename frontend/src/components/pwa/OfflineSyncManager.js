@@ -1,3 +1,4 @@
+import { isBattleId } from '@/components/combat/battleId';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, CloudUpload, Package, RefreshCw, Swords, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -170,7 +171,10 @@ export default function OfflineSyncManager() {
             asAccount(scope, { timeout: 15000 })
           );
           if (accountChanged(scope)) break;
-          await apiClient.delete(`/campaigns/${record.campaignId}/combat-initiative/submissions`, asAccount(scope, { timeout: 15000 }));
+          if (isBattleId(record.battleId)) {
+            await apiClient.delete(`/campaigns/${record.campaignId}/combat-initiative/submissions`,
+              asAccount(scope, { timeout: 15000, params: { combat_id: record.battleId } }));
+          }
           if (accountChanged(scope)) break;
           await apiClient.get(`/campaigns/${record.campaignId}/display-state`, asAccount(scope, { timeout: 15000 })).catch(() => null);
           if (accountChanged(scope)) break;

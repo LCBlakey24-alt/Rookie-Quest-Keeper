@@ -134,6 +134,9 @@ export function createPreviewApi(
     if (parts[0] === 'campaigns' && parts.length <= 2) {
       if (method === 'post' && !String(body.name || '').trim()) fail('Give the campaign a name.', 400);
       const result = crud(state.campaigns, method, parts[1], body, { dm_user_id: workspaceUser, rules_edition: '2014', environment: {}, join_code: `PV${Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, '0')}` });
+      if (method === 'get' && parts[1]) {
+        return { ...result, campaign_environment: state.objects[parts[1] + '/environment'] || result.environment };
+      }
       if (method === 'delete') {
         state.characters.forEach(character => { if (character.campaign_id === parts[1]) { character.campaign_id = null; character.campaign_name = ''; } });
         delete state.collections[parts[1]];

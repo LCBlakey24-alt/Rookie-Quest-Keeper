@@ -13,6 +13,7 @@ import {
 } from 'three';
 
 import { atlasColumns, buildDieGeometry, drawFaceAtlas, faceLayouts } from './dieMesh';
+import { createDieEffect } from './diceEffects';
 import { shapeForSides } from './diceShapes';
 
 /**
@@ -74,6 +75,9 @@ export function createDiceDyeGallery({ canvas, dyes, sides = 20, layout = 'wheel
       clearcoatRoughness: 0.16,
     });
     const mesh = new Mesh(geometry, material);
+    // An animated dye shows one still frame of its effect, so the picker
+    // shows what it does without animating a whole wheel of dice.
+    createDieEffect(mesh, { effect: dye.effect, colours: dye.effectColours, columns, still: true })?.pose();
     const angle = (index / Math.max(1, dyes.length)) * Math.PI * 2 + Math.PI / 2;
     const radius = layout === 'wheel' ? 2.42 : 0;
     mesh.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
@@ -126,6 +130,7 @@ export function createDiceDyeGallery({ canvas, dyes, sides = 20, layout = 'wheel
       mesh.geometry.dispose();
       mesh.material.map?.dispose();
       mesh.material.dispose();
+      mesh.children.forEach((child) => child.material?.dispose());
     });
     renderer.forceContextLoss?.();
     renderer.dispose();

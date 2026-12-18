@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Dices, RefreshCw, Swords } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
@@ -20,7 +20,16 @@ const theme = {
   blueSoft: 'rgba(var(--guild-c2-rgb), .10)',
 };
 
-export default function CombatInitiativeSubmitter({ campaignId, compact = false }) {
+export default function CombatInitiativeSubmitter(props) {
+  return <BattleInitiative key={props.campaignId} {...props} />;
+}
+
+function BattleInitiative({ campaignId, compact = false }) {
+  const revision = useRef(0);
+  const battle = useRef('');
+  const busy = useRef(false);
+  const editing = useRef(false);
+  useEffect(() => () => { revision.current += 1; }, []);
   const [state, setState] = useState(null);
   const [value, setValue] = useState('');
   const [loading, setLoading] = useState(true);
@@ -29,21 +38,27 @@ export default function CombatInitiativeSubmitter({ campaignId, compact = false 
   const combatActive = Boolean(state?.combat_active);
 
   const load = useCallback(async () => {
-    if (!campaignId) return false;
+    if (!campaignId || busy.current) return false;
+    const request = ++revision.current;
     try {
       const response = await apiClient.get(`/campaigns/${campaignId}/combat-initiative/mine`);
-      const next = response.data || null;
+      if (request !== revision.current) return false;
+      const next = response.data;
+      if (typeof next?.combat_active !== 'boolean' || (next.combat_active && !next.combat_id)) {
+        throw new Error('Invalid initiative status');
+      }
+      if (next.combat_id !== battle.current) editing.current = false;
+      battle.current = next.combat_id;
       setState(next);
       setLoadError('');
-      if (next?.submission?.initiative !== undefined && next?.submission?.initiative !== null) {
-        setValue(String(next.submission.initiative));
-      }
+      if (!editing.current) setValue(String(next.submission?.initiative ?? ''));
       return true;
     } catch (error) {
+      if (request !== revision.current) return false;
       setLoadError(error?.response?.data?.detail || 'Could not check initiative status.');
       return false;
     } finally {
-      setLoading(false);
+      if (request === revision.current) setLoading(false);
     }
   }, [campaignId]);
 
@@ -107,24 +122,36 @@ export default function CombatInitiativeSubmitter({ campaignId, compact = false 
   }
 
   const submit = async (initiative, method = 'manual') => {
+    if (busy.current || !active || !String(initiative ?? '').trim()) return;
     const numeric = Number(initiative);
     if (!Number.isInteger(numeric)) {
       toast.error('Enter a whole-number initiative total');
       return;
     }
+    busy.current = true;
+    const request = ++revision.current;
     setSubmitting(true);
     try {
       const response = await apiClient.post(`/campaigns/${campaignId}/combat-initiative/submit`, {
+        combat_id: state.combat_id,
         initiative: numeric,
         method,
       });
+      if (request !== revision.current) return;
+      if (response.data?.combat_id !== state.combat_id || response.data?.initiative !== numeric) {
+        throw new Error('Could not confirm submission');
+      }
+      editing.current = false;
+      setLoadError('');
       setState(current => ({ ...(current || {}), combat_active: true, submission: response.data }));
       setValue(String(numeric));
       toast.success(`Initiative ${numeric} submitted`);
     } catch (error) {
+      if (request !== revision.current) return;
       toast.error(error?.response?.data?.detail || 'Could not submit initiative');
     } finally {
-      setSubmitting(false);
+      busy.current = false;
+      if (request === revision.current) setSubmitting(false);
     }
   };
 
@@ -157,7 +184,8 @@ export default function CombatInitiativeSubmitter({ campaignId, compact = false 
             type="number"
             inputMode="numeric"
             value={value}
-            onChange={event => setValue(event.target.value)}
+            disabled={submitting}
+            onChange={event => { editing.current = true; setValue(event.target.value); }}
             onKeyDown={event => { if (event.key === 'Enter') submit(value, 'manual'); }}
             placeholder="e.g. 17"
             style={inputStyle}

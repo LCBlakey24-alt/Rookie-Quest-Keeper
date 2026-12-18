@@ -1,0 +1,40 @@
+.combat-end-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px auto 0;
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  max-width: 1664px;
+  padding: 12px;
+  border: 1px solid var(--rq-border-default);
+  border-inline-start: 3px solid var(--rq-accent-primary);
+  background: var(--rq-bg-panel);
+  color: var(--rq-text-primary);
+  scroll-margin-block: 76px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.combat-end-notice [role="alert"] { flex: 1 1 18rem; min-width: 0; }
+.combat-end-notice p { margin: 2px 0 0; }
+.combat-end-notice__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.combat-end-notice button {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 7px 12px;
+  background: var(--rq-card);
+  color: inherit;
+  border: 1px solid var(--rq-border-default);
+  font-weight: 600;
+  cursor: pointer;
+}
+.combat-end-notice button:last-child { border-color: var(--rq-accent-primary); }
+.combat-end-notice button:hover, .combat-end-notice button:focus-visible {
+  outline: 2px solid var(--rq-accent-primary);
+  outline-offset: 2px;
+}

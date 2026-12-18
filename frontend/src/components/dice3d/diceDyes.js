@@ -14,6 +14,10 @@
  * edge, the same inner glow the hexagonal sheet uses on its boxes and
  * wedges, with `glowStops` giving the colours it runs through. The dark
  * theme dyes have one; the light and metal dyes keep their plain faces.
+ *
+ * A dye may also name an animated `effect` (see diceEffects.js) with the
+ * `effectColours` it uses: `core` for the brightest line and `halo` for the
+ * light around it.
  */
 
 const DEFAULT_DYE_ID = 'glow';
@@ -122,6 +126,34 @@ export const DICE_DYES = [
     edge: '#4F1B08',
     crit: '#FFC97A',
     fumble: '#FFC2B8',
+  },
+  {
+    // Animated: forked lightning crackles across the faces as the die rolls.
+    id: 'storm',
+    name: 'Storm',
+    body: '#16213A',
+    ink: '#FFFFFF',
+    edge: '#7FD4FF',
+    crit: '#FFD27A',
+    fumble: '#FF9B7A',
+    glow: '#7FD4FF',
+    glowStops: ['#3A7BFF', '#7FD4FF', '#E6F7FF'],
+    effect: 'lightning',
+    effectColours: { core: '#F4FBFF', halo: '#4FA8FF' },
+  },
+  {
+    // Animated: cracks of lava flow slowly over a dark stone body.
+    id: 'molten',
+    name: 'Molten',
+    body: '#1C1210',
+    ink: '#FFF4E6',
+    edge: '#FF7A1A',
+    crit: '#FFE08A',
+    fumble: '#FF9B7A',
+    glow: '#FF7A1A',
+    glowStops: ['#B3200E', '#FF7A1A', '#FFC24A'],
+    effect: 'molten',
+    effectColours: { core: '#FFD27A', halo: '#FF4A0E' },
   },
 ];
 

@@ -28,7 +28,7 @@ import { normaliseCombatTerrain } from '@/data/genericCombatTerrain';
 const rq = {
   bg: 'var(--rq-bg-main)', panel: 'var(--rq-bg-panel)', card: 'var(--rq-card)',
   pink: 'var(--rq-accent-primary)', blue: 'var(--rq-secondary)', red: 'var(--rq-accent-primary)',
-  text: 'var(--rq-text-primary)', soft: 'var(--rq-text-primary)', muted: 'var(--rq-text-primary)', line: 'var(--rq-border-default)',
+  text: 'var(--rq-text-primary)', soft: 'var(--rq-text-primary)', muted: 'var(--guild-muted, #c5c6cd)', line: 'var(--rq-border-default)',
 };
 const EMPTY_QUICK = { name: '', quantity: 1, hp: 10, ac: 10, initiative: 0 };
 const safeArray = value => Array.isArray(value) ? value : [];
@@ -278,7 +278,8 @@ export default function LiveEncounterLauncher({
   const [players, setPlayers] = useState([]);
   const [npcs, setNpcs] = useState([]);
   const [battleMaps, setBattleMaps] = useState([]);
-  const [battleMapsUnavailable, setBattleMapsUnavailable] = useState(false);
+  const [mapStatus, setMapStatus] = useState('loading');
+  const [mapRetry, setMapRetry] = useState(0);
   const [travellingIds, setTravellingIds] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   // The signed-in account, from the auth token as combat checkpoints use it.
@@ -443,17 +444,24 @@ export default function LiveEncounterLauncher({
   useEffect(() => {
     let cancelled = false;
     setBattleMaps([]);
-    setBattleMapsUnavailable(false);
+    setMapStatus('loading');
     if (!campaignId || !accountId) return undefined;
     apiClient.get(`/campaigns/${campaignId}/maps`)
       .then(response => {
-        if (!cancelled) setBattleMaps(safeArray(response.data));
+        if (cancelled) return;
+        if (!Array.isArray(response.data) || response.data.some(map =>
+          !map?.id || (map.campaign_id && map.campaign_id !== campaignId))) {
+          setMapStatus('failed');
+          return;
+        }
+        setBattleMaps(response.data);
+        setMapStatus(response.rqkOffline || response.headers?.['x-rqk-offline-cache'] === '1' ? 'offline' : 'loaded');
       })
       .catch(() => {
-        if (!cancelled) setBattleMapsUnavailable(true);
+        if (!cancelled) setMapStatus('failed');
       });
     return () => { cancelled = true; };
-  }, [campaignId, accountId, reloadKey]);
+  }, [campaignId, accountId, reloadKey, mapRetry]);
 
   const selected = useMemo(() => scenarios.find(item => item.id === selectedId) || null, [scenarios, selectedId]);
   const baseCombatants = useMemo(() => safeArray(selected?.combatants), [selected]);
@@ -533,8 +541,8 @@ export default function LiveEncounterLauncher({
   const battleMapId = battlefieldMode === 'saved'
     ? String(draft.battleMapId ?? selected?.map_id ?? selected?.mapId ?? '')
     : '';
-  const battleMapMissing = Boolean(battlefieldMode === 'saved' && battleMapId && !battleMapsUnavailable
-    && battleMaps.length > 0 && !battleMaps.some(map => String(map.id) === battleMapId));
+  const battleMapMissing = Boolean(battlefieldMode === 'saved' && battleMapId && mapStatus === 'loaded'
+    && !battleMaps.some(map => String(map.id) === battleMapId));
 
   // Setters keeping the shape the rest of the component already uses, so the
   // toggles and the quick-creature form are unchanged.
@@ -761,9 +769,17 @@ export default function LiveEncounterLauncher({
           maps={battleMaps} compact onModeChange={setBattlefieldMode}
           onTerrainChange={setTerrainType} onMapIdChange={setBattleMapId}
         />
-        <span style={mutedStyle}>These choices affect this battle only. The saved encounter and its combatants stay unchanged.</span>
-        {battleMapsUnavailable && <span role="status">Map list could not be refreshed; generic terrain is still available.</span>}
-        {battleMapMissing && <span role="status">Linked map unavailable in the loaded map list. Select a generic terrain or another saved map to avoid a blank map.</span>}
+        {battlefieldMode === 'saved' && mapStatus === 'loading' && <span role="status">Checking saved maps…</span>}
+        {(mapStatus === 'failed' || mapStatus === 'offline' || battleMapMissing) && (
+          <div role="status" style={partyWarningStyle}>
+            <span style={{ flex: '1 1 210px' }}>{mapStatus === 'failed'
+              ? 'Could not check saved maps. You can retry or use a generic floor.'
+              : mapStatus === 'offline'
+                ? 'Showing offline maps. Retry when connected to check the latest version.'
+                : 'Linked map unavailable. This fight will use stone unless you choose another map or terrain.'}</span>
+            <button type="button" style={resetButtonStyle} onClick={() => setMapRetry(n => n + 1)}>Retry maps</button>
+          </div>
+        )}
       </section>
 
       <LiveDataWarning errors={loadErrors} onRetry={retryLoad} compact />
@@ -780,7 +796,7 @@ export default function LiveEncounterLauncher({
         </div>
       )}
       <footer style={footerStyle} data-testid="live-encounter-run-bar">
-        <span style={footerTextStyle} data-testid="live-encounter-roster-counts">
+        <span style={footerTextStyle} role="status" data-testid="live-encounter-roster-counts">
           {`Party: ${rosterCounts.party} · Enemies: ${rosterCounts.enemies} · NPCs: ${rosterCounts.npcs}`
             + ` · Temporary: ${rosterCounts.temporary} · Total: ${rosterCounts.total} `
             + `${rosterCounts.total === 1 ? 'combatant' : 'combatants'}`}
@@ -795,7 +811,7 @@ export default function LiveEncounterLauncher({
           >
             Reset review
           </button>
-          <button type="button" onClick={launch} style={launchButtonStyle} data-testid="live-encounter-start">
+          <button type="button" onClick={launch} style={launchButtonStyle} data-rqk-primary="true" data-testid="live-encounter-start">
             <Play size={17} /> {selected ? 'Start Prepared Encounter' : 'Start Impromptu Battle'}
           </button>
         </span>
@@ -851,21 +867,21 @@ export default function LiveEncounterLauncher({
         <summary style={summaryStyle}><Plus size={14} /> Quick Combatant <span style={countStyle}>{quickCombatants.length}</span></summary>
         <div style={detailsBodyStyle}>
           <div style={quickFormStyle}>
-            <input value={quickDraft.name} onChange={event => setQuickDraft(prev => ({ ...prev, name: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addQuickCombatants(); } }} placeholder="Name" style={{ ...inputStyle, gridColumn: 'span 2' }} />
+            <input value={quickDraft.name} onChange={event => setQuickDraft(prev => ({ ...prev, name: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addQuickCombatants(); } }} placeholder="Name" aria-label="Quick combatant name" style={{ ...inputStyle, gridColumn: '1 / -1' }} />
             <NumberField label="Qty" value={quickDraft.quantity} min="1" onChange={value => setQuickDraft(prev => ({ ...prev, quantity: value }))} />
             <NumberField label="HP" value={quickDraft.hp} min="1" onChange={value => setQuickDraft(prev => ({ ...prev, hp: value }))} />
             <NumberField label="AC" value={quickDraft.ac} min="1" onChange={value => setQuickDraft(prev => ({ ...prev, ac: value }))} />
             <NumberField label="Init" value={quickDraft.initiative} onChange={value => setQuickDraft(prev => ({ ...prev, initiative: value }))} />
             <button type="button" onClick={addQuickCombatants} disabled={!String(quickDraft.name || '').trim()} style={addButtonStyle}><Plus size={13} /> Add</button>
           </div>
-          {quickCombatants.length > 0 && <div style={rowsStyle}>{quickCombatants.map(item => <div key={item.id} style={quickRowStyle}><span style={{ minWidth: 0 }}><strong style={rowTitleStyle}>{item.name}</strong><span style={rowMetaStyle}>HP {item.maxHp} · AC {item.ac} · Init {item.initiativeMod >= 0 ? '+' : ''}{item.initiativeMod}</span></span><button type="button" onClick={() => setQuickCombatants(prev => prev.filter(combatant => combatant.id !== item.id))} style={removeStyle}><Trash2 size={12} /></button></div>)}</div>}
+          {quickCombatants.length > 0 && <div style={rowsStyle}>{quickCombatants.map(item => <div key={item.id} style={quickRowStyle}><span style={{ minWidth: 0 }}><strong style={rowTitleStyle}>{item.name}</strong><span style={rowMetaStyle}>HP {item.maxHp} · AC {item.ac} · Init {item.initiativeMod >= 0 ? '+' : ''}{item.initiativeMod}</span></span><button type="button" onClick={() => setQuickCombatants(prev => prev.filter(combatant => combatant.id !== item.id))} style={removeStyle} aria-label={`Remove ${item.name}`}><Trash2 size={16} /></button></div>)}</div>}
         </div>
       </details>
 
       <details style={detailsStyle}>
         <summary style={summaryStyle}><UserPlus size={14} /> Add saved NPC <span style={countStyle}>{extraNpcIds.length}</span></summary>
         <div style={detailsBodyStyle}>
-          <label style={searchStyle}><Search size={13} /><input value={npcSearch} onChange={event => setNpcSearch(event.target.value)} placeholder="Search NPCs" style={searchInputStyle} /></label>
+          <label style={searchStyle}><Search size={13} /><input value={npcSearch} onChange={event => setNpcSearch(event.target.value)} aria-label="Search saved NPCs" placeholder="Search NPCs" style={searchInputStyle} /></label>
           <div style={rowsStyle}>{otherNpcs.slice(0, 12).map(npc => <ToggleRow key={npc.id} checked={extraNpcIds.includes(npc.id)} title={npc.name} meta={`${npc.role || npc.occupation || 'NPC'}${npc.location ? ` · ${npc.location}` : ''}`} onClick={() => toggle(npc.id, extraNpcIds, setExtraNpcIds)} />)}</div>
         </div>
       </details>
@@ -880,62 +896,58 @@ function ParticipantSection({ title, count, children, accent = false }) {
 }
 
 function ToggleRow({ checked, title, meta, onClick }) {
-  return <button type="button" onClick={onClick} style={rowStyle(checked)}><span style={checkStyle(checked)}>{checked ? <Check size={11} /> : <X size={10} />}</span><span style={{ minWidth: 0, textAlign: 'left' }}><strong style={rowTitleStyle}>{title}</strong><span style={rowMetaStyle}>{meta}</span></span></button>;
+  return <button type="button" onClick={onClick} aria-pressed={checked} style={rowStyle(checked)}><span style={checkStyle(checked)}>{checked ? <Check size={11} /> : <X size={10} />}</span><span style={{ minWidth: 0, textAlign: 'left' }}><strong style={rowTitleStyle}>{title}</strong><span style={rowMetaStyle}>{meta}</span></span></button>;
 }
 
 function NumberField({ label, value, min, onChange }) {
   return <label style={numberFieldStyle}><span>{label}</span><input type="number" min={min} value={value} onChange={event => onChange(event.target.value)} style={numberInputStyle} /></label>;
 }
 
-const shellStyle = { display: 'grid', gap: 6, color: rq.text };
+const shellStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10, color: rq.text };
 const headerStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', background: rq.card, border: `1px solid ${rq.line}`, borderLeft: `3px solid ${rq.pink}`, borderRadius: 10, padding: 12 };
 const headerTitleStyle = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, color: rq.text };
 const headerMetaStyle = { display: 'block', color: rq.muted, fontSize: 12, marginTop: 3 };
-const selectStyle = { minHeight: 44, flex: '1 1 240px', maxWidth: 480, minWidth: 0, background: rq.bg, border: `1px solid ${rq.line}`, borderRadius: 8, color: rq.text, padding: '0 10px', fontSize: 12 };
+const selectStyle = { minHeight: 44, flex: '1 1 240px', maxWidth: 480, minWidth: 0, background: rq.bg, border: `1px solid ${rq.line}`, borderRadius: 8, color: rq.text, padding: '0 10px', fontSize: 16 };
 const descriptionStyle = { background: rq.bg, borderTop: `1px solid ${rq.line}`, color: rq.soft, padding: 12, fontSize: 12, lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
-const sectionStyle = { background: rq.panel, border: `1px solid ${rq.line}`, borderRadius: 9, padding: 10, display: 'grid', gap: 9 };
+const sectionStyle = { minWidth: 0, background: rq.panel, border: `1px solid ${rq.line}`, borderRadius: 9, padding: 10, display: 'grid', gap: 9 };
 const sectionHeaderStyle = { display: 'flex', justifyContent: 'space-between', gap: 8, color: rq.muted, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' };
 const rowsStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%, 210px),1fr))', gap: 7 };
 const rowStyle = checked => ({ minHeight: 46, background: checked ? rq.card : rq.bg, border: `1px solid ${checked ? rq.red : rq.line}`, borderRadius: 7, color: rq.text, padding: '7px 9px', display: 'grid', gridTemplateColumns: '22px minmax(0,1fr)', alignItems: 'center', gap: 8, cursor: 'pointer' });
 const checkStyle = checked => ({ width: 21, height: 21, display: 'grid', placeItems: 'center', background: checked ? rq.red : rq.card, color: checked ? '#fff' : rq.muted, border: `1px solid ${checked ? rq.red : rq.line}` });
-const rowTitleStyle = { display: 'block', color: rq.text, fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
-const rowMetaStyle = { display: 'block', color: rq.muted, fontSize: 10, marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
-const detailsStyle = { background: rq.panel, border: `1px solid ${rq.line}`, borderRadius: 8 };
-const summaryStyle = { minHeight: 44, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, color: rq.soft, cursor: 'pointer', fontSize: 12, fontWeight: 800 };
-const countStyle = { marginLeft: 'auto', color: rq.muted, fontSize: 8 };
-const detailsBodyStyle = { borderTop: `1px solid ${rq.line}`, padding: 6, display: 'grid', gap: 5 };
-const quickFormStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(70px,1fr))', gap: 4, alignItems: 'end' };
-const inputStyle = { minHeight: 34, minWidth: 0, background: rq.bg, border: `1px solid ${rq.line}`, color: rq.text, padding: '0 7px', fontSize: 10 };
-const numberFieldStyle = { display: 'grid', gap: 2, color: rq.muted, fontSize: 7, fontWeight: 900, textTransform: 'uppercase' };
-const numberInputStyle = { width: '100%', minWidth: 0, minHeight: 34, boxSizing: 'border-box', background: rq.bg, border: `1px solid ${rq.line}`, color: rq.text, padding: '0 5px', fontSize: 10 };
-const addButtonStyle = { minHeight: 34, border: `1px solid ${rq.pink}`, background: rq.card, color: '#F7F1E7', padding: '0 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer', fontSize: 9, fontWeight: 950 };
-const quickRowStyle = { minHeight: 39, background: rq.bg, border: `1px solid ${rq.line}`, padding: '4px 5px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 28px', alignItems: 'center', gap: 4 };
-const removeStyle = { width: 27, height: 27, border: 0, background: rq.card, color: rq.muted, display: 'grid', placeItems: 'center', cursor: 'pointer' };
-const searchStyle = { minHeight: 34, display: 'flex', alignItems: 'center', gap: 5, background: rq.bg, border: `1px solid ${rq.line}`, color: rq.muted, padding: '0 7px' };
-const searchInputStyle = { minWidth: 0, flex: 1, minHeight: 32, border: 0, outline: 0, background: 'transparent', color: rq.text, fontSize: 10 };
+const rowTitleStyle = { display: 'block', color: rq.text, fontSize: 14, fontWeight: 800, overflowWrap: 'anywhere' };
+const rowMetaStyle = { display: 'block', color: rq.muted, fontSize: 12, marginTop: 3, overflowWrap: 'anywhere' };
+const detailsStyle = { minWidth: 0, background: rq.panel, border: `1px solid ${rq.line}`, borderRadius: 8 };
+const summaryStyle = { minHeight: 44, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, color: rq.soft, cursor: 'pointer', fontSize: 14, fontWeight: 800 };
+const countStyle = { marginLeft: 'auto', color: rq.muted, fontSize: 12 };
+const detailsBodyStyle = { minWidth: 0, borderTop: `1px solid ${rq.line}`, padding: 6, display: 'grid', gap: 5 };
+const quickFormStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%, 86px),1fr))', gap: 4, alignItems: 'end' };
+const inputStyle = { minHeight: 44, minWidth: 0, background: rq.bg, border: `1px solid ${rq.line}`, color: rq.text, padding: '0 7px', fontSize: 16 };
+const numberFieldStyle = { display: 'grid', gap: 2, color: rq.muted, fontSize: 12, fontWeight: 900, textTransform: 'uppercase' };
+const numberInputStyle = { width: '100%', minWidth: 0, minHeight: 44, boxSizing: 'border-box', background: rq.bg, border: `1px solid ${rq.line}`, color: rq.text, padding: '0 5px', fontSize: 16 };
+const addButtonStyle = { minHeight: 44, border: `1px solid ${rq.pink}`, background: rq.card, color: '#F7F1E7', padding: '0 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer', fontSize: 13, fontWeight: 950 };
+const quickRowStyle = { minHeight: 39, background: rq.bg, border: `1px solid ${rq.line}`, padding: '4px 5px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 44px', alignItems: 'center', gap: 4 };
+const removeStyle = { width: 44, height: 44, border: 0, background: rq.card, color: rq.muted, display: 'grid', placeItems: 'center', cursor: 'pointer' };
+const searchStyle = { minHeight: 44, display: 'flex', alignItems: 'center', gap: 5, background: rq.bg, border: `1px solid ${rq.line}`, color: rq.muted, padding: '0 7px' };
+const searchInputStyle = { minWidth: 0, flex: 1, minHeight: 44, border: 0, outline: 0, background: 'transparent', color: rq.text, fontSize: 16 };
 const footerStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: rq.card, border: `1px solid ${rq.line}`, borderRadius: 9, padding: 10 };
-const footerTextStyle = { color: rq.muted, fontSize: 11, lineHeight: 1.45 };
+const footerTextStyle = { color: rq.muted, fontSize: 13, lineHeight: 1.45 };
 const launchButtonStyle = {
   minHeight: 46,
-  border: '1px solid var(--rq-secondary, #3C92E0)',
-  backgroundColor: 'var(--rq-control-blue, #0a2342)',
-  backgroundImage: 'var(--rq-citrus-gradient, linear-gradient(90deg, var(--guild-c1) 0%, var(--guild-c1) 28%, var(--guild-h1) 50%, #E03A2F 72%, #E03A2F 100%))',
-  backgroundRepeat: 'no-repeat',
-  backgroundPosition: 'left bottom',
-  backgroundSize: '100% 3px',
+  border: '1px solid var(--guild-accent, #F2994A)',
+  background: 'var(--guild-accent, #F2994A)',
   borderRadius: 8,
-  color: 'var(--rq-text-primary, #ffffff)',
+  color: '#17191e',
   padding: '0 17px',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
   gap: 9,
   cursor: 'pointer',
-  fontWeight: 850,
-  fontSize: 12,
+  fontWeight: 700,
+  fontSize: 14,
 };
 const resetButtonStyle = { minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', borderRadius: 6, border: '1px solid rgba(255, 255, 255,.22)', background: 'transparent', color: 'var(--rq-text-secondary, rgba(255, 255, 255,.78))', fontSize: 12, fontWeight: 800, cursor: 'pointer' };
 const partyWarningStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', border: '1px solid var(--rq-warning, #D39A43)', borderRadius: 8, background: 'var(--rq-bg-panel, #0a2342)', color: 'var(--rq-text-primary, #ffffff)', padding: '8px 10px', fontSize: 12, lineHeight: 1.4 };
 const draftWarningStyle = { border: '1px solid var(--rq-warning, #D39A43)', borderRadius: 8, background: 'var(--rq-bg-panel, #0a2342)', color: 'var(--rq-text-primary, #ffffff)', padding: '8px 10px', fontSize: 12, lineHeight: 1.4 };
-const mutedStyle = { color: rq.muted, fontSize: 9, padding: 3 };
-const emptyStyle = { minHeight: 130, display: 'grid', placeItems: 'center', background: rq.panel, border: `1px solid ${rq.line}`, color: rq.muted, textAlign: 'center', padding: 16, fontSize: 10 };
+const mutedStyle = { color: rq.muted, fontSize: 13, padding: 3 };
+const emptyStyle = { minHeight: 130, display: 'grid', placeItems: 'center', background: rq.panel, border: `1px solid ${rq.line}`, color: rq.muted, textAlign: 'center', padding: 16, fontSize: 14 };

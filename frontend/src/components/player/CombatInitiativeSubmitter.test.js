@@ -93,3 +93,20 @@ describe('player combat initiative widget', () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });
+
+test('empty Enter does not post zero and switching battles clears the last total', async () => {
+  const active = { combat_active: true, combat_id: 'first', character: { id: 'hero', name: 'Scout' } };
+  apiClient.get.mockResolvedValueOnce({ data: active }).mockResolvedValue({ data: { ...active, combat_id: 'second' } });
+  apiClient.post.mockResolvedValue({ data: { combat_id: 'first', initiative: 0 } });
+  render(<CombatInitiativeSubmitter campaignId="campaign-a" />);
+  const field = await screen.findByRole('spinbutton');
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(apiClient.post).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: '0' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  await screen.findByText('Scout submitted 0');
+  expect(apiClient.post).toHaveBeenCalledWith('/campaigns/campaign-a/combat-initiative/submit',
+    { initiative: 0, method: 'manual', combat_id: 'first' });
+  fireEvent.click(screen.getByTitle('Refresh initiative status'));
+  await waitFor(() => expect(field).toHaveValue(null));
+});

@@ -64,7 +64,7 @@ export default function LiveSessionWithSecondScreenPage() {
           {displayOpen ? 'Hide display' : 'Display controls'}
         </button>
       </div>
-      <LiveSessionGridPage />
+      <LiveSessionGridPage key={campaignId} />
       {displayOpen && (
         <button
           type="button"
