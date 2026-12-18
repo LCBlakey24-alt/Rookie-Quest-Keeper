@@ -5,6 +5,21 @@ import { getStoredAuthUsername } from '@/lib/auth';
 // a shared device. Existing users are prompted once again after this change.
 export const ROOK_AI_CONSENT_KEY = 'rqk.aiDataConsent';
 
+// Discard checks started before a permission change, including a withdrawal
+// from another tab. Cached permission is only a display hint.
+let consentRevision = 0;
+let savingPermission = false;
+
+function verifyRead(revision) {
+  if (savingPermission || revision !== consentRevision) {
+    throw new Error('Rook AI permission changed. Please try again.');
+  }
+}
+
+export function invalidateRookAiChecks() {
+  consentRevision += 1;
+}
+
 function consentAccount() {
   return String(getStoredAuthUsername() || '').trim().toLowerCase();
 }
@@ -46,6 +61,7 @@ export function getRookAiConsent() {
 }
 
 export function clearCachedRookAiConsent() {
+  invalidateRookAiChecks();
   const key = currentConsentKey();
   try {
     if (key) localStorage.removeItem(key);
@@ -59,23 +75,33 @@ export async function refreshRookAiConsent() {
   if (!account) {
     return { granted: false, required: true, policy_version: null, updated_at: null };
   }
+  const revision = consentRevision;
+  verifyRead(revision);
   const response = await apiClient.get('/auth/ai-consent', { rqkExpectedAuthScope: `user:${account}` });
   assertConsentAccount(account);
-  const status = response?.data || {};
-  cacheConsent(status.granted === true);
+  verifyRead(revision);
+  const status = response?.data;
+  if (typeof status?.granted !== 'boolean') throw new Error('Rook AI permission could not be verified.');
+  cacheConsent(status.granted);
   return status;
 }
 
 async function updateRookAiConsent(granted) {
   const account = consentAccount();
   if (!account) throw new Error('Sign in before changing Rook AI permission.');
-  const response = await apiClient.put('/auth/ai-consent', { granted }, { rqkExpectedAuthScope: `user:${account}` });
-  assertConsentAccount(account);
-  const status = response?.data || {};
-  if (status.granted !== granted) {
-    throw new Error('Rook AI permission could not be verified.');
+  if (savingPermission) throw new Error('A Rook AI permission change is already in progress.');
+  savingPermission = true;
+  invalidateRookAiChecks();
+  let status;
+  try {
+    const response = await apiClient.put('/auth/ai-consent', { granted }, { rqkExpectedAuthScope: `user:${account}` });
+    assertConsentAccount(account);
+    status = response?.data;
+    if (status?.granted !== granted) throw new Error('Rook AI permission could not be verified.');
+  } finally {
+    savingPermission = false;
   }
-  cacheConsent(status.granted === true);
+  cacheConsent(status.granted);
   return status;
 }
 
@@ -108,7 +134,9 @@ export function requiresExternalAiConsent(config = {}) {
 export async function ensureRookAiConsent() {
   const account = consentAccount();
   if (!account) return false;
+  const revision = consentRevision;
   const serverStatus = await refreshRookAiConsent();
+  verifyRead(revision);
   assertConsentAccount(account);
   if (serverStatus.granted === true) return true;
   if (typeof window === 'undefined') return false;
@@ -117,6 +145,8 @@ export async function ensureRookAiConsent() {
     'Allow Rook AI?\n\nWhen you use AI features, your prompt, relevant saved campaign context and any selected files may be sent to OpenAI for processing. Do not include private information about others without permission.\n\nChoose OK to allow this processing for your signed-in account. You can revoke permission later in Account Settings.'
   );
   if (!allowed) return false;
+  assertConsentAccount(account);
+  verifyRead(revision);
   await grantRookAiConsent();
   return true;
 }

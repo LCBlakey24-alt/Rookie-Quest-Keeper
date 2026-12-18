@@ -3,11 +3,14 @@ import { createPortal } from 'react-dom';
 import { BrainCircuit, CheckCircle2, ShieldCheck, SlidersHorizontal, XCircle } from 'lucide-react';
 import {
   getRookAiConsent,
+  invalidateRookAiChecks,
+  ROOK_AI_CONSENT_KEY,
   grantRookAiConsent,
   refreshRookAiConsent,
   revokeRookAiConsent,
 } from '@/privacy/rookAiConsent';
-import { getAnalyticsConsent, setAnalyticsConsent } from '@/privacy/analyticsConsent';
+import { AUTH_TOKEN_KEY, AUTH_USERNAME_KEY } from '@/lib/auth';
+import { ANALYTICS_KEY, getAnalyticsConsent, setAnalyticsConsent, stopAnalytics } from '@/privacy/analyticsConsent';
 import '@/styles/privacyDataSettings.css';
 
 export default function PrivacyDataSettings() {
@@ -15,6 +18,7 @@ export default function PrivacyDataSettings() {
   const [rookAllowed, setRookAllowed] = useState(() => getRookAiConsent() === 'granted');
   const [rookBusy, setRookBusy] = useState(false);
   const [rookError, setRookError] = useState('');
+  const [analyticsError, setAnalyticsError] = useState('');
   const [analyticsAllowed, setAnalyticsAllowed] = useState(() => getAnalyticsConsent() === 'granted');
 
   useEffect(() => {
@@ -27,7 +31,7 @@ export default function PrivacyDataSettings() {
       // Its own slot above the Danger Zone; the page end as a fallback.
       const target = document.querySelector('.account-settings-privacy-slot')
         || document.querySelector('.account-settings-container');
-      if (target) setMountNode(target);
+      setMountNode(target);
     };
 
     findTarget();
@@ -40,32 +44,48 @@ export default function PrivacyDataSettings() {
 
   useEffect(() => {
     let cancelled = false;
-    const refresh = async () => {
+    let sequence = 0;
+    const syncRook = () => {
+      sequence += 1;
       setRookAllowed(getRookAiConsent() === 'granted');
-      setAnalyticsAllowed(getAnalyticsConsent() === 'granted');
+      setRookError('');
+    };
+    const syncAnalytics = () => setAnalyticsAllowed(getAnalyticsConsent() === 'granted');
+    const refresh = async () => {
+      if (!mountNode) return;
+      syncRook();
+      const read = sequence;
       try {
         const status = await refreshRookAiConsent();
-        if (!cancelled) {
-          setRookAllowed(status.granted === true);
-          setRookError('');
-        }
+        if (!cancelled && read === sequence) setRookAllowed(status.granted);
       } catch {
-        if (!cancelled) setRookError('Could not verify Rook AI permission. Try again.');
+        if (!cancelled && read === sequence) setRookError('Could not verify Rook AI permission. Try again.');
+      }
+    };
+    const onStorage = ({ key }) => {
+      if (key === null || key === ANALYTICS_KEY) {
+        if (getAnalyticsConsent() !== 'granted') stopAnalytics();
+        syncAnalytics();
+      }
+      if (key === null || key === AUTH_TOKEN_KEY || key === AUTH_USERNAME_KEY ||
+          key?.startsWith(`${ROOK_AI_CONSENT_KEY}:account:`)) {
+        invalidateRookAiChecks();
+        refresh();
       }
     };
     refresh();
-    window.addEventListener('rqk:rook-ai-consent-changed', refresh);
-    window.addEventListener('rqk:analytics-consent-changed', refresh);
+    window.addEventListener('rqk:rook-ai-consent-changed', syncRook);
+    window.addEventListener('rqk:analytics-consent-changed', syncAnalytics);
     window.addEventListener('rqk:auth-scope-changed', refresh);
-    window.addEventListener('storage', refresh);
+    window.addEventListener('storage', onStorage);
     return () => {
       cancelled = true;
-      window.removeEventListener('rqk:rook-ai-consent-changed', refresh);
-      window.removeEventListener('rqk:analytics-consent-changed', refresh);
+      window.removeEventListener('rqk:rook-ai-consent-changed', syncRook);
+      window.removeEventListener('rqk:analytics-consent-changed', syncAnalytics);
       window.removeEventListener('rqk:auth-scope-changed', refresh);
-      window.removeEventListener('storage', refresh);
+      window.removeEventListener('storage', onStorage);
     };
-  }, []);
+  }, [mountNode]);
 
   if (!mountNode) return null;
 
@@ -126,18 +146,19 @@ export default function PrivacyDataSettings() {
             type="button"
             className="rqk-privacy-settings__button"
             onClick={() => {
-              if (analyticsAllowed) {
-                setAnalyticsConsent('');
-                setAnalyticsAllowed(false);
-              } else if (window.confirm('Allow optional usage analytics on this device? This sends product-usage events to PostHog.')) {
-                setAnalyticsConsent('granted');
-                setAnalyticsAllowed(true);
-                window.location.reload();
+              const grant = !analyticsAllowed;
+              if (grant && !window.confirm('Allow optional usage analytics on this device? This sends product-usage events to PostHog.')) return;
+              if (!setAnalyticsConsent(grant ? 'granted' : '')) {
+                setAnalyticsError('Could not save this preference. Check your browser storage settings and try again.');
+                return;
               }
+              setAnalyticsError('');
+              if (grant) window.location.reload();
             }}
           >
             {analyticsAllowed ? 'Turn analytics off' : 'Allow analytics'}
           </button>
+          {analyticsError && <small role="alert">{analyticsError}</small>}
         </article>
       </div>
 

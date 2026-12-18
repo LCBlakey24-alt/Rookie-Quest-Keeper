@@ -1,6 +1,7 @@
 import {
   ROOK_AI_CONSENT_KEY,
   getRookAiConsent,
+  ensureRookAiConsent,
   grantRookAiConsent,
   refreshRookAiConsent,
   revokeRookAiConsent,
@@ -69,6 +70,29 @@ describe('Rook AI permission is scoped to the signed-in account', () => {
     finish({ data: { granted: true } });
     await expect(request).rejects.toThrow(/account changed/i);
     expect(getRookAiConsent()).toBe('');
+  });
+
+  test('an older permission check cannot authorize AI after withdrawal', async () => {
+    await grantRookAiConsent();
+    let finish;
+    apiClient.get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const request = ensureRookAiConsent();
+    await revokeRookAiConsent();
+    finish({ data: { granted: true } });
+    await expect(request).rejects.toThrow(/permission changed/i);
+    expect(getRookAiConsent()).toBe('');
+  });
+
+  test('a missing grant value is a failed check, not a new opportunity to grant', async () => {
+    apiClient.get.mockResolvedValueOnce({ data: {} });
+    const prompt = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      await expect(ensureRookAiConsent()).rejects.toThrow(/could not be verified/i);
+      expect(prompt).not.toHaveBeenCalled();
+      expect(apiClient.put).not.toHaveBeenCalled();
+    } finally {
+      prompt.mockRestore();
+    }
   });
 
   test('legacy device-wide grant does not count as user permission', async () => {
