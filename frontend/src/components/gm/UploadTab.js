@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, ChevronDown, ChevronRight, Copy, FileText, Folder, Image as ImageIcon, Map, Monitor, Music, Save, Search, Trash2, Upload, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '../../lib/apiClient';
+import { stagingOwner, useStagedAssets } from './useStagedAssets';
 import { buildTextHandoutPayload } from './UploadTabUtils';
 import { createDisplayState } from '@/lib/liveDisplayBus';
 import { publishCampaignDisplayStateWithStatus } from '@/lib/liveDisplayPublishStatus';
@@ -34,10 +35,6 @@ const UPLOAD_TYPES = [
   { id: 'misc', title: 'Other Files', icon: Folder, accept: '*', description: 'Anything else useful for the campaign', color: rq.muted },
 ];
 
-function assetStorageKey(campaignId) {
-  return `rqk.gm.assets.${campaignId || 'global'}`;
-}
-
 function typeMeta(type) {
   return UPLOAD_TYPES.find(item => item.id === type) || UPLOAD_TYPES[UPLOAD_TYPES.length - 1];
 }
@@ -50,31 +47,14 @@ function formatFileSize(bytes = 0) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
 }
 
-function readFileData(file) {
-  return new Promise((resolve) => {
+function readFile(file, asText) {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => resolve('');
-    reader.readAsDataURL(file);
+    reader.onerror = reader.onabort = () => reject(new Error('File unavailable'));
+    if (asText) reader.readAsText(file);
+    else reader.readAsDataURL(file);
   });
-}
-
-function readTextFile(file) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => resolve('');
-    reader.readAsText(file);
-  });
-}
-
-function safeLoadAssets(campaignId) {
-  try {
-    const raw = localStorage.getItem(assetStorageKey(campaignId));
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
 }
 
 function searchable(asset) {
@@ -82,7 +62,14 @@ function searchable(asset) {
 }
 
 export default function UploadTab({ theme, campaignId }) {
-  const [assets, setAssets] = useState(() => safeLoadAssets(campaignId));
+  const owner = stagingOwner();
+  if (!campaignId || !owner) return <p role="alert">Open a signed-in campaign to manage files.</p>;
+  return <CampaignUploads key={JSON.stringify([owner, campaignId])} owner={owner} campaignId={campaignId} theme={theme} />;
+}
+
+function CampaignUploads({ owner, campaignId, theme }) {
+  const { assets, storageError, saveAssets, retry } = useStagedAssets(owner, campaignId);
+  const unreadable = storageError === 'read';
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [openAssets, setOpenAssets] = useState({});
@@ -104,15 +91,6 @@ export default function UploadTab({ theme, campaignId }) {
     muted: theme?.text?.muted || rq.muted,
   };
 
-  useEffect(() => {
-    setAssets(safeLoadAssets(campaignId));
-    setOpenAssets({});
-  }, [campaignId]);
-
-  useEffect(() => {
-    try { localStorage.setItem(assetStorageKey(campaignId), JSON.stringify(assets)); } catch { /* storage may be full */ }
-  }, [assets, campaignId]);
-
   const stats = useMemo(() => UPLOAD_TYPES.map(type => ({ ...type, count: assets.filter(asset => asset.type === type.id).length })), [assets]);
 
   const filteredAssets = useMemo(() => {
@@ -125,7 +103,7 @@ export default function UploadTab({ theme, campaignId }) {
   }, [assets, filter, query]);
 
   const addFiles = async (type, files) => {
-    if (!files?.length) return;
+    if (!files?.length || unreadable || uploadingType) return;
     setUploadingType(type);
     const nextAssets = [];
     const nextErrors = {};
@@ -145,8 +123,15 @@ export default function UploadTab({ theme, campaignId }) {
       let dataUrl = '';
       let text = '';
 
-      if (canInline && (isImage || isAudio)) dataUrl = await readFileData(file);
-      if (isText && file.size <= MAX_INLINE_BYTES) text = await readTextFile(file);
+      if (canInline) {
+        try {
+          if (isImage || isAudio) dataUrl = await readFile(file, false);
+          else text = await readFile(file, true);
+        } catch {
+          nextErrors[signature] = `${file.name} could not be read. Choose the file again.`;
+          continue;
+        }
+      }
 
       nextAssets.push({
         id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -162,18 +147,21 @@ export default function UploadTab({ theme, campaignId }) {
         notes: '',
         persistentMode: dataUrl || text ? 'browser-staged' : 'metadata-only',
       });
+      nextErrors[signature] = '';
     }
 
-    if (nextAssets.length) {
-      setAssets(prev => [...nextAssets, ...prev]);
-      toast.success(`${nextAssets.length} asset${nextAssets.length === 1 ? '' : 's'} staged`);
+    if (nextAssets.length && saveAssets(prev => [...nextAssets, ...prev])) {
+      const metadata = nextAssets.filter(asset => asset.persistentMode === 'metadata-only').length;
+      toast.success(`${nextAssets.length} asset${nextAssets.length === 1 ? '' : 's'} staged`, metadata
+        ? { description: `Only file details were saved for ${metadata} of these files. Keep the originals.` }
+        : undefined);
     }
     if (Object.keys(nextErrors).length) setUploadErrors(prev => ({ ...prev, ...nextErrors }));
     setUploadingType('');
   };
 
   const removeAsset = (assetId) => {
-    setAssets(prev => prev.filter(asset => asset.id !== assetId));
+    saveAssets(prev => prev.filter(asset => asset.id !== assetId));
     setOpenAssets(prev => {
       const next = { ...prev };
       delete next[assetId];
@@ -182,7 +170,7 @@ export default function UploadTab({ theme, campaignId }) {
   };
 
   const updateAsset = (assetId, patch) => {
-    setAssets(prev => prev.map(asset => asset.id === assetId ? { ...asset, ...patch } : asset));
+    saveAssets(prev => prev.map(asset => asset.id === assetId ? { ...asset, ...patch } : asset));
   };
 
   const copyAssetSummary = async (asset) => {
@@ -297,7 +285,7 @@ export default function UploadTab({ theme, campaignId }) {
 
       <section style={noticeStyle(ui)}>
         <AlertCircle size={16} />
-        <span><strong>Current storage:</strong> text handouts save persistently. Files are staged in this browser for your campaign; small images/audio/text are kept for preview, while larger files store metadata until proper backend file storage is connected.</span>
+        <span>Text handouts save to your campaign. Staged files stay in this browser. Small images, audio and text can be previewed. For larger files and other formats, only file details are saved. Keep the originals.</span>
       </section>
 
       <section style={textIntakeStyle(ui)}>
@@ -313,6 +301,23 @@ export default function UploadTab({ theme, campaignId }) {
         </div>
       </section>
 
+      {storageError && (
+        <section role="alert" style={{ ...noticeStyle(ui), flexWrap: 'wrap' }}>
+          {unreadable ? (
+            <span>Could not read staged files. The stored library is unchanged.</span>
+          ) : storageError === 'conflict' ? (
+            <span>Files changed in another tab. Your edits are unsaved. Copy any changes you need before reloading.</span>
+          ) : (
+            <span>Could not save staged files in this browser. Keep this tab open and free up space before retrying.</span>
+          )}
+          {storageError !== 'conflict' && (
+            <button type="button" style={{ ...secondaryButtonStyle(ui), minHeight: 44 }} onClick={retry}>
+              {unreadable ? 'Retry loading' : 'Retry save'}
+            </button>
+          )}
+        </section>
+      )}
+
       <section style={typeGridStyle}>
         {UPLOAD_TYPES.map(type => {
           const Icon = type.icon;
@@ -325,10 +330,14 @@ export default function UploadTab({ theme, campaignId }) {
                   <h4 style={uploadTitleStyle(ui)}>{type.title}</h4>
                   <p style={uploadHelpStyle(ui)}>{type.description}</p>
                 </div>
-                <span style={countStyle(ui)}>{count}</span>
+                <span style={countStyle(ui)}>{unreadable ? '—' : count}</span>
               </div>
-              <input ref={el => fileInputRefs.current[type.id] = el} type="file" accept={type.accept} multiple onChange={(event) => addFiles(type.id, event.target.files)} style={{ display: 'none' }} />
-              <button type="button" onClick={() => fileInputRefs.current[type.id]?.click()} style={uploadButtonStyle(ui)} disabled={uploadingType === type.id}><Upload size={16} /> {uploadingType === type.id ? 'Staging...' : 'Add Files'}</button>
+              <input ref={el => fileInputRefs.current[type.id] = el} type="file" accept={type.accept} multiple disabled={unreadable || Boolean(uploadingType)} onChange={(event) => {
+                const files = Array.from(event.target.files);
+                event.target.value = '';
+                addFiles(type.id, files);
+              }} style={{ display: 'none' }} />
+              <button type="button" onClick={() => fileInputRefs.current[type.id]?.click()} style={uploadButtonStyle(ui)} disabled={unreadable || Boolean(uploadingType)}><Upload size={16} /> {uploadingType === type.id ? 'Staging...' : 'Add Files'}</button>
             </article>
           );
         })}
@@ -355,7 +364,7 @@ export default function UploadTab({ theme, campaignId }) {
           </div>
         </div>
 
-        {filteredAssets.length === 0 ? (
+        {unreadable ? null : filteredAssets.length === 0 ? (
           <div style={emptyStyle(ui)}><Folder size={42} style={{ opacity: 0.55 }} /><strong>No assets here yet</strong><span>Add files above, or use the text intake to create persistent handout drafts.</span></div>
         ) : (
           <div style={assetGridStyle}>
