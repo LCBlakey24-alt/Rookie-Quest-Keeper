@@ -90,8 +90,8 @@ describe('LiveSecondScreenDock reliability', () => {
   test('shows multiple selected NPC portraits in a single player-safe gallery', async () => {
     apiClient.get.mockImplementation(url => {
       if (url.endsWith('/npcs')) return Promise.resolve({ data: [
-        { id: 'n1', name: 'Mira', portrait_url: '/mira.png', notes: 'GM secret one' },
-        { id: 'n2', name: 'Thorgar', portrait_url: '/thorgar.png', gm_notes: 'GM secret two' },
+        { id: 'n1', name: 'Mira', portrait_url: '/mira.png', role: 'GM secret role', notes: 'GM secret one' },
+        { id: 'n2', name: 'Thorgar', portrait_url: '/thorgar.png', location: 'GM secret base', gm_notes: 'GM secret two' },
       ] });
       return Promise.resolve({ data: [] });
     });
@@ -107,6 +107,40 @@ describe('LiveSecondScreenDock reliability', () => {
     expect(sent?.payload?.npcs).toHaveLength(2);
     expect(sent.payload.npcs.map(item => item.name)).toEqual(['Mira', 'Thorgar']);
     expect(JSON.stringify(sent.payload)).not.toMatch(/GM secret/);
+  });
+
+  test('bulk selection adds only search matches and lets the GM remove a previous selection before reveal', async () => {
+    const npcs = [
+      { id: 'a', name: 'Captain', role: 'Hidden leader' },
+      { id: 'b', name: 'Guard', race: 'Hidden identity' },
+      { id: 'c', name: 'Stranger', location: 'Hidden city' },
+    ];
+    apiClient.get.mockImplementation(async url => ({ data: url.endsWith('/npcs') ? npcs : [] }));
+    render(<LiveSecondScreenDock campaignId="campaign-1" />);
+    fireEvent.click(await screen.findByLabelText('Reveal Captain'));
+    const search = screen.getByRole('searchbox', { name: 'Search second screen NPCs' });
+    fireEvent.change(search, { target: { value: 'guard' } });
+    fireEvent.click(screen.getByRole('button', { name: /Select (all|shown)/ }));
+    expect(screen.getByText('2 selected · 1 of 3 NPCs shown')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Captain from reveal' }));
+    fireEvent.change(search, { target: { value: 'missing' } });
+    expect(screen.getByRole('button', { name: /Select shown/ })).toBeDisabled();
+    expect(liveDisplayPublishStatus.publishCampaignDisplayStateWithStatus).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Show selected NPCs (1)' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const [, state] = liveDisplayPublishStatus.publishCampaignDisplayStateWithStatus.mock.calls[0];
+    expect(state.payload.npcs).toEqual([{ id: 'b', name: 'Guard', image_url: '' }]);
+  });
+
+  test('distinguishes loading and failed NPC reads from an empty library', async () => {
+    apiClient.get.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ data: [] });
+    render(<LiveSecondScreenDock campaignId="campaign-1" />);
+    expect(screen.queryByText(/No NPCs saved/)).not.toBeInTheDocument();
+    await screen.findByTestId('second-screen-asset-warning');
+    expect(screen.queryByText(/No NPCs saved/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Upload maps/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh assets' }));
+    expect(await screen.findByText(/No NPCs saved/)).toBeVisible();
   });
 
   test('reveals a portraitless NPC beyond the first 24 while keeping other selections', async () => {

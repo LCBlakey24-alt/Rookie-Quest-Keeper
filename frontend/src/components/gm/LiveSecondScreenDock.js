@@ -5,6 +5,7 @@ import apiClient from '@/lib/apiClient';
 import { getLiveBootstrapExtras } from '@/data/livePlayLoaders';
 import { createDisplayState, loadDisplayState, subscribeDisplayState, subscribeRemoteDisplayState } from '@/lib/liveDisplayBus';
 import { publishCampaignDisplayStateWithStatus } from '@/lib/liveDisplayPublishStatus';
+import NpcRevealSelection, { npcPortrait } from './NpcRevealSelection';
 import genericSecondScreenPresets from '@/data/genericSecondScreenPresets';
 import { openDisplayAndReport } from '@/lib/openDisplayWindow';
 
@@ -44,6 +45,10 @@ function displaySubtitle(state) {
   return 'Ready for the next reveal.';
 }
 
+const assetWarning = failures => failures.length
+    ? `Could not refresh ${failures.join(' and ')}. Keeping the last known assets where available.`
+    : '';
+
 export default function LiveSecondScreenDock({ campaignId }) {
   const initialExtras = getLiveBootstrapExtras(campaignId);
   const [state, setState] = useState(() => initialExtras?.displayState || loadDisplayState(campaignId));
@@ -54,8 +59,8 @@ export default function LiveSecondScreenDock({ campaignId }) {
   const [npcQuery, setNpcQuery] = useState('');
   const [target, setTarget] = useState(() => normaliseTarget(initialExtras?.displayState?.payload?.display_target || loadDisplayState(campaignId)?.payload?.display_target));
   const [busy, setBusy] = useState('');
-  const [refreshingAssets, setRefreshingAssets] = useState(false);
-  const [assetWarning, setAssetWarning] = useState('');
+  const [refreshingAssets, setRefreshingAssets] = useState(true);
+  const [failedAssets, setFailedAssets] = useState([]);
 
   useEffect(() => {
     const cachedState = getLiveBootstrapExtras(campaignId)?.displayState;
@@ -80,30 +85,26 @@ export default function LiveSecondScreenDock({ campaignId }) {
       ]);
       const failures = [];
 
-      if (mapsResult.status === 'fulfilled') {
-        setMaps(Array.isArray(mapsResult.value?.data) ? mapsResult.value.data : []);
-      } else {
-        failures.push('maps');
-      }
-      if (npcsResult.status === 'fulfilled') {
-        setNpcs(Array.isArray(npcsResult.value?.data) ? npcsResult.value.data : []);
-      } else {
-        failures.push('NPCs');
-      }
+      const apply = (result, label, update) => {
+        if (result.status === 'fulfilled' && Array.isArray(result.value?.data)) {
+          update(result.value.data);
+        } else {
+          failures.push(label);
+        }
+      };
+      apply(mapsResult, 'maps', setMaps);
+      apply(npcsResult, 'NPCs', rows => {
+        setNpcs(rows);
+        // A removed selection must not reappear if a later refresh restores it.
+        const ids = new Set(rows.map(npc => String(npc.id)));
+        setSelectedNpcIds(previous => previous.filter(id => ids.has(id)));
+      });
+      apply(worldMapsResult, 'world maps', setWorldMaps);
 
-      if (worldMapsResult.status === 'fulfilled') {
-        setWorldMaps(Array.isArray(worldMapsResult.value?.data) ? worldMapsResult.value.data : []);
-      } else {
-        failures.push('world maps');
-      }
-
-      const warning = failures.length
-        ? `Could not refresh ${failures.join(' and ')}. Keeping the last known assets for anything that failed.`
-        : '';
-      setAssetWarning(warning);
+      setFailedAssets(failures);
 
       if (!silent) {
-        if (failures.length) toast.warning('Second screen assets only partly refreshed', { description: warning });
+        if (failures.length) toast.warning('Second screen assets only partly refreshed', { description: assetWarning(failures) });
         else toast.success('Second screen assets refreshed');
       }
       return { ok: failures.length === 0, failures };
@@ -114,7 +115,7 @@ export default function LiveSecondScreenDock({ campaignId }) {
 
   useEffect(() => {
     const cached = getLiveBootstrapExtras(campaignId);
-    setAssetWarning('');
+    setFailedAssets([]);
     setSelectedNpcIds([]);
     setNpcQuery('');
     setWorldMaps([]);
@@ -175,12 +176,7 @@ export default function LiveSecondScreenDock({ campaignId }) {
     return publish('npc-grid', {
       eyebrow: 'Who you can see',
       title: selectedNpcs.length === 1 ? selectedNpcs[0].name || 'NPC' : 'People before you',
-      npcs: selectedNpcs.map(npc => ({
-        id: npc.id,
-        name: npc.name || 'NPC',
-        subtitle: npc.role || npc.race || npc.location || '',
-        image_url: imageFrom(npc),
-      })),
+      npcs: selectedNpcs.map(npcPortrait),
     }, 'npc-gallery');
   };
 
@@ -224,9 +220,9 @@ export default function LiveSecondScreenDock({ campaignId }) {
         <button type="button" onClick={copyDisplayLink} style={smallButtonStyle}><Copy size={13} /> Link</button>
       </section>
 
-      {assetWarning && (
+      {failedAssets.length > 0 && (
         <div data-testid="second-screen-asset-warning" role="status" style={warningStyle}>
-          <AlertTriangle size={13} /> <span>{assetWarning}</span>
+          <AlertTriangle size={13} /> <span>{assetWarning(failedAssets)}</span>
         </div>
       )}
 
@@ -239,24 +235,32 @@ export default function LiveSecondScreenDock({ campaignId }) {
 
       <section style={buttonGroupStyle}>
         <p style={sectionLabelStyle}>NPCs · select multiple</p>
+        <NpcRevealSelection selected={selectedNpcs} onRemove={id => setSelectedNpcIds(previous => previous.filter(value => value !== id))} />
         <button type="button" onClick={showSelectedNpcs} disabled={!selectedNpcs.length || Boolean(busy)} style={revealButtonStyle}><Users size={13} /> Show selected NPCs ({selectedNpcs.length})</button>
         <label style={{ display: 'grid', gap: 4, fontSize: 12, color: theme.soft }}>
           Search NPCs
           <input type="search" aria-label="Search second screen NPCs" value={npcQuery} onChange={event => setNpcQuery(event.target.value)} placeholder="Find an NPC by name" style={npcSearchStyle} />
         </label>
-        <span role="status" style={mutedStyle}>{selectedNpcs.length} selected · {matchingNpcs.length} of {visibleNpcs.length} NPCs shown</span>
+        <span role="status" style={mutedStyle}>
+          {!visibleNpcs.length && refreshingAssets ? 'Loading NPCs…'
+            : !visibleNpcs.length && failedAssets.includes('NPCs') ? 'NPCs unavailable. Retry with Refresh assets.'
+              : `${selectedNpcs.length} selected · ${matchingNpcs.length} of ${visibleNpcs.length} NPCs shown`}
+        </span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => setSelectedNpcIds(visibleNpcs.map(npc => String(npc.id)))} style={smallButtonStyle}>Select all</button>
-          <button type="button" onClick={() => setSelectedNpcIds([])} style={smallButtonStyle}>Clear selection</button>
+          <button type="button" disabled={!matchingNpcs.length} style={smallButtonStyle}
+            onClick={() => setSelectedNpcIds(previous => [...new Set([...previous, ...matchingNpcs.map(npc => String(npc.id))])])}>
+            Select shown ({matchingNpcs.length})
+          </button>
+          <button type="button" disabled={!selectedNpcs.length} onClick={() => setSelectedNpcIds([])} style={smallButtonStyle}>Clear selection</button>
         </div>
         <div style={{ display: 'grid', gap: 5, maxHeight: 280, overflowY: 'auto' }}>
           {matchingNpcs.map(npc => (
             <label key={npc.id} style={{ ...mediaButtonStyle, cursor: 'pointer', minHeight: 44 }}>
               <input type="checkbox" aria-label={`Reveal ${npc.name || 'Unnamed NPC'}`} checked={selectedNpcIds.includes(String(npc.id))} onChange={() => setSelectedNpcIds(previous => previous.includes(String(npc.id)) ? previous.filter(id => id !== String(npc.id)) : [...previous, String(npc.id)])} />
-              <Users size={13} /> {npc.name || 'NPC'}{!imageFrom(npc) && <span style={noPortraitStyle}>Initials</span>}
+              <Users size={13} /> {npc.name || 'NPC'}{!npcPortrait(npc).image_url && <span style={noPortraitStyle}>Initials</span>}
             </label>
           ))}
-          {!visibleNpcs.length && <p style={mutedStyle}>No NPCs saved in this campaign yet.</p>}
+          {!visibleNpcs.length && !refreshingAssets && !failedAssets.includes('NPCs') && <p style={mutedStyle}>No NPCs saved in this campaign yet.</p>}
           {visibleNpcs.length > 0 && !matchingNpcs.length && <p style={mutedStyle}>No NPCs match. Clear the search to see everyone.</p>}
         </div>
       </section>
@@ -264,7 +268,11 @@ export default function LiveSecondScreenDock({ campaignId }) {
       <section style={buttonGroupStyle}>
         <p style={sectionLabelStyle}>Maps / world maps</p>
         <button type="button" onClick={() => refreshAssets({ silent: false })} disabled={refreshingAssets} style={smallButtonStyle}><RefreshCw size={13} /> {refreshingAssets ? 'Refreshing…' : 'Refresh assets'}</button>
-        {visibleMaps.length ? visibleMaps.map(map => <button key={map.id} type="button" onClick={() => sendMap(map)} style={mediaButtonStyle}><ImageIcon size={13} /> {map.name || map.title || 'Map'}</button>) : <p style={mutedStyle}>Upload maps/images to show them here.</p>}
+        {visibleMaps.length ? visibleMaps.map(map => <button key={map.id} type="button" onClick={() => sendMap(map)} style={mediaButtonStyle}><ImageIcon size={13} /> {map.name || map.title || 'Map'}</button>) : (
+          <p style={mutedStyle}>{refreshingAssets ? 'Loading maps…'
+            : failedAssets.some(label => label !== 'NPCs') ? 'Map list unavailable. Try refreshing.'
+              : 'Upload maps/images to show them here.'}</p>
+        )}
       </section>
     </aside>
   );
@@ -272,7 +280,7 @@ export default function LiveSecondScreenDock({ campaignId }) {
 
 // The extra bottom padding lets the last row scroll clear of the fixed
 // Feedback button in the bottom-right corner.
-const dockStyle = { width: 320, minWidth: 280, maxHeight: 'calc(100dvh - 106px)', position: 'sticky', top: 86, alignSelf: 'start', overflowY: 'auto', display: 'grid', gap: 8, background: theme.panel, border: `1px solid ${theme.line}`, borderLeft: `1px solid ${theme.pink}`, padding: '9px 9px 64px', color: theme.text, fontFamily: fontStack };
+const dockStyle = { width: 320, minWidth: 0, gridTemplateColumns: 'minmax(0, 1fr)', overflowWrap: 'anywhere', maxHeight: 'calc(100dvh - 106px)', position: 'sticky', top: 86, alignSelf: 'start', overflowY: 'auto', display: 'grid', gap: 8, background: theme.panel, border: `1px solid ${theme.line}`, borderLeft: `1px solid ${theme.pink}`, padding: '9px 9px 64px', color: theme.text, fontFamily: fontStack };
 const dockHeaderStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 };
 const eyebrowStyle = { margin: '0 0 3px', color: theme.muted, fontSize: 10, fontWeight: 950, letterSpacing: '0.1em', textTransform: 'uppercase' };
 const titleStyle = { margin: 0, color: theme.text, fontSize: 16, fontWeight: 950, display: 'flex', alignItems: 'center', gap: 6 };
@@ -289,7 +297,7 @@ const targetRowStyle = { display: 'flex', gap: 6, flexWrap: 'wrap' };
 const targetButtonStyle = (active) => ({ minHeight: 30, border: `1px solid ${active ? theme.red : theme.line}`, background: active ? theme.red : theme.card, color: theme.text, padding: '0 8px', fontWeight: 900, cursor: 'pointer' });
 const smallButtonStyle = { minHeight: 30, border: 0, background: theme.card, color: theme.text, padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 900, cursor: 'pointer' };
 const warningStyle = { display: 'flex', alignItems: 'flex-start', gap: 6, padding: 7, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.45)', color: theme.soft, fontSize: 10, lineHeight: 1.4 };
-const buttonGroupStyle = { display: 'grid', gap: 6, borderTop: `1px solid ${theme.line}`, paddingTop: 8 };
+const buttonGroupStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6, borderTop: `1px solid ${theme.line}`, paddingTop: 8 };
 const sectionLabelStyle = { margin: 0, color: theme.muted, fontSize: 10, fontWeight: 950, letterSpacing: '0.1em', textTransform: 'uppercase' };
 // Quick reveals sit two to a row: seven full-width bars took ~350px of the dock.
 const revealGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 5 };

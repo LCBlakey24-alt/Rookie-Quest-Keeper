@@ -73,6 +73,7 @@ describe('LivePlayerDisplayControls reliability', () => {
     const savedNpcs = Array.from({ length: 30 }, (_, index) => ({
       id: `npc-${index + 1}`,
       name: `NPC ${String(index + 1).padStart(2, '0')}`,
+      role: 'Hidden mastermind', location: 'Secret hideout',
       private_notes: 'Never send this to players',
       public_description: 'A visible villager',
     }));
@@ -109,6 +110,8 @@ describe('LivePlayerDisplayControls reliability', () => {
     const reveal = publishCampaignDisplayStateWithStatus.mock.calls.find(([, state]) => state.mode === 'npc-grid');
     expect(reveal[1].payload.npcs).toHaveLength(2);
     expect(reveal[1].payload.npcs[0]).not.toHaveProperty('private_notes');
+    expect(reveal[1].payload.npcs[0].description).toBe('A visible villager');
+    expect(JSON.stringify(reveal[1].payload)).not.toMatch(/Hidden mastermind|Secret hideout/);
   });
 
   test('keeps unpositioned combatants off the map while preserving real zero coordinates', async () => {

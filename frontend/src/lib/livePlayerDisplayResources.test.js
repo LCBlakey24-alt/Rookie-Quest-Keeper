@@ -19,6 +19,13 @@ describe('live player display resource loading', () => {
     expect(playerDisplayResourceWarning(result.failures)).toMatch(/not treated as empty campaign data/i);
   });
 
+  test('rejects a malformed success without erasing previously loaded NPCs', async () => {
+    const api = { get: async url => ({ data: url.endsWith('/npcs') ? { error: 'unavailable' } : [] }) };
+    const result = await loadPlayerDisplayResources(api, 'campaign-1');
+    expect(result.failures).toEqual(['NPCs']);
+    expect(result.data).not.toHaveProperty('npcs');
+  });
+
   test('loads each resource independently', async () => {
     const apiClient = {
       get: jest.fn((url) => {
