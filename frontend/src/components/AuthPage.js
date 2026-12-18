@@ -551,6 +551,9 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
                 onSubmit={handleRegister}
                 className="rqk-auth-form"
               >
+                <p className="rqk-auth-form__legal-notice" style={{ color: 'var(--guild-muted)', fontSize: 12, lineHeight: 1.55, margin: '6px 0 2px' }}>
+                  Before creating an account, read our <a href="/terms" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--guild-hi)' }}>Terms of Use</a>, <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--guild-hi)' }}>Privacy Notice</a> and <a href="/cookies" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--guild-hi)' }}>Cookie &amp; Storage Notice</a>.
+                </p>
                 <AuthInput
                   id="register-username"
                   name="username"
