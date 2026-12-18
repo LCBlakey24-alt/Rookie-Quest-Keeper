@@ -1,3 +1,5 @@
+import { AUTH_TOKEN_KEY, getAuthToken, sessionSubject } from '@/lib/auth';
+
 const SECTION_LABELS = {
   campaign: 'campaign',
   players: 'party',
@@ -8,7 +10,32 @@ const SECTION_LABELS = {
   liveState: 'travelling NPC state',
 };
 
-const liveBootstrapExtras = new Map();
+// Keep the widget seeds only for this sign-in. A new Map also isolates late
+// responses if the same person signs out and back in while a read is pending.
+let liveSession;
+function resetLiveSession() {
+  liveSession = null;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('rqk:auth-scope-changed', resetLiveSession);
+  window.addEventListener('storage', event => {
+    if (event.key === AUTH_TOKEN_KEY || event.key === null) resetLiveSession();
+  });
+}
+
+function currentSession() {
+  const owner = sessionSubject(getAuthToken());
+  if (liveSession?.owner !== owner) liveSession = { owner, extras: new Map() };
+  return liveSession;
+}
+
+function failedLiveSession(error = new Error('Sign-in changed during Live Play loading.')) {
+  const sections = Object.fromEntries(
+    ['campaign', 'players', 'scenarios', 'calendar', 'notes'].map(key => [key, { ok: false, error }])
+  );
+  return { sections, errors: collectErrors(sections) };
+}
 
 async function readSection(apiClient, url) {
   try {
@@ -39,8 +66,9 @@ function sectionsFromLiveBootstrap(payload = {}) {
   };
 }
 
-function storeLiveBootstrapExtras(campaignId, payload = {}) {
-  liveBootstrapExtras.set(String(campaignId || ''), {
+function storeLiveBootstrapExtras(session, campaignId, payload = {}) {
+  if (!session.owner) return;
+  session.extras.set(String(campaignId || ''), {
     storyArcs: Array.isArray(payload.story_arcs) ? payload.story_arcs : null,
     maps: Array.isArray(payload.maps) ? payload.maps : null,
     npcs: Array.isArray(payload.npcs) ? payload.npcs : null,
@@ -49,28 +77,28 @@ function storeLiveBootstrapExtras(campaignId, payload = {}) {
 }
 
 export function getLiveBootstrapExtras(campaignId) {
-  return liveBootstrapExtras.get(String(campaignId || '')) || null;
+  return currentSession().extras.get(String(campaignId || '')) || null;
 }
 
 export async function loadLiveSessionSections(apiClient, campaignId) {
+  const session = currentSession();
   // Modern path: one ownership-checked request carries the exact sections the
   // Live Play shell and its always-on widgets need. The widget payload is held
   // in module memory until those children mount a moment later, avoiding prop
   // plumbing through the large Live Play shell.
   try {
     const bootstrap = await apiClient.get(`/campaigns/${campaignId}/live-bootstrap`);
+    if (currentSession() !== session) return failedLiveSession();
     const payload = bootstrap?.data || {};
     const sections = sectionsFromLiveBootstrap(payload);
-    storeLiveBootstrapExtras(campaignId, payload);
+    storeLiveBootstrapExtras(session, campaignId, payload);
     return { sections, errors: [] };
   } catch (error) {
-    liveBootstrapExtras.delete(String(campaignId || ''));
-    const status = error?.response?.status;
-    if (status === 401 || status === 403) {
-      const sections = Object.fromEntries(
-        ['campaign', 'players', 'scenarios', 'calendar', 'notes'].map(key => [key, { ok: false, error }])
-      );
-      return { sections, errors: collectErrors(sections) };
+    if (currentSession() !== session) return failedLiveSession();
+    session.extras.delete(String(campaignId || ''));
+    // The ownership check deliberately uses 404 for inaccessible campaigns.
+    if (error?.rqkAuthScopeChanged || [401, 403, 404].includes(error?.response?.status)) {
+      return failedLiveSession(error);
     }
   }
 
@@ -82,6 +110,7 @@ export async function loadLiveSessionSections(apiClient, campaignId) {
     readSection(apiClient, `/campaigns/${campaignId}/ingame-notes`),
   ]);
 
+  if (currentSession() !== session) return failedLiveSession();
   const sections = { campaign, players, scenarios, calendar, notes };
   return { sections, errors: collectErrors(sections) };
 }
