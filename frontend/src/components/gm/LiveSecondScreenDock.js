@@ -45,9 +45,8 @@ function displaySubtitle(state) {
   return 'Ready for the next reveal.';
 }
 
-const assetWarning = failures => failures.length
-    ? `Could not refresh ${failures.join(' and ')}. Keeping the last known assets where available.`
-    : '';
+const assetWarning = failures =>
+  `Could not refresh ${failures.join(' and ')}. Keeping the last known assets where available.`;
 
 export default function LiveSecondScreenDock({ campaignId }) {
   const initialExtras = getLiveBootstrapExtras(campaignId);
@@ -255,9 +254,10 @@ export default function LiveSecondScreenDock({ campaignId }) {
         </div>
         <div style={{ display: 'grid', gap: 5, maxHeight: 280, overflowY: 'auto' }}>
           {matchingNpcs.map(npc => (
-            <label key={npc.id} style={{ ...mediaButtonStyle, cursor: 'pointer', minHeight: 44 }}>
-              <input type="checkbox" aria-label={`Reveal ${npc.name || 'Unnamed NPC'}`} checked={selectedNpcIds.includes(String(npc.id))} onChange={() => setSelectedNpcIds(previous => previous.includes(String(npc.id)) ? previous.filter(id => id !== String(npc.id)) : [...previous, String(npc.id)])} />
-              <Users size={13} /> {npc.name || 'NPC'}{!npcPortrait(npc).image_url && <span style={noPortraitStyle}>Initials</span>}
+            <label key={npc.id} style={{ ...mediaButtonStyle, minHeight: 44, padding: '6px 8px', gap: 9 }}>
+              <input type="checkbox" style={{ flex: 'none', width: 18, height: 18, accentColor: 'var(--guild-hi, #f2994a)' }} aria-label={`Reveal ${npc.name || 'Unnamed NPC'}`} checked={selectedNpcIds.includes(String(npc.id))} onChange={() => setSelectedNpcIds(previous => previous.includes(String(npc.id)) ? previous.filter(id => id !== String(npc.id)) : [...previous, String(npc.id)])} />
+              <span style={{ minWidth: 0 }}>{npc.name || 'NPC'}</span>
+              {!npcPortrait(npc).image_url && <span style={noPortraitStyle}>Initials</span>}
             </label>
           ))}
           {!visibleNpcs.length && !refreshingAssets && !failedAssets.includes('NPCs') && <p style={mutedStyle}>No NPCs saved in this campaign yet.</p>}
@@ -306,4 +306,4 @@ const presetButtonStyle = { ...revealButtonStyle, minHeight: 44, minWidth: 0, li
 const mediaButtonStyle = { minHeight: 32, border: 0, background: theme.card, color: theme.text, padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: 6, textAlign: 'left', justifyContent: 'flex-start', fontSize: 12, fontWeight: 850, cursor: 'pointer', overflow: 'hidden' };
 const mutedStyle = { margin: 0, color: theme.muted, fontSize: 12, lineHeight: 1.35 };
 const npcSearchStyle = { boxSizing: 'border-box', width: '100%', minHeight: 46, fontSize: 16, background: theme.bg, color: theme.text, border: `1px solid ${theme.line}`, borderRadius: 5, padding: '0 10px' };
-const noPortraitStyle = { marginLeft: 'auto', color: 'var(--rq-text-secondary, #ffffff)', fontSize: 10 };
+const noPortraitStyle = { flex: 'none', marginLeft: 'auto', color: 'var(--rq-text-secondary, #9c9ca3)', fontSize: 11 };
