@@ -7,17 +7,23 @@ for rotating any previously exposed credential. Never print secret values.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCAN_ROOTS = [
-    ROOT / "backend" / "tests",
-    ROOT / "tests" / "e2e",
-    ROOT / "tests" / "fixtures",
-    ROOT / "memory" / "test_credentials.md",
-]
-TEXT_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".md"}
+# Every tracked text file is scanned, not only the test folders: a reusable
+# login can just as easily sit in a script, a doc or a config file.
+TEXT_SUFFIXES = {
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".md", ".txt",
+    ".json", ".yml", ".yaml", ".toml", ".cfg", ".ini", ".sh", ".env",
+    ".css", ".html", ".htm", ".svg", ".xml",
+}
+# The guard's own regression tests hold synthetic violations on purpose.
+SELF_TEST = ROOT / "scripts" / "test_check_test_credentials.py"
+# A Jest unit test that mocks the API client cannot log in anywhere, so a
+# fake email/password typed into a form there is not a reusable credential.
+MOCKED_API = re.compile(r"""jest\.mock\(\s*['"]@/lib/apiClient['"]""")
 
 EMAIL_ASSIGNMENT = re.compile(
     r"""(?ix)(?:\b[A-Z0-9_]*EMAIL\b\s*=\s*|\bemail\s*:\s*)["'][^"'\n]+@[^"'\n]+["']"""
@@ -72,21 +78,25 @@ def scan_text(content: str) -> list[str]:
 
 
 def files_to_check():
-    for root in SCAN_ROOTS:
-        if root.is_file():
-            yield root
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True,
+    ).stdout.decode("utf-8", "ignore").split("\0")
+    for name in listed:
+        path = ROOT / name
+        if not name or path == SELF_TEST or not path.is_file():
             continue
-        if root.is_dir():
-            for path in root.rglob("*"):
-                if path.is_file() and path.suffix.lower() in TEXT_SUFFIXES:
-                    yield path
+        if path.suffix.lower() in TEXT_SUFFIXES or path.name.startswith(".env"):
+            yield path
 
 
 def main() -> int:
     violations: list[tuple[str, str]] = []
     for path in files_to_check():
         content = path.read_text(encoding="utf-8", errors="ignore")
-        for finding in scan_text(content):
+        findings = scan_text(content)
+        if MOCKED_API.search(content):
+            findings = [f for f in findings if f != "literal login email/password pair"]
+        for finding in findings:
             violations.append((str(path.relative_to(ROOT)), finding))
 
     if violations:

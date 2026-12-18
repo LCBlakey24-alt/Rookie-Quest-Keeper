@@ -32,12 +32,32 @@ function markReloadAttempt(runtime) {
 }
 
 export function attemptStaleAssetReload(errorLike, runtime = typeof window === 'undefined' ? null : window) {
-  if (!runtime || (!isStaleAssetError(errorLike) && !isFailedStylesheetAsset(errorLike))) return false;
+  if (!runtime || runtime.navigator?.onLine === false) return false;
+  if (!isStaleAssetError(errorLike) && !isFailedStylesheetAsset(errorLike)) return false;
   if (hasReloadAttempt(runtime)) return false;
 
   markReloadAttempt(runtime);
   runtime.location?.reload?.();
   return true;
+}
+
+// A failed dynamic import is cached by React.lazy. Keep that promise pending
+// during a disconnect so an optional tool cannot take down an active route.
+// Retry only the module on reconnect, never a request that changes user data.
+export async function loadWithChunkRetry(importer, runtime = window) {
+  try {
+    const loaded = await importer();
+    try { runtime.sessionStorage?.removeItem(STALE_ASSET_RELOAD_KEY); } catch { /* Storage may be blocked. */ }
+    return loaded;
+  } catch (error) {
+    if (!isStaleAssetError(error)) throw error;
+    if (runtime.navigator?.onLine === false) {
+      await new Promise(resolve => runtime.addEventListener('online', resolve, { once: true }));
+      return loadWithChunkRetry(importer, runtime);
+    }
+    attemptStaleAssetReload(error, runtime);
+    throw error;
+  }
 }
 
 export function installStaleAssetRecovery(runtime = typeof window === 'undefined' ? null : window) {

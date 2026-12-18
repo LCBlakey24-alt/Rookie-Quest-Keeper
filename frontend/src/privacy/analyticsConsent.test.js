@@ -15,6 +15,17 @@ describe('Global privacy: optional analytics', () => {
     expect(getAnalyticsConsent()).toBe('');
   });
 
+  test('analytics opt-in never enables replay or automatic page and form capture', () => {
+    const html = require('fs').readFileSync(require('path').resolve(__dirname, '../../public/index.html'), 'utf8');
+    const gate = html.indexOf("if (consent !== 'granted') return;");
+    expect(gate).toBeGreaterThan(-1);
+    expect(html.indexOf('posthog.init(')).toBeGreaterThan(gate);
+    expect(html).toMatch(/disable_session_recording:\s*true/);
+    expect(html).toMatch(/autocapture:\s*false/);
+    expect(html).toMatch(/capture_pageview:\s*false/);
+    expect(html).toMatch(/capture_pageleave:\s*false/);
+  });
+
   test('revocation stops an already-running analytics SDK immediately', () => {
     localStorage.setItem(ANALYTICS_KEY, 'granted');
     const observer = jest.fn();

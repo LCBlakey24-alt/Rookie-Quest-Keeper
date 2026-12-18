@@ -8,10 +8,11 @@ import { clearAuthToken, setAuthToken } from '@/lib/auth';
 jest.mock('@/lib/apiClient', () => ({ __esModule: true, default: { get: jest.fn() } }));
 jest.mock('@/components/app/AppShell', () => ({ children }) => <div>{children}</div>);
 jest.mock('@/components/UnifiedDashboard', () => ({ username }) => <h1>Dashboard for {username}</h1>);
+jest.mock('@/components/gm/LiveSessionWithSecondScreenPage', () => () => <input aria-label="Private GM draft" />);
 jest.mock('@/components/gm/PlayerDisplayPage', () => () => <h1>Player display</h1>);
 jest.mock('@/components/AuthPage', () => ({ onLogin }) => <button onClick={() => onLogin('new-token', 'New Keeper', true)}>Sign in</button>);
 jest.mock('@/components/LandingPage', () => () => <h1>Rookie Quest Keeper landing</h1>);
-jest.mock('@/components/RookGlobalAssistant', () => () => null);
+jest.mock('@/components/RookGlobalAssistant', () => () => <input aria-label="Private Rook draft" />);
 jest.mock('@/components/FloatingDiceRoller', () => () => null);
 jest.mock('@/components/GlobalFeedbackButton', () => () => null);
 jest.mock('@/components/admin/ImpersonationBanner', () => () => null);
@@ -70,7 +71,9 @@ test('signing out in another tab updates the route gate', async () => {
 
 test('a late profile failure cannot sign out a newly selected account', async () => {
   let rejectProbe;
-  apiClient.get.mockReturnValue(new Promise((resolve, reject) => { rejectProbe = reject; }));
+  // Only the original account's request fails. The replacement account
+  // gets its own independent profile check.
+  apiClient.get.mockReturnValueOnce(new Promise((resolve, reject) => { rejectProbe = reject; }));
   openApp();
   await screen.findByRole('heading', { name: 'Dashboard for Keeper' });
   await act(async () => {
@@ -89,7 +92,7 @@ test('successful sign-in persists the username alongside the session', async () 
   await waitFor(() => expect(localStorage.getItem('dm_username')).toBe('New Keeper'));
   expect(await screen.findByRole('heading', { name: 'Dashboard for New Keeper' })).toBeInTheDocument();
   expect(apiClient.get).not.toHaveBeenCalled();
-  expect(JSON.parse(sessionStorage.getItem('rqk.admin-check:New Keeper'))).toMatchObject({ isAdmin: true });
+  expect(sessionStorage.getItem('rqk.admin-check:New Keeper')).toBeNull();
 });
 
 test('the landing and sign-in routes still render if browser storage is denied', async () => {
@@ -137,3 +140,65 @@ test.each([true, false])('emailed reset link opens the public recovery route wit
   expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: /Dashboard for/ })).not.toBeInTheDocument();
 });
+
+function sessionFor(subject, version = 'fixture') {
+  return ['header', btoa(JSON.stringify({ sub: subject, exp: 4102444800 })), version].join('.');
+}
+
+test.each(['storage', 'same tab'])('changing accounts clears the mounted GM tool and global drafts (%s)', async source => {
+  setAuthToken(sessionFor('fixture-one'));
+  openApp('/gm-screen/practice');
+  fireEvent.change(await screen.findByLabelText('Private GM draft'), { target: { value: 'First draft' } });
+  fireEvent.change(await screen.findByLabelText('Private Rook draft'), { target: { value: 'Private question' } });
+
+  // The stored display name hasn't changed yet. Only the account in the token has.
+  act(() => {
+    if (source === 'storage') {
+      localStorage.setItem('dm_token', sessionFor('fixture-two'));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'dm_token' }));
+    } else {
+      setAuthToken(sessionFor('fixture-two'));
+    }
+  });
+
+  expect(screen.queryByDisplayValue('First draft')).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue('Private question')).not.toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Dashboard for fixture-two' })).toBeInTheDocument();
+  expect(screen.queryByLabelText('Private GM draft')).not.toBeInTheDocument();
+  expect(apiClient.get).toHaveBeenCalledTimes(2);
+});
+
+test('same-owner renewal and unrelated storage events preserve the current work', async () => {
+  setAuthToken(sessionFor('fixture-one'));
+  openApp('/gm-screen/practice');
+  fireEvent.change(await screen.findByLabelText('Private GM draft'), { target: { value: 'Draft in progress' } });
+  act(() => {
+    setAuthToken(sessionFor('fixture-one', 'renewed'));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'layout' }));
+  });
+  expect(screen.getByDisplayValue('Draft in progress')).toBeVisible();
+  expect(apiClient.get).toHaveBeenCalledTimes(1);
+});
+
+test('a replacement session must pass its own profile check', async () => {
+  setAuthToken(sessionFor('fixture-one'));
+  openApp();
+  await screen.findByRole('heading', { name: 'Dashboard for fixture-one' });
+  apiClient.get.mockRejectedValueOnce({ response: { status: 401 } });
+  act(() => setAuthToken(sessionFor('fixture-two')));
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(localStorage.getItem('dm_token')).toBeNull();
+});
+
+test.each(['/player-display/practice', '/campaign/practice/player-display', '/tv/sample'])(
+  'a projected player screen never opens a private dashboard on account change at %s',
+  async path => {
+    setAuthToken(sessionFor('fixture-one'));
+    openApp(path);
+    await screen.findByRole('heading', { name: 'Player display' });
+    act(() => setAuthToken(sessionFor('fixture-two')));
+    expect(screen.queryByText(/Dashboard for/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Player display' })).toBeVisible();
+    expect(screen.queryByLabelText('Private Rook draft')).not.toBeInTheDocument();
+  },
+);

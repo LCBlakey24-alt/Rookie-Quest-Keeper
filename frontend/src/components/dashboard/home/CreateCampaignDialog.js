@@ -70,7 +70,7 @@ export default function CreateCampaignDialog({
               label="Campaign name"
               value={form.name}
               onChange={(value) => onChange('name', value)}
-              placeholder="Tia Karta"
+              placeholder="e.g. The Sunken Crown"
               required
             />
 

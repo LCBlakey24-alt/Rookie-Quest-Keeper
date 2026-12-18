@@ -60,6 +60,17 @@ describe('Rook AI permission is scoped to the signed-in account', () => {
     expect(serverConsent.PlayerTwo).toBe(true);
   });
 
+  test.each(['get', 'put'])('ignores a late %s response after an account switch', async method => {
+    let finish;
+    apiClient[method].mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const request = method === 'get' ? refreshRookAiConsent() : grantRookAiConsent();
+    expect(apiClient[method].mock.calls[0].slice(-1)[0]).toEqual({ rqkExpectedAuthScope: 'user:playerone' });
+    getStoredAuthUsername.mockReturnValue('PlayerTwo');
+    finish({ data: { granted: true } });
+    await expect(request).rejects.toThrow(/account changed/i);
+    expect(getRookAiConsent()).toBe('');
+  });
+
   test('legacy device-wide grant does not count as user permission', async () => {
     localStorage.setItem(ROOK_AI_CONSENT_KEY, 'granted');
     expect(getRookAiConsent()).toBe('');

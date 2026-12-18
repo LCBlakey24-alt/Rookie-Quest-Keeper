@@ -63,6 +63,20 @@ requests.post('/auth/register', json={'email': email, 'password': password})
 """
         self.assertEqual([], guard.scan_text(source))
 
+class TestCredentialGuardScope(unittest.TestCase):
+    def test_scans_every_tracked_text_file_except_its_own_tests(self):
+        files = {str(p.relative_to(guard.ROOT)) for p in guard.files_to_check()}
+        self.assertIn("frontend/src/components/AuthPage.test.js", files)
+        self.assertIn(".github/workflows/build-check.yml", files)
+        self.assertIn("README.md", files)
+        self.assertIn("frontend/public/index.html", files)
+        self.assertIn("frontend/src/App.css", files)
+        self.assertNotIn("scripts/test_check_test_credentials.py", files)
+
+    def test_mocked_api_marker_matches_jest_api_client_mock(self):
+        self.assertTrue(guard.MOCKED_API.search("jest.mock('@/lib/apiClient', () => ({}))"))
+        self.assertFalse(guard.MOCKED_API.search("import apiClient from '@/lib/apiClient';"))
+
 
 if __name__ == "__main__":
     unittest.main()

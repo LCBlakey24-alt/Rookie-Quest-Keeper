@@ -1,10 +1,10 @@
 import { centredHex, hexBox, hexFromWheel, isMostlyOnScreen, locateHexWindow } from './hexWindow';
 
-test('a pointed-top hexagon box is sqrt(3) r wide and 2r tall', () => {
+test('a round window box is 2r wide and 2r tall', () => {
   const box = hexBox(100, 200, 50);
   expect(box.height).toBe(100);
-  expect(box.width).toBeCloseTo(86.6, 1);
-  expect(box.left).toBeCloseTo(100 - 43.3, 1);
+  expect(box.width).toBe(100);
+  expect(box.left).toBe(50);
   expect(box.top).toBe(150);
 });
 

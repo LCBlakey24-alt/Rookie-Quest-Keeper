@@ -29,7 +29,20 @@ function toCombatant(monster) {
     bonus_actions: Array.isArray(monster.bonus_actions) ? monster.bonus_actions.map(action => ({ ...action })) : [],
     saving_throws: Array.isArray(monster.saving_throws) ? [...monster.saving_throws] : [],
     skills: Array.isArray(monster.skills) ? [...monster.skills] : [],
+    legendary_actions: Array.isArray(monster.legendary_actions) ? monster.legendary_actions.map(action => ({ ...action })) : [],
     speed: monster.speed,
+    size: monster.size,
+    subtype: monster.subtype,
+    alignment: monster.alignment,
+    xp: monster.xp,
+    proficiency_bonus: monster.proficiency_bonus,
+    // Defences matter when damage is applied mid-fight.
+    damage_vulnerabilities: monster.damage_vulnerabilities,
+    damage_resistances: monster.damage_resistances,
+    damage_immunities: monster.damage_immunities,
+    condition_immunities: monster.condition_immunities,
+    senses: monster.senses,
+    languages: monster.languages,
     source: 'Built-in Bestiary',
     conditions: [],
   };
@@ -66,9 +79,9 @@ export default function QuickBestiaryCombatPicker({ onAdd }) {
   );
 }
 
-const panelStyle = { display: 'grid', gap: 8, padding: 10, background: 'var(--rq-bg-panel, #0a2342)', border: '1px solid var(--rq-line, rgba(137,157,176,0.14))', color: 'var(--rq-text-primary, #ffffff)' };
+const panelStyle = { display: 'grid', gap: 8, padding: 10, background: 'var(--rq-bg-panel, #0a2342)', border: '1px solid var(--rq-line, rgba(156, 156, 163,0.14))', color: 'var(--rq-text-primary, #ffffff)' };
 const labelStyle = { display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 850 };
-const searchStyle = { display: 'flex', alignItems: 'center', gap: 8, padding: '0 9px', background: 'var(--rq-bg-input, #0a2342)', border: '1px solid var(--rq-line-strong, rgba(242, 137, 47,0.3))' };
+const searchStyle = { display: 'flex', alignItems: 'center', gap: 8, padding: '0 9px', background: 'var(--rq-bg-input, #0a2342)', border: '1px solid var(--rq-line-strong, rgba(var(--guild-c1-rgb), 0.3))' };
 const inputStyle = { width: '100%', minWidth: 0, minHeight: 38, background: 'transparent', color: 'inherit', border: 'none', outline: 'none' };
 const resultsStyle = { display: 'grid', maxHeight: 220, overflowY: 'auto', gap: 4 };
 const resultStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: 6, background: 'var(--rq-card, #0a2342)' };

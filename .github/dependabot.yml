@@ -1,0 +1,30 @@
+# Free GitHub dependency updates (issue #889). Updates are grouped and capped
+# so they arrive as a few small PRs a week; each still has to pass CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      frontend-patch-and-minor:
+        update-types: [minor, patch]
+    ignore:
+      # Create React App is frozen at 5.0.1; replacing it is planned separately.
+      - dependency-name: react-scripts
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      backend-patch-and-minor:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2

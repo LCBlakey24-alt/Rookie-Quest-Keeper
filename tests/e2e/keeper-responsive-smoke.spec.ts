@@ -30,10 +30,57 @@ async function avoidThirdPartyRequests(page: Page) {
     ? route.continue() : route.abort());
 }
 
+test('GM Dice opens the full chooser without a floating badge over the tablet tool rail', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await avoidThirdPartyRequests(page);
+  await page.goto('/gm-screen/preview-campaign?demo=1');
+  await expect(page.getByTestId('live-session-grid')).toBeVisible();
+  await expect(page.getByTestId('dice-roller-toggle')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dice', exact: true }).click();
+  await page.getByRole('button', { name: 'Dice styles and custom rolls' }).click();
+  await expect(page.getByRole('dialog', { name: 'Dice wheel', exact: true })).toBeVisible();
+  await page.getByTestId('dice-roller-close').click();
+  await expect(page.getByRole('dialog', { name: 'Dice wheel', exact: true })).toHaveCount(0);
+});
+
 const syntheticDisplayToken = (() => {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   return `${encode({ alg: 'HS256' })}.${encode({ sub: 'responsive-display-user', exp: 4102444800 })}.sig`;
 })();
+
+for (const size of [
+  { width: 390, height: 844 }, { width: 640, height: 320 }, { width: 1024, height: 768 },
+]) {
+  test(`character PDF dialog stays reachable at ${size.width}x${size.height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(size);
+    await avoidThirdPartyRequests(page);
+    await page.addInitScript(token => localStorage.setItem('dm_token', token), syntheticDisplayToken);
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      const data = path.endsWith('/characters/pdf-review') ? {
+        id: 'pdf-review', name: 'Mira Test', character_class: 'Fighter', level: 3,
+        strength: 16, dexterity: 14, constitution: 14, intelligence: 10, wisdom: 12, charisma: 8,
+        max_hp: 28, current_hit_points: 17, rules_edition: '2014',
+      } : path.endsWith('/auth/me') ? { username: 'responsive-display-user' } : {};
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+    });
+    await page.goto('/characters/pdf-review');
+    await page.getByTestId('hex-settings').click();
+    await page.getByTestId('hex-settings-export').click();
+    const dialog = page.getByRole('dialog', { name: 'Export PDF', exact: true });
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
+    await dialog.getByRole('button', { name: 'Close', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('hex-pdf-export-filled')).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath('pdf-dialog.png') });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('hex-settings')).toBeFocused();
+  });
+}
 
 function rectanglesOverlap(left: { x: number; y: number; width: number; height: number } | null, right: { x: number; y: number; width: number; height: number } | null) {
   if (!left || !right) return false;
@@ -43,7 +90,44 @@ function rectanglesOverlap(left: { x: number; y: number; width: number; height: 
     && left.y + left.height > right.y;
 }
 
-test('Player Display fixed controls never cover its security and sync status', async ({ page }) => {
+test('narrow character sheet keeps a long name and dice controls clear of neighbouring controls', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await avoidThirdPartyRequests(page);
+  await page.addInitScript(token => localStorage.setItem('dm_token', token), syntheticDisplayToken);
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path.endsWith('/characters/layout-test') ? {
+      id: 'layout-test', name: 'Alexandria Longcharactername Example', character_class: 'Fighter',
+      subclass: 'Champion of the Really Long Name', level: 3, strength: 16, dexterity: 14,
+      constitution: 14, intelligence: 10, wisdom: 12, charisma: 8, max_hp: 28,
+      current_hit_points: 17, rules_edition: '2014',
+    } : path.endsWith('/auth/me') ? { username: 'responsive-display-user' } : {};
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  await page.goto('/characters/layout-test');
+  const name = page.getByRole('heading', { name: 'Alexandria Longcharactername Example' });
+  const portrait = page.locator('.hex-sheet__header .hex-portrait');
+  await expect(name).toBeVisible();
+  const [nameBox, portraitBox] = await Promise.all([name.boundingBox(), portrait.boundingBox()]);
+  expect(rectanglesOverlap(nameBox, portraitBox)).toBe(false);
+  const anchor = page.getByTestId('hex-wheel-anchor');
+  const before = await anchor.boundingBox();
+  await page.getByTestId('hex-centre').click();
+  const after = await anchor.boundingBox();
+  expect(Math.abs(before!.y - after!.y)).toBeLessThan(1);
+  const back = page.getByTestId('hex-back');
+  expect(rectanglesOverlap(await back.boundingBox(), after)).toBe(false);
+  const controls = page.getByTestId('hex-dice-more');
+  const footer = page.locator('.hex-sheet__footer');
+  expect(rectanglesOverlap(await controls.boundingBox(), await footer.boundingBox())).toBe(false);
+  await controls.click();
+  await expect(page.getByTestId('hex-dice-count')).toContainText('2 × D20');
+  await back.click();
+  await expect(page.getByTestId('hex-sheet')).toHaveAttribute('data-view', 'main');
+  await assertFitsViewport(page, 320);
+});
+
+test('Player Display shows no app buttons, and Fullscreen never covers its security and sync status', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.addInitScript(token => {
     localStorage.setItem('dm_token', token);
@@ -73,16 +157,14 @@ test('Player Display fixed controls never cover its security and sync status', a
   const dice = page.locator('.rq-floating-dice');
   await expect(syncStatus).toContainText('No access');
   await expect(warning).toBeVisible();
-  await expect(feedback).toBeVisible();
-  await expect(dice).toBeVisible();
+  await expect(footerContext).toBeVisible();
+  // The TV is for the whole table: Rook, dice and Feedback stay off it.
+  await expect(feedback).toHaveCount(0);
+  await expect(dice).toHaveCount(0);
 
-  const [fullscreenBox, warningBox, feedbackBox, syncBox, diceBox, contextBox] = await Promise.all([
-    fullscreen.boundingBox(), warning.boundingBox(), feedback.boundingBox(), syncStatus.boundingBox(), dice.boundingBox(), footerContext.boundingBox(),
-  ]);
+  const [fullscreenBox, warningBox] = await Promise.all([fullscreen.boundingBox(), warning.boundingBox()]);
   expect(await fullscreen.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   expect(rectanglesOverlap(fullscreenBox, warningBox), 'Fullscreen covered the party-sync warning').toBe(false);
-  expect(rectanglesOverlap(feedbackBox, syncBox), 'Feedback covered the access/sync status').toBe(false);
-  expect(rectanglesOverlap(diceBox, contextBox), 'Dice covered the display context footer').toBe(false);
   await assertFitsViewport(page, 1024);
 });
 
@@ -204,25 +286,48 @@ for (const size of appSizes) {
     await expect(page.getByText(/No preparation needed/i)).toBeVisible();
     await expect(page.getByTestId('live-data-warning')).toHaveCount(0);
 
-    // The battle-map choice belongs in keyboard order between encounter
-    // selection and the Reset/Start controls. Preserve 44px tap targets.
-    const battleMap = launcher.getByRole('combobox', { name: 'Battle map for this encounter' });
+    // Review's replacement battlefield picker has three keyboard-focusable
+    // mode buttons. The saved-map combobox is intentionally conditional.
+    // Exercise the actual UI rather than the removed top-level map selector.
+    const battlefield = launcher.getByTestId('battlefield-picker');
+    const source = battlefield.getByRole('group', { name: 'Battlefield source' });
+    const savedMode = source.getByRole('button', { name: 'Saved battle map' });
+    const genericMode = source.getByRole('button', { name: 'Generic textured floor' });
+    const noneMode = source.getByRole('button', { name: 'Plain stone floor' });
     const reset = launcher.getByRole('button', { name: 'Reset review' });
-    const [choiceBounds, mapBounds, resetBounds, launchBounds] = await Promise.all([
-      choice.boundingBox(), battleMap.boundingBox(), reset.boundingBox(), launch.boundingBox(),
-    ]);
-    expect(choiceBounds?.height).toBeGreaterThanOrEqual(44);
-    expect(mapBounds?.height).toBeGreaterThanOrEqual(44);
-    expect(resetBounds?.height).toBeGreaterThanOrEqual(44);
-    expect(launchBounds?.height).toBeGreaterThanOrEqual(44);
+    await expect(noneMode).toHaveAttribute('aria-pressed', 'true');
+    const targets = [choice, savedMode, genericMode, noneMode, reset, launch];
+    const bounds = await Promise.all(targets.map(target => target.boundingBox()));
+    for (const [index, bound] of bounds.entries()) {
+      expect(bound?.height, `Encounter target ${index + 1} needs a 44px hit area`).toBeGreaterThanOrEqual(44);
+    }
+
     await choice.focus();
     await expect(choice).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(battleMap).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(reset).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(launch).toBeFocused();
+    for (const control of [savedMode, genericMode, noneMode, reset, launch]) {
+      await page.keyboard.press('Tab');
+      await expect(control).toBeFocused();
+    }
+
+    // Saved maps remain keyboard-usable, without requiring an uploaded map
+    // to exist in this demo campaign.
+    await savedMode.focus();
+    await page.keyboard.press('Enter');
+    await expect(savedMode).toHaveAttribute('aria-pressed', 'true');
+    const savedMap = battlefield.getByRole('combobox', { name: 'Saved battlefield map' });
+    await expect(savedMap).toBeVisible();
+    expect((await savedMap.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await genericMode.focus();
+    await page.keyboard.press('Enter');
+    await expect(genericMode).toHaveAttribute('aria-pressed', 'true');
+    const grass = battlefield.getByTestId('terrain-choice-grass');
+    await expect(grass).toBeVisible();
+    await grass.focus();
+    await page.keyboard.press('Enter');
+    await expect(grass).toHaveAttribute('aria-pressed', 'true');
+    await noneMode.focus();
+    await page.keyboard.press('Enter');
+    await expect(noneMode).toHaveAttribute('aria-pressed', 'true');
     await assertFitsViewport(page, size.width);
 
     await testInfo.attach(`encounter-review-${size.label}`, {
@@ -253,7 +358,7 @@ for (const size of [
 test('GM More opens offline-copy manager and can close it without a floating launcher', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await avoidThirdPartyRequests(page);
-  await page.goto('/campaign/preview-campaign?demo=1');
+  await page.goto('/campaign/preview-campaign?demo=1&mode=creation');
   await expect(page.getByTestId('gm-active-workspace')).toBeVisible();
   await expect(page.locator('.rqk-offline-launcher')).toHaveCount(0);
   // The PWA manager discovers the route using a light 600ms observer.
@@ -287,7 +392,7 @@ for (const size of [
   test('dice opens from integrated navigation without a floating launcher on ' + size.label, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     await avoidThirdPartyRequests(page);
-    await page.goto('/campaign/preview-campaign?demo=1');
+    await page.goto('/campaign/preview-campaign?demo=1&mode=creation');
     await expect(page.getByTestId('gm-active-workspace')).toBeVisible();
     const floating = page.getByTestId('dice-roller-toggle');
     await expect(floating).toBeHidden();
@@ -316,6 +421,52 @@ for (const size of [
     await page.getByTestId('dice-roller-close').click();
     await expect(page.getByTestId('dice-roller-panel')).toHaveCount(0);
     await expect(floating).toBeHidden();
+    await assertFitsViewport(page, size.width);
+  });
+}
+
+// The installed PWA can be fine in unit tests but unusable by touch from
+// the Home hub. Exercise the actual Home centre → material → die-type flow
+// in Chromium, including the landscape Android viewport.
+for (const size of [
+  { label: 'phone', width: 390, height: 844 },
+  { label: 'landscape phone', width: 844, height: 390 },
+]) {
+  test(`Home 3D dice wheel opens and stays operable on ${size.label}`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await avoidThirdPartyRequests(page);
+    await page.goto('/home?demo=1');
+    const hub = page.getByTestId('home-hub-wheel');
+    await expect(hub).toBeVisible();
+    await hub.getByRole('button', { name: 'Open the dice roller' }).click();
+    const overlay = page.getByTestId('dice-wheel-overlay');
+    await expect(overlay).toBeVisible();
+    const picker = overlay.getByTestId('dice-dye-gallery-3d');
+    await expect(picker).toBeVisible();
+    // One wedge per dye in DICE_DYES (nine classic dyes plus Storm and Molten).
+    await expect(picker.locator('[data-wheel-index]')).toHaveCount(11);
+    const firstRing = picker.locator('.guild-wheel__ring');
+    const initial = await firstRing.getAttribute('style');
+    const material = picker.getByTestId('dice-dye-moss');
+    await material.click();
+    await expect(material).toHaveAttribute('aria-checked', 'true');
+    expect(await firstRing.getAttribute('style')).not.toEqual(initial);
+    await picker.getByTestId('dice-dye-confirm').click();
+    const types = overlay.getByTestId('global-dice-wheel');
+    await expect(types).toBeVisible();
+    await expect(types.locator('.guild-wheel__inner-mode')).toHaveCount(3);
+    await types.getByTestId('select-d6-btn').click();
+    await expect(types.getByTestId('select-d6-btn')).toHaveAttribute('aria-checked', 'true');
+    await expect(types.getByTestId('roll-advantage-btn')).toHaveAttribute('aria-disabled', 'true');
+    const wheelBox = await types.locator('.guild-wheel__svg').boundingBox();
+    expect(wheelBox).not.toBeNull();
+    expect(wheelBox!.x).toBeGreaterThanOrEqual(-1);
+    expect(wheelBox!.x + wheelBox!.width).toBeLessThanOrEqual(size.width + 2);
+    expect(wheelBox!.y).toBeGreaterThanOrEqual(-1);
+    expect(wheelBox!.y + wheelBox!.height).toBeLessThanOrEqual(size.height + 2);
+    await overlay.getByTestId('dice-roller-close').click();
+    await expect(overlay).toHaveCount(0);
+    await expect(hub).toBeVisible();
     await assertFitsViewport(page, size.width);
   });
 }
@@ -560,8 +711,8 @@ test('desktop blue control reveals only the citrus gradient underline on hover',
     };
   });
   const resting = await readStyle();
-  expect(resting.backgroundColor).toBe('rgb(10, 35, 66)');
-  expect(resting.backgroundImage).toContain('255, 138, 31');
+  expect(resting.backgroundColor).toBe('rgb(26, 27, 31)');
+  expect(resting.backgroundImage).toContain('224, 126, 46');
   expect(resting.backgroundSize).toMatch(/^0(?:px|%) 3px$/);
   expect(resting.transitionDuration).toContain('0.34s');
 
@@ -601,11 +752,11 @@ test('reduced-motion preference keeps instant citrus underline without animation
   await expect(button).toHaveCSS('background-size', '100% 3px');
 });
 
-// The approved Dusk sky (DESIGN_SYSTEM §3, 12 November 2026) is a plain
-// colour gradient painted once on <html>; page surfaces above it are
+// The page sky (now the Slate and Ember sky, DESIGN_SYSTEM "Slate and Ember") is
+// a plain colour gradient painted once on <html>; page surfaces above it are
 // see-through so the turning backdrop hexagons show between panels. No
 // image texture is allowed anywhere.
-test('page surfaces are navy or the dusk sky, never the retired craft-paper texture', async ({ page }) => {
+test('page surfaces are midnight or the stage sky, never the retired craft-paper texture', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await avoidThirdPartyRequests(page);
   await page.goto('/');
@@ -618,17 +769,18 @@ test('page surfaces are navy or the dusk sky, never the retired craft-paper text
     const style = getComputedStyle(document.documentElement);
     return { color: style.backgroundColor, image: style.backgroundImage };
   });
-  expect(sky.color).toBe('rgb(10, 35, 66)');
-  expect(sky.image.startsWith('linear-gradient(')).toBe(true);
+  expect(sky.color).toBe('rgb(26, 27, 31)');
+  // The Slate and Ember sky: a flat graphite gradient.
+  expect(/^(?:linear|radial)-gradient\(/.test(sky.image)).toBe(true);
   expect(sky.image).not.toContain('url(');
   await page.getByTestId('landing-signin-btn').click();
   const login = page.getByTestId('auth-page');
   await expect(login).toBeVisible();
   await expect(login).toHaveCSS('background-image', 'none');
-  await expect(login).toHaveCSS('background-color', 'rgb(10, 35, 66)');
+  await expect(login).toHaveCSS('background-color', 'rgb(26, 27, 31)');
 });
 
-test('1080p player display keeps a flat dark-navy frame without wallpaper', async ({ page }) => {
+test('1080p player display shows the turning hexagons behind a clear frame, no wallpaper image', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await avoidThirdPartyRequests(page);
   await page.addInitScript(() => {
@@ -640,8 +792,13 @@ test('1080p player display keeps a flat dark-navy frame without wallpaper', asyn
   await expect(screen).toHaveAttribute('data-display-target', 'standing-tv');
   const frame = page.locator('.rqk-player-display__frame');
   await expect(frame).toBeVisible();
+  // The owner asked for the site's slow-turning hexagons behind the TV
+  // display, so the frame is see-through and draws no image of its own.
   await expect(frame).toHaveCSS('background-image', 'none');
-  await expect(frame).toHaveCSS('background-color', 'rgb(10, 35, 66)');
+  await expect(frame).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(screen.locator('> .rq-hex-backdrop')).toHaveCount(1);
+  const screenImage = await screen.evaluate(el => getComputedStyle(el).backgroundImage);
+  expect(screenImage).not.toContain('url(');
 });
 
 
@@ -745,7 +902,7 @@ for (const size of [
   test('campaign workspace sidebar stays beside the app rail on ' + size.label, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     await avoidThirdPartyRequests(page);
-    await page.goto('/campaign/preview-campaign?demo=1');
+    await page.goto('/campaign/preview-campaign?demo=1&mode=creation');
     const heading = page.getByRole('heading', { name: 'Preview campaign', exact: true });
     await expect(heading).toBeVisible();
     await expect(page.getByTestId('gm-active-workspace')).toBeVisible();
@@ -818,3 +975,424 @@ for (const size of [
   });
 }
 
+
+
+/* The phone dock is persistent: visiting a primary section must not switch it
+ * off or cover the section's working content. Standalone immersive screens
+ * deliberately use their own controls and are not part of this shell check. */
+for (const width of [320, 390]) {
+  test(`five-tab phone dock remains visible across Home, Characters and Campaigns at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await page.addInitScript(token => {
+      localStorage.setItem('dm_token', token);
+      localStorage.setItem('dm_username', 'responsive-display-user');
+    }, syntheticDisplayToken);
+    await avoidThirdPartyRequests(page);
+    await page.route('**/api/**', route => {
+      const url = new URL(route.request().url()).pathname;
+      let data: unknown = {};
+      if (url === '/api/auth/me') data = { username: 'responsive-display-user' };
+      else if (url === '/api/admin/check') data = { is_admin: false };
+      else if (url === '/api/dashboard/bootstrap') data = { characters: [], campaigns: [], homebrew_items: [], site_settings: {}, is_admin: false };
+      else if (url === '/api/characters' || url === '/api/campaigns') data = [];
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+    });
+
+    await page.goto('/home');
+    const rail = page.getByRole('complementary', { name: 'App navigation' });
+    const nav = page.getByRole('navigation', { name: 'Main app sections' });
+    await expect(rail).toBeVisible();
+    await expect(nav.getByRole('link')).toHaveCount(5);
+
+    for (const section of [
+      { name: 'Characters', target: '/characters' },
+      { name: 'Campaigns', target: '/campaigns' },
+      { name: 'Home', target: '/home' },
+    ]) {
+      await nav.getByRole('link', { name: section.name, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(section.target + '$'));
+      await expect(rail).toBeVisible();
+      await expect(nav.getByRole('link')).toHaveCount(5);
+      const bounds = await rail.boundingBox();
+      expect(bounds, 'The phone dock should occupy visible space').not.toBeNull();
+      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(781);
+      expect(bounds!.height).toBeGreaterThanOrEqual(44);
+      await assertFitsViewport(page, width);
+    }
+  });
+}
+
+
+// Real landscape phones exceed the 719px portrait breakpoint but still use
+// the compact dock. Desktop browsers resized to the same width must keep their
+// ordinary tablet rail; these tests explicitly create a coarse touch context.
+for (const size of [
+  { label: 'compact landscape phone', width: 844, height: 390 },
+  { label: 'wide landscape phone', width: 932, height: 430 },
+]) {
+  test(`landscape touch phone keeps the bottom dock and accessible public entry at ${size.width}x${size.height}`, async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: size.width, height: size.height },
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+      baseURL: 'http://127.0.0.1:4173',
+    });
+    const page = await context.newPage();
+    try {
+      await avoidThirdPartyRequests(page);
+      await page.goto('/');
+      await expect(page.getByTestId('landing-page')).toBeVisible();
+      await expect(page.getByTestId('landing-signin-btn')).toBeVisible();
+      await assertFitsViewport(page, size.width);
+      await page.getByTestId('landing-signin-btn').click();
+      await expect(page.getByTestId('auth-page')).toBeVisible();
+      await expect(page.locator('#login-identifier')).toBeVisible();
+      await assertFitsViewport(page, size.width);
+
+      await page.addInitScript(token => {
+        localStorage.setItem('dm_token', token);
+        localStorage.setItem('dm_username', 'responsive-display-user');
+      }, syntheticDisplayToken);
+      await page.route('**/api/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        let data: unknown = {};
+        if (path === '/api/auth/me') data = { username: 'responsive-display-user' };
+        else if (path === '/api/admin/check') data = { is_admin: false };
+        else if (path === '/api/dashboard/bootstrap') data = { characters: [], campaigns: [], homebrew_items: [], site_settings: {}, is_admin: false };
+        else if (path === '/api/characters' || path === '/api/campaigns') data = [];
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+      });
+      await page.goto('/home');
+      const shell = page.locator('.rqk-app-shell');
+      await expect(shell).toHaveAttribute('data-rq-device', 'mobile');
+      const dock = page.getByRole('complementary', { name: 'App navigation' });
+      await expect(dock).toBeVisible();
+      const nav = page.getByRole('navigation', { name: 'Main app sections' });
+      await expect(nav.getByRole('link')).toHaveCount(5);
+      const bounds = await dock.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.height).toBeGreaterThanOrEqual(44);
+      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(size.height + 2);
+
+      await nav.getByRole('link', { name: 'Characters', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp('/characters$'));
+      await expect(dock).toBeVisible();
+      await assertFitsViewport(page, size.width);
+
+      await nav.getByRole('link', { name: 'Campaigns', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp('/campaigns$'));
+      await expect(dock).toBeVisible();
+      await assertFitsViewport(page, size.width);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+// Landscape tablet GMs need actual tool names, not icons requiring a mouse
+// hover. Verify the wider rail does not overlap the session workspace and
+// that controls remain hittable after the portrait/desktop CSS cascade.
+for (const width of [1024, 1180]) {
+  test(`Landscape tablet Live Play keeps its labelled rail clickable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    await avoidThirdPartyRequests(page);
+    await page.goto('/gm-screen/preview-campaign?demo=1');
+
+    const grid = page.getByTestId('live-session-grid');
+    await expect(grid).toHaveAttribute('data-rq-live-variant', 'tablet');
+    const rail = page.getByTestId('live-tool-rail');
+    const combat = rail.getByTestId('live-tool-combat');
+    const category = rail.getByTestId('live-category-npcs');
+    const main = grid.locator('.rqk-live-grid__main');
+
+    await expect(rail).toBeVisible();
+    await expect(combat).toBeVisible();
+    await expect(rail.getByTestId('live-tool-filter')).toBeVisible();
+    // Shared visual styles may position labels relatively for the underline;
+    // assert actual readable width rather than an unrelated CSS position value.
+    const labelWidth = await combat.locator('span').evaluate(el => el.getBoundingClientRect().width);
+    expect(labelWidth).toBeGreaterThan(55);
+
+    const railBox = await rail.boundingBox();
+    const mainBox = await main.boundingBox();
+    expect(railBox?.width).toBeGreaterThanOrEqual(170);
+    expect(railBox?.width).toBeLessThanOrEqual(200);
+    expect((railBox?.x || 0) + (railBox?.width || 0)).toBeLessThanOrEqual((mainBox?.x || 0) + 2);
+    expect(railBox?.height).toBeLessThanOrEqual(768 - 24 + 2);
+
+    // A click must land on the rail button, not on the adjoining workspace.
+    for (const button of [combat, category]) {
+      await button.scrollIntoViewIfNeeded();
+      const hit = await button.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        const top = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+        return el === top || el.contains(top);
+      });
+      expect(hit, 'The GM tool rail must remain above the adjacent panel').toBe(true);
+    }
+
+    await combat.click();
+    await expect(page.getByTestId('live-encounter-launcher')).toBeVisible();
+    await assertFitsViewport(page, width);
+  });
+}
+
+
+// Campaign entry is two-stage: choose a specific campaign, then select the
+// workspace. Keep the chooser usable on phone, landscape tablet and desktop.
+for (const size of [
+  { label: 'phone', width: 390, height: 844 },
+  { label: 'tablet landscape', width: 1024, height: 768 },
+  { label: 'desktop', width: 1440, height: 900 },
+]) {
+  test(`Campaign mode chooser navigates into both GM workspaces on ${size.label}`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await avoidThirdPartyRequests(page);
+    await page.goto('/campaign/preview-campaign?demo=1');
+
+    const chooser = page.getByTestId('campaign-mode-selector');
+    await expect(chooser).toBeVisible();
+    await expect(chooser.getByRole('heading', { name: 'Preview campaign' })).toBeVisible();
+    await expect(page.getByTestId('campaign-mode-creation')).toBeVisible();
+    await expect(page.getByTestId('campaign-mode-live')).toBeVisible();
+    // The pilot must actually paint its opt-in scheme despite global CSS
+    // resets. Check real computed styles on all three device sizes.
+    for (const [id, topBorder] of [
+      ['campaign-mode-creation', 'rgb(224, 126, 46)'],
+      ['campaign-mode-live', 'rgb(138, 139, 148)'],
+    ] as const) {
+      const look = await page.getByTestId(id).evaluate(element => {
+        const style = getComputedStyle(element);
+        return {
+          background: style.backgroundColor,
+          topBorder: style.borderTopColor,
+          shadow: style.boxShadow,
+          readableLabel: style.color,
+        };
+      });
+      expect(look.background).toBe('rgb(24, 25, 28)');
+      expect(look.topBorder).toBe(topBorder);
+      expect(look.shadow).toContain('inset');
+      expect(look.readableLabel).toBe('rgb(237, 237, 239)');
+    }
+    await assertFitsViewport(page, size.width);
+
+    await page.getByTestId('campaign-mode-creation').click();
+    await expect(page).toHaveURL(/\\?mode=creation/);
+    await expect(page.getByTestId('gm-active-workspace')).toBeVisible();
+    await page.getByRole('button', { name: 'Back to campaign modes' }).click();
+    await expect(chooser).toBeVisible();
+
+    await page.getByTestId('campaign-mode-live').click();
+    await expect(page).toHaveURL(new RegExp('/gm-screen/preview-campaign'));
+    await expect(page.getByTestId('live-session-grid')).toBeVisible();
+    await page.getByRole('button', { name: 'Modes', exact: true }).click();
+    await expect(chooser).toBeVisible();
+    await assertFitsViewport(page, size.width);
+  });
+}
+
+
+// The campaign library uses the same opt-in palette, without changing the
+// existing three device-specific grid layouts or the primary click targets.
+for (const size of [
+  { label: 'phone', width: 390, height: 844 },
+  { label: 'landscape tablet', width: 1024, height: 768 },
+  { label: 'desktop', width: 1440, height: 900 },
+]) {
+  test(`My Campaigns Midnight Magenta pilot keeps cards readable on ${size.label}`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await avoidThirdPartyRequests(page);
+    await page.goto('/campaigns?demo=1');
+
+    await expect(page.getByRole('heading', { name: 'My Campaigns' })).toBeVisible();
+    const hero = page.locator('.campaigns-library-hero');
+    const card = page.locator('.campaign-library-card--simple').first();
+    await expect(hero).toBeVisible();
+    await expect(card).toBeVisible();
+
+    const look = await card.evaluate(element => {
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, shadow: style.boxShadow };
+    });
+    const heroColour = await hero.evaluate(element => getComputedStyle(element).backgroundColor);
+    expect(heroColour).toBe('rgb(24, 25, 28)');
+    expect(look.background).toBe('rgb(31, 32, 36)');
+    expect(look.shadow).toContain('inset');
+
+    const open = card.getByRole('button', { name: /Open Campaign|Open Player Campaign/ });
+    await expect(open).toBeVisible();
+    await open.focus();
+    const focus = await open.evaluate(element => getComputedStyle(element).outlineStyle);
+    expect(focus).not.toBe('none');
+    await assertFitsViewport(page, size.width);
+  });
+}
+
+test('mobile Homebrew artwork picker opens from the keyboard and preserves the preview on a bad replacement', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await avoidThirdPartyRequests(page);
+  await page.addInitScript(token => localStorage.setItem('dm_token', token), syntheticDisplayToken);
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path === '/api/auth/me' ? { username: 'responsive-display-user' }
+      : path === '/api/homebrew' ? { homebrew: {} } : {};
+    return route.fulfill({ json: data });
+  });
+  await page.goto('/homebrew');
+  const upload = page.getByRole('button', { name: 'Upload artwork' });
+  await upload.focus();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser', { timeout: 5000 }), upload.press('Enter'),
+  ]);
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+  await chooser.setFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  const preview = page.getByRole('img', { name: 'Selected upload' });
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveJSProperty('naturalWidth', 300);
+  const original = await preview.getAttribute('src');
+  const [replacement] = await Promise.all([page.waitForEvent('filechooser'), upload.click()]);
+  await replacement.setFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') });
+  await expect(page.getByRole('alert').filter({ hasText: /image/i })).toBeVisible();
+  await expect(preview).toHaveAttribute('src', original!);
+  await page.getByRole('button', { name: 'Clear selected image' }).click();
+  await expect(preview).toHaveCount(0);
+  await assertFitsViewport(page, 320);
+});
+
+for (const size of [{ width: 320, height: 720 }, { width: 1024, height: 768 }]) {
+  test(`GM environment keeps conditions and backdrop usable at ${size.width}px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await avoidThirdPartyRequests(page);
+    await page.goto('/gm-screen/preview-campaign?demo=1');
+    await expect(page.getByTestId('live-session-grid')).toBeVisible();
+    const menu = page.getByTestId('live-tool-menu');
+    if (await menu.isVisible()) await menu.click();
+    await page.locator('[data-testid="live-tool-filter"]:visible').fill('environment');
+    await page.getByRole('button', { name: 'Environment', exact: true }).click();
+    const form = page.getByRole('form', { name: 'Campaign environment' });
+    await expect(form).toBeVisible();
+    const rain = form.getByRole('radio', { name: 'Rain' });
+    await rain.focus();
+    await rain.press('Space');
+    await expect(rain).toBeChecked();
+    await rain.press('ArrowRight');
+    await expect(form.getByRole('radio', { name: 'Storm' })).toBeChecked();
+    await form.getByLabel('Player-visible notes').fill('Mist over the harbour.');
+    await expect(form.getByRole('button', { name: 'Save environment' })).toBeDisabled();
+    const fields = await form.locator('.rqk-environment__fields').boundingBox();
+    const backdrop = await form.getByRole('complementary', { name: 'Scene backdrop' }).boundingBox();
+    expect(fields).toBeTruthy();
+    expect(backdrop).toBeTruthy();
+    if (size.width === 320) {
+      expect(backdrop!.y).toBeGreaterThanOrEqual(fields!.y + fields!.height - 1);
+    } else {
+      expect(backdrop!.x).toBeGreaterThanOrEqual(fields!.x + fields!.width - 1);
+    }
+    await assertFitsViewport(page, size.width);
+  });
+}
+
+for (const size of [{ width: 390, height: 844 }, { width: 1024, height: 768 }]) {
+  test(`combat lookup returns to the same fight without overlaps at ${size.width}px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await avoidThirdPartyRequests(page);
+    await page.addInitScript(token => {
+      localStorage.setItem('dm_token', token);
+      localStorage.setItem('gm.activeCombat.practice', JSON.stringify({
+        version: 3, ownerId: 'responsive-display-user', campaignId: 'practice',
+        scenarioId: 'e1', scenarioName: 'River crossing', source: 'live-play', savedAt: Date.now(),
+        combatants: [
+          { id: 'a', name: 'Scout', type: 'player', hp: 15, maxHp: 22, ac: 15, initiative: 18 },
+          { id: 'b', name: 'Goblin', type: 'enemy', hp: 3, maxHp: 7, ac: 15, initiative: 12 },
+        ],
+        currentTurn: 1, round: 4, selectedMapId: '', mapTokens: [], collectedLoot: [],
+      }));
+    }, syntheticDisplayToken);
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      const data = path.endsWith('/auth/me') ? { username: 'responsive-display-user' }
+        : path.endsWith('/npcs') ? [{ id: 'npc', name: 'Harbour keeper', notes: 'Private clue' }]
+          : path.endsWith('/handouts') ? [{ id: 'note', title: 'Harbour chart', content: 'Test chart' }] : [];
+      return route.fulfill({ json: data });
+    });
+    await page.goto('/combat/practice');
+    await expect(page.locator('.combat-now')).toContainText('Goblin');
+    await expect(page.getByTestId('dice-roller-toggle')).toBeVisible();
+    const layout = await page.evaluate(() => {
+      const box = (key: string) => document.querySelector(key)!.getBoundingClientRect();
+      const map = box('.combat-map-view'), tracker = box('.combat-tracker');
+      const dice = box('[data-testid="dice-roller-toggle"]'), turn = box('.combat-bottom-bar > span');
+      const next = box('.combat-bottom-bar button'), feedback = box('[data-testid="global-feedback-btn"]');
+      return {
+        clearMap: map.bottom <= tracker.top || map.right <= tracker.left,
+        aligned: Math.abs(map.top - box('.combat-view-tabs').bottom) < 16,
+        clearBar: dice.right <= turn.left && (!feedback.width || next.right <= feedback.left),
+      };
+    });
+    expect(layout).toEqual({ clearMap: true, aligned: true, clearBar: true });
+    const toolbar = page.getByRole('group', { name: 'Map zoom' });
+    await toolbar.getByRole('button', { name: '+', exact: true }).click();
+    const find = page.getByRole('button', { name: 'Find NPCs and handouts' });
+    await find.click();
+    const modal = page.getByRole('dialog');
+    await modal.getByRole('searchbox').fill('harb');
+    await modal.getByText('Harbour keeper').click();
+    await expect(modal.getByText('Private clue')).toBeVisible();
+    await expect(modal).toBeInViewport({ ratio: 0.99 });
+    await modal.getByRole('button', { name: 'Back to results' }).click();
+    await modal.getByText('Harbour chart').click();
+    await expect(modal.getByText('Test chart')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(find).toBeFocused();
+    await expect(toolbar).toContainText('120%');
+    await expect(page.locator('.combat-round')).toContainText('4');
+    await expect(page.locator('.combat-now')).toContainText('Goblin');
+    await assertFitsViewport(page, size.width);
+  });
+}
+
+test('a combat save conflict leaves End combat and retry reachable on a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await avoidThirdPartyRequests(page);
+  await page.addInitScript(token => {
+    localStorage.setItem('dm_token', token);
+    localStorage.setItem('gm.activeCombat.practice', JSON.stringify({
+      version: 3, ownerId: 'responsive-display-user', campaignId: 'practice',
+      scenarioId: 'e1', scenarioName: 'River crossing', source: 'live-play', savedAt: Date.now(),
+      combatants: [
+        { id: 'a', character_id: 'scout', name: 'Scout', type: 'player', hp: 15, maxHp: 22, ac: 15, initiative: 18 },
+      ],
+      currentTurn: 0, round: 4, selectedMapId: '', mapTokens: [], collectedLoot: [],
+    }));
+  }, syntheticDisplayToken);
+  let attempts = 0;
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'PATCH' && path.endsWith('/characters/scout')) {
+      attempts++;
+      if (attempts === 1) return route.fulfill({ status: 409, json: { detail: 'Character changed' } });
+      return route.fulfill({ json: request.postDataJSON() });
+    }
+    return route.fulfill({ json: path.endsWith('/auth/me') ? { username: 'responsive-display-user' } : [] });
+  });
+  await page.goto('/combat/practice');
+  await expect(page.locator('.combat-now')).toContainText('Scout');
+  page.on('dialog', dialog => dialog.accept());
+  const end = page.getByRole('button', { name: 'End combat', exact: true });
+  await end.click();
+  const alert = page.getByRole('alert').filter({ hasText: 'Character changed' });
+  await expect(alert).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Keep playing' })).toBeInViewport();
+  await assertFitsViewport(page, 320);
+  await end.click({ trial: true, timeout: 2000 });
+  expect(attempts).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem('gm.activeCombat.practice'))).toBeTruthy();
+
+  await page.getByRole('button', { name: 'Retry ending combat' }).click();
+  await expect(page).toHaveURL(/\/gm-screen\/practice/);
+  expect(attempts).toBe(2);
+  expect(await page.evaluate(() => localStorage.getItem('gm.activeCombat.practice'))).toBeNull();
+});

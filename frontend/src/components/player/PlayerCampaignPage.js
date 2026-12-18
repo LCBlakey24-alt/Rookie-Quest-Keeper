@@ -1,6 +1,7 @@
+import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, BookOpen, FileText, Mail, Clock, Flag, RefreshCw, Download } from 'lucide-react';
+import { ArrowLeft, BookOpen, FileText, Mail, Clock, Flag, RefreshCw, Download, Users } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -18,12 +19,14 @@ import HexLoader from '@/components/guild-motif/HexLoader';
 const PlayerNotesTab = lazy(() => import('@/components/tabs/PlayerNotesTab'));
 const PlayerHandoutsPanel = lazy(() => import('@/components/tabs/HandoutsTab').then(module => ({ default: module.PlayerHandoutsPanel })));
 const PlayerQuestsPanel = lazy(() => import('./PlayerQuestsPanel'));
+const PlayerWorldPanel = lazy(() => import('./PlayerWorldPanel'));
 const SessionTimeline = lazy(() => import('@/components/SessionTimeline'));
 const CombatInitiativeSubmitter = lazy(() => import('./CombatInitiativeSubmitter'));
 
 const tabs = [
   { id: 'campaign', label: 'Campaign', icon: BookOpen },
   { id: 'quests', label: 'Quests', icon: Flag },
+  { id: 'world', label: 'People & places', icon: Users },
   { id: 'notes', label: 'My notes', icon: FileText },
   { id: 'handouts', label: 'Handouts', icon: Mail },
   { id: 'timeline', label: 'Timeline', icon: Clock },
@@ -104,12 +107,27 @@ export function PlayerCampaignWorkspace({ campaignId }) {
   }, [refresh]);
 
   const { campaign, party, characters } = data;
+  // When the party is only your own characters, "Your party" repeats the card above.
+  const ownIds = new Set((characters || []).map((character) => character.id).filter(Boolean));
+  const partyIsOnlyYou = Array.isArray(party) && party.length > 0 && party.every((member) => member.id && ownIds.has(member.id));
   const environment = campaign?.environment || {};
   const unreadHandouts = Number(handoutSummary?.unread || 0);
   const campaignTabs = tabs.map(tab => tab.id === 'handouts' && unreadHandouts > 0
     ? { ...tab, badge: unreadHandouts }
     : tab);
   const sheetReturnState = playerSheetReturnState(`/player/campaign/${campaignId}`);
+
+  // Show the shared opening screen only on a first load. Refreshing an open
+  // campaign preserves its last-known information and interactive controls.
+  if (loading && !campaign) {
+    return (
+      <RouteLoadingScreen
+        label="Player campaign is loading"
+        status="Opening player campaign…"
+        description="Gathering your campaign, party and shared resources."
+      />
+    );
+  }
 
   return (
     <main className="player-campaign-page">
@@ -144,7 +162,7 @@ export function PlayerCampaignWorkspace({ campaignId }) {
               <section className="player-campaign-card">
                 <h2>Your characters</h2>
                 {characters === null ? <p>{loading ? 'Loading characters…' : 'Your characters could not be loaded.'}</p>
-                  : characters.length === 0 ? <p>No character is linked to this campaign. <Link to="/player">Choose a character and join with your GM’s code.</Link></p>
+                  : characters.length === 0 ? <p>No character is linked to this campaign. <Link to="/campaigns?join=1">Join with your GM’s code</Link> to link one, or claim a character your GM made for you.</p>
                     : <ul className="player-campaign-list">{characters.map(character => <li key={character.id}>
                       <div className="player-campaign-character-copy">
                         <h3>{character.name || character.character_name || 'Character'}</h3>
@@ -162,7 +180,7 @@ export function PlayerCampaignWorkspace({ campaignId }) {
                       >Open Sheet</Link>
                     </li>)}</ul>}
               </section>
-              <section className="player-campaign-card">
+              {!partyIsOnlyYou && <section className="player-campaign-card">
                 <h2>Your party</h2>
                 {party === null ? <p>{loading ? 'Loading party…' : 'The party list is currently unavailable.'}</p>
                   : party.length === 0 ? <p>No party members have been linked yet.</p>
@@ -170,7 +188,7 @@ export function PlayerCampaignWorkspace({ campaignId }) {
                       <div><h3>{member.name || member.character_name || 'Party member'}</h3>
                         <p>Level {member.level || 1} {member.character_class || member.class_name || ''}</p></div>
                     </li>)}</ul>}
-              </section>
+              </section>}
               {characters?.length > 0 && <Suspense fallback={<HexLoader size="sm" label="Loading initiative…" />}>
                 <CombatInitiativeSubmitter campaignId={campaignId} />
               </Suspense>}
@@ -194,6 +212,7 @@ export function PlayerCampaignWorkspace({ campaignId }) {
           </div>
         </TabsContent>
         <TabsContent value="quests"><Suspense fallback={<HexLoader size="sm" label="Loading quests…" />}><PlayerQuestsPanel campaignId={campaignId} /></Suspense></TabsContent>
+        <TabsContent value="world"><Suspense fallback={<HexLoader size="sm" label="Loading people and places…" />}><PlayerWorldPanel campaignId={campaignId} /></Suspense></TabsContent>
         <TabsContent value="notes"><Suspense fallback={<HexLoader size="sm" label="Loading notes…" />}><PlayerNotesTab campaignId={campaignId} /></Suspense></TabsContent>
         <TabsContent value="handouts"><Suspense fallback={<HexLoader size="sm" label="Loading handouts…" />}><PlayerHandoutsPanel campaignId={campaignId} onSummaryChange={acceptHandoutSummary} /></Suspense></TabsContent>
         <TabsContent value="timeline"><Suspense fallback={<HexLoader size="sm" label="Loading timeline…" />}><SessionTimeline campaignId={campaignId} readOnly /></Suspense></TabsContent>

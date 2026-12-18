@@ -349,14 +349,24 @@ def public_timeline_event(event):
     return result
 
 @router.get("/campaigns/{campaign_id}/timeline")
-async def get_campaign_timeline(campaign_id: str, username: str = Depends(get_current_user)):
-    """Get timeline events for a campaign (accessible to GMs and linked players)"""
+async def get_campaign_timeline(campaign_id: str, username: str = Depends(get_current_user), has_location: bool = False):
+    """Get timeline events for a campaign (accessible to GMs and linked players).
+
+    ``has_location=true`` returns only events tied to a location, from the
+    whole timeline rather than the newest 200, so Live Play can show which
+    places the party has already been to however long the campaign runs.
+    """
     await verify_campaign_membership(campaign_id, username)
-    
+
+    query = {'campaign_id': campaign_id}
+    limit = 200
+    if has_location:
+        query['related_location_id'] = {'$nin': [None, '']}
+        limit = 5000
     events = await db.timeline_events.find(
-        {'campaign_id': campaign_id},
+        query,
         {'_id': 0}
-    ).sort('timestamp', -1).to_list(200)
+    ).sort('timestamp', -1).to_list(limit)
     
     return {'events': [public_timeline_event(event) for event in events]}
 

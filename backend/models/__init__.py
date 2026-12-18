@@ -139,6 +139,8 @@ class CampaignWorldSettingUpdate(BaseModel):
     world_setting_notes: str = ""  # GM-authored context for the AI
 
 class CampaignEnvironmentUpdate(BaseModel):
+    weather_action: Optional[Literal["override", "resume"]] = None
+    forecast_date: Optional[str] = None
     weather: str = "clear"
     lighting: str = "daylight"
     mood: str = "neutral"
@@ -231,6 +233,10 @@ class Location(BaseModel):
     notable_npcs: str = ""
     notes: str = ""
     places_of_interest: List[Dict[str, Any]] = []  # List of places within this location
+    # Spoiler control: players see a place only once the GM marks it known, and
+    # then only its name, type and the GM-written player_summary.
+    player_discovery_status: Literal["unknown", "known"] = "unknown"
+    player_summary: str = Field(default="", max_length=4000)
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class LocationCreate(BaseModel):
@@ -240,6 +246,8 @@ class LocationCreate(BaseModel):
     notable_npcs: str = ""
     notes: str = ""
     places_of_interest: List[Dict[str, Any]] = []
+    player_discovery_status: Literal["unknown", "known"] = "unknown"
+    player_summary: str = Field(default="", max_length=4000)
 
 class LocationUpdate(BaseModel):
     name: Optional[str] = None
@@ -248,6 +256,8 @@ class LocationUpdate(BaseModel):
     notable_npcs: Optional[str] = None
     notes: Optional[str] = None
     places_of_interest: Optional[List[Dict[str, Any]]] = None
+    player_discovery_status: Optional[Literal["unknown", "known"]] = None
+    player_summary: Optional[str] = Field(default=None, max_length=4000)
 
 class Calendar(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -260,6 +270,11 @@ class Calendar(BaseModel):
     current_year: int = 1
     custom_months: List[Dict[str, Any]] = []  # [{"name": "January", "days": 31}]
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+class CalendarView(Calendar):
+    weather_patterns: List[str]
+    seasonal_forecast: Optional[Dict[str, Any]] = None
+
 
 class CalendarUpdate(BaseModel):
     calendar_type: Optional[str] = None
@@ -734,6 +749,7 @@ class PlayerCharacterCreate(BaseModel):
     temp_hp: Optional[int] = 0
     hit_dice: Optional[str] = None
     hit_dice_remaining: Optional[int] = None
+    hit_dice_remaining_by_die: Optional[Dict[str, int]] = None
     alignment: str = "Neutral"
     personality_traits: Optional[str] = ""
     ideals: Optional[str] = ""
@@ -816,6 +832,7 @@ class PlayerCharacterUpdate(BaseModel):
     temp_hp: Optional[int] = None
     hit_dice: Optional[str] = None
     hit_dice_remaining: Optional[int] = None
+    hit_dice_remaining_by_die: Optional[Dict[str, int]] = None
     
     # Skills & Proficiencies
     proficiency_bonus: Optional[int] = None
@@ -877,7 +894,11 @@ class PlayerCharacterUpdate(BaseModel):
     backstory: Optional[str] = None
     appearance: Optional[str] = None
     notes: Optional[str] = None
-    campaign_id: Optional[str] = None  # For linking to campaign
+    # campaign_id is deliberately NOT updatable here. verify_campaign_membership
+    # counts "owns a character carrying this campaign_id" as membership (its
+    # legacy fallback), so accepting it on PUT/PATCH would let any user mint
+    # membership of any campaign whose id they knew. Linking goes through
+    # POST /characters/{id}/join-campaign and the join-code/invite flows only.
 
 class CampaignJoinRequest(BaseModel):
     join_code: str
@@ -886,6 +907,34 @@ class CampaignJoinRequest(BaseModel):
 class AICharacterGenerateRequest(BaseModel):
     description: str  # Player's description of desired character
 
+# Only known built-in textures can enter the public battlefield display.
+# Legacy records containing unknown values default safely to stone on read.
+COMBAT_TERRAIN_IDS = {'stone', 'cobblestone', 'grass', 'dirt', 'sand',
+                      'wood', 'water', 'snow', 'mud', 'lava'}
+
+
+def _clean_placements(value):
+    """Keep only {id, col, row} entries: where each combatant starts on the grid."""
+    if value is None:
+        return value
+    cleaned = []
+    seen = set()
+    for item in value or []:
+        if not isinstance(item, dict):
+            continue
+        token_id = str(item.get("id") or "").strip()[:200]
+        try:
+            col = int(item.get("col"))
+            row = int(item.get("row"))
+        except (TypeError, ValueError):
+            continue
+        if not token_id or token_id in seen or not (0 <= col < 100 and 0 <= row < 100):
+            continue
+        seen.add(token_id)
+        cleaned.append({"id": token_id, "col": col, "row": row})
+    return cleaned[:300]
+
+
 class CombatScenario(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -893,17 +942,89 @@ class CombatScenario(BaseModel):
     name: str
     description: str = ""
     combatants: List[Dict[str, Any]] = []  # Pre-configured combatant list
+    map_id: str = Field(default="", validation_alias=AliasChoices("map_id", "mapId"))
+    map_url: Optional[str] = None
+    terrain_type: str = "stone"
+    battlefield_mode: Optional[Literal["saved", "generic", "none"]] = None
+    tokens: List[Dict[str, Any]] = []
+    # Starting squares for combatants, set in the encounter builder.
+    placements: List[Dict[str, Any]] = []
+    grid_size: int = Field(default=40, ge=10, le=200)
+    grid_cols: int = Field(default=30, ge=5, le=100)
+    grid_rows: int = Field(default=20, ge=5, le=100)
+    feet_per_square: int = Field(default=5, ge=1, le=100)
+    show_grid: bool = True
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+    @field_validator("terrain_type")
+    @classmethod
+    def validate_terrain(cls, value):
+        return value if value in COMBAT_TERRAIN_IDS else "stone"
+
+    @field_validator("placements", mode="before")
+    @classmethod
+    def validate_placements(cls, value):
+        return _clean_placements(value)
+
 
 class CombatScenarioCreate(BaseModel):
     name: str
     description: str = ""
     combatants: List[Dict[str, Any]] = []
+    map_id: str = Field(default="", validation_alias=AliasChoices("map_id", "mapId"))
+    map_url: Optional[str] = None
+    terrain_type: str = "stone"
+    battlefield_mode: Optional[Literal["saved", "generic", "none"]] = None
+    tokens: List[Dict[str, Any]] = []
+    # Starting squares for combatants, set in the encounter builder.
+    placements: List[Dict[str, Any]] = []
+    grid_size: int = Field(default=40, ge=10, le=200)
+    grid_cols: int = Field(default=30, ge=5, le=100)
+    grid_rows: int = Field(default=20, ge=5, le=100)
+    feet_per_square: int = Field(default=5, ge=1, le=100)
+    show_grid: bool = True
+
+    @field_validator("terrain_type")
+    @classmethod
+    def validate_terrain(cls, value):
+        if value not in COMBAT_TERRAIN_IDS:
+            raise ValueError("Unknown combat terrain")
+        return value
+
+    @field_validator("placements", mode="before")
+    @classmethod
+    def validate_placements(cls, value):
+        return _clean_placements(value)
+
 
 class CombatScenarioUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     combatants: Optional[List[Dict[str, Any]]] = None
+    map_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("map_id", "mapId"))
+    map_url: Optional[str] = None
+    terrain_type: Optional[str] = None
+    battlefield_mode: Optional[Literal["saved", "generic", "none"]] = None
+    tokens: Optional[List[Dict[str, Any]]] = None
+    # Starting squares for combatants, set in the encounter builder.
+    placements: Optional[List[Dict[str, Any]]] = None
+    grid_size: Optional[int] = Field(default=None, ge=10, le=200)
+    grid_cols: Optional[int] = Field(default=None, ge=5, le=100)
+    grid_rows: Optional[int] = Field(default=None, ge=5, le=100)
+    feet_per_square: Optional[int] = Field(default=None, ge=1, le=100)
+    show_grid: Optional[bool] = None
+
+    @field_validator("terrain_type")
+    @classmethod
+    def validate_terrain(cls, value):
+        if value is not None and value not in COMBAT_TERRAIN_IDS:
+            raise ValueError("Unknown combat terrain")
+        return value
+
+    @field_validator("placements", mode="before")
+    @classmethod
+    def validate_placements(cls, value):
+        return _clean_placements(value)
 
 class InGameNote(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -1272,6 +1393,8 @@ class NPC(BaseModel):
     dm_only: bool = True
     # Party discovery is independent of GM-only lore and from other campaigns.
     player_discovery_status: Literal["unknown", "known"] = "unknown"
+    # The only descriptive text players see for a known NPC; written by the GM.
+    player_summary: str = Field(default="", max_length=4000)
     color: str = "#D4A017"
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -1323,6 +1446,7 @@ class NPCCreate(BaseModel):
     dm_only: bool = True
     # Party discovery is independent of GM-only lore and from other campaigns.
     player_discovery_status: Literal["unknown", "known"] = "unknown"
+    player_summary: str = Field(default="", max_length=4000)
     occupation: str = ""
 
 class NPCUpdate(BaseModel):
@@ -1375,6 +1499,7 @@ class NPCUpdate(BaseModel):
     dm_only: Optional[bool] = None
     # Party discovery is independent of GM-only lore and from other campaigns.
     player_discovery_status: Optional[Literal["unknown", "known"]] = None
+    player_summary: Optional[str] = Field(default=None, max_length=4000)
 
 class InitiativeEntry(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -1468,6 +1593,21 @@ class GameMapUpdate(BaseModel):
 
 # ==================== WORLD MAP MODELS ====================
 
+class MapGrid(BaseModel):
+    """A square or hex grid laid over an uploaded map image.
+
+    Sizes are relative to the image so the grid stays aligned at any zoom:
+    ``size`` is one cell's width as a percentage of the image width, and the
+    offsets shift the grid by a percentage of one cell.
+    """
+    model_config = ConfigDict(extra="ignore")
+    type: Literal["none", "square", "hex_flat", "hex_pointy"] = "none"
+    size: float = Field(default=5.0, ge=0.5, le=50.0)
+    offset_x: float = Field(default=0.0, ge=0.0, le=100.0)
+    offset_y: float = Field(default=0.0, ge=0.0, le=100.0)
+    colour: Literal["light", "dark"] = "light"
+    opacity: float = Field(default=0.45, ge=0.05, le=1.0)
+
 class MapPin(BaseModel):
     """A pin/marker on a world or local map"""
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -1516,6 +1656,7 @@ class WorldMap(BaseModel):
         "flying": 96
     }
     notes: str = ""
+    grid: Optional[MapGrid] = None
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -1528,6 +1669,7 @@ class WorldMapCreate(BaseModel):
     scale_unit: str = "miles"
     travel_speeds: Optional[Dict[str, float]] = None
     notes: str = ""
+    grid: Optional[MapGrid] = None
 
 class WorldMapUpdate(BaseModel):
     name: Optional[str] = None
@@ -1540,6 +1682,7 @@ class WorldMapUpdate(BaseModel):
     paths: Optional[List[Dict[str, Any]]] = None
     travel_speeds: Optional[Dict[str, float]] = None
     notes: Optional[str] = None
+    grid: Optional[MapGrid] = None
 
 class LocalMap(BaseModel):
     """A local map (city, town, village) with places of interest"""
@@ -1555,6 +1698,7 @@ class LocalMap(BaseModel):
     height: int = 0
     pins: List[Dict[str, Any]] = []  # Places of interest pins
     notes: str = ""
+    grid: Optional[MapGrid] = None
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -1565,6 +1709,7 @@ class LocalMapCreate(BaseModel):
     image_data: str = ""
     image_url: Optional[str] = None
     notes: str = ""
+    grid: Optional[MapGrid] = None
 
 class LocalMapUpdate(BaseModel):
     name: Optional[str] = None
@@ -1573,6 +1718,7 @@ class LocalMapUpdate(BaseModel):
     image_url: Optional[str] = None
     pins: Optional[List[Dict[str, Any]]] = None
     notes: Optional[str] = None
+    grid: Optional[MapGrid] = None
 
 class TravelCalculateRequest(BaseModel):
     from_pin_id: str
@@ -1581,7 +1727,7 @@ class TravelCalculateRequest(BaseModel):
 
 
 class AIGenerationRequest(BaseModel):
-    prompt: str
+    prompt: str = Field(max_length=8000)
     generation_type: str  # "encounter", "trap", "npc", "world"
     campaign_id: Optional[str] = None
 
@@ -1762,7 +1908,7 @@ class CustomCreatureCreate(BaseModel):
     description: str = ""
 
 class GenerateNPCRequest(BaseModel):
-    prompt: str = ""
+    prompt: str = Field(default="", max_length=8000)
     race: str = ""
     class_name: str = ""
     level: int = 5
@@ -1770,7 +1916,7 @@ class GenerateNPCRequest(BaseModel):
 
 
 class UnseenServantRequest(BaseModel):
-    prompt: str
+    prompt: str = Field(max_length=8000)
     entity_type: str  # god, npc, location, place_of_interest, creature
     campaign_id: str
     location_id: Optional[str] = None  # Required if entity_type is place_of_interest
@@ -2065,9 +2211,9 @@ class ContentUpload(BaseModel):
 
 
 class RookChatRequest(BaseModel):
-    message: str
+    message: str = Field(max_length=8000)
     campaign_id: str = ""
-    context: str = ""
+    context: str = Field(default="", max_length=16000)
 
 
 class RookFormField(BaseModel):
@@ -2080,10 +2226,13 @@ class RookFormField(BaseModel):
 
 class RookFormFillRequest(BaseModel):
     section: str
-    prompt: str
+    prompt: str = Field(max_length=8000)
     fields: List[RookFormField]
     current_values: Dict[str, Any] = {}
     campaign_id: str = ""
+    # When true, Rook may only suggest values for fields that are empty in
+    # current_values; anything the GM already typed is left alone.
+    only_empty: bool = False
 
 
 class RookFormFillResponse(BaseModel):

@@ -1,0 +1,63 @@
+.player-world-list {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.player-world-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--rq-border-default);
+  background: var(--rq-bg-panel);
+  min-width: 0;
+}
+
+.player-world-portrait {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border: 1px solid var(--rq-border-default);
+}
+
+.player-world-portrait.is-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--rq-text-secondary, currentColor);
+}
+
+.player-world-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.player-world-copy h4 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.player-world-copy p {
+  margin: 0;
+  font-size: .86rem;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.player-world-type {
+  font-size: .7rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--rq-text-secondary, currentColor);
+}
+
+@media (max-width: 620px) {
+  .player-world-list {
+    grid-template-columns: 1fr;
+  }
+}

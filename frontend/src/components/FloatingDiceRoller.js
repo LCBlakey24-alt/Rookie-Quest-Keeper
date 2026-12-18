@@ -14,6 +14,10 @@ import './FloatingDiceRoller.css';
 import './FloatingDiceRollerExperience.css';
 import { characterIdFromPath } from '@/lib/characterRoute';
 import GlobalDiceSelectionWheel from '@/components/dice3d/GlobalDiceSelectionWheel';
+import DiceRollerStylePicker from '@/components/dice3d/DiceRollerStylePicker';
+import { getTowerSkinInfo } from '@/components/dice3d/towerSkinCatalog';
+import { RANDOM_TOWER_SKIN_ID, loadDiceStyle, loadTowerSkinId, subscribeDiceStyle } from '@/lib/diceStylePreference';
+import { consumePendingDiceOpen, DICE_OPEN_EVENT } from '@/lib/diceOpenRequest';
 
 const HISTORY_LIMIT = 5;
 const DiceDyePicker3D = React.lazy(() => import('@/components/dice3d/DiceDyePicker3D'));
@@ -135,22 +139,41 @@ export default function FloatingDiceRoller() {
   const [rollFlicker, setRollFlicker] = useState(null);
   const [playerContext, setPlayerContext] = useState(null);
   const [dyeId, setDyeId] = useState(loadDiceDyeId);
+  // Tray or tower, shown beside the dye so the towers can be found from the
+  // roller itself rather than only in Settings.
+  const [rigChoice, setRigChoice] = useState(() => ({ style: loadDiceStyle(), towerSkin: loadTowerSkinId() }));
+  useEffect(() => subscribeDiceStyle((next) => setRigChoice({ style: next.style, towerSkin: next.towerSkin })), []);
+  const [rigOpen, setRigOpen] = useState(false);
+  useEffect(() => { if (!open) setRigOpen(false); }, [open]);
+  const rigLabel = rigChoice.style === 'tower'
+    ? `Tower · ${rigChoice.towerSkin === RANDOM_TOWER_SKIN_ID ? 'Surprise me' : getTowerSkinInfo(rigChoice.towerSkin).name}`
+    : 'Dice tray';
   const [displayState, setDisplayState] = useState(null);
   const revealedRollIdsRef = useRef(new Set());
   const isCharacterSheet = Boolean(characterIdFromPath(location.pathname || ''));
+  // Live Play provides an in-flow Dice tool. A second fixed badge covers
+  // its tablet/desktop tool rail; keep the shared chooser listener available.
+  const isGmLive = /^\/gm-screen\/[^/]+\/?$/.test(location.pathname || '');
 
   useEffect(() => {
     const openDice = () => {
+      consumePendingDiceOpen();
       setPickerStage('style');
       setOpen(true);
     };
-    window.addEventListener('rq-dice-open', openDice);
-    return () => window.removeEventListener('rq-dice-open', openDice);
+    window.addEventListener(DICE_OPEN_EVENT, openDice);
+    // The Home centre may have been clicked while React.lazy fetched this
+    // chunk. Honour that one request after mount instead of losing the tap.
+    if (consumePendingDiceOpen()) openDice();
+    return () => window.removeEventListener(DICE_OPEN_EVENT, openDice);
   }, []);
 
   useEffect(() => {
-    if (open) preloadDiceTray3D();
-  }, [open]);
+    // The material wheel is already preparing optional WebGL thumbnails.
+    // On Android a second simultaneous 3D scene can stall the first touch.
+    // Warm the physical tray after moving to die type, before Roll is pressed.
+    if (open && pickerStage === 'type') preloadDiceTray3D();
+  }, [open, pickerStage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -201,12 +224,19 @@ export default function FloatingDiceRoller() {
       // spot. Elsewhere, they appear as a hexagonal wheel centred on screen.
       const anchor = document.querySelector('.rqk-home-hub .hex-wheel') ||
         document.querySelector('.hex-sheet__wheel-anchor .hex-wheel');
-      const bounds = anchor?.getBoundingClientRect();
+      const anchorBounds = anchor?.getBoundingClientRect();
+      // Only follow the hexagon while it is (mostly) on screen. On a phone
+      // the Home hexagon is often below the fold, and anchoring to it pinned
+      // the wheel to the bottom edge with an empty screen above it.
+      const anchorVisible = Boolean(anchorBounds) && anchorBounds.width > 0 &&
+        anchorBounds.top >= -anchorBounds.height * 0.15 &&
+        anchorBounds.bottom <= window.innerHeight + anchorBounds.height * 0.15;
+      const bounds = anchorVisible ? anchorBounds : null;
       // Landscape phones have little height. Scale the wheel *as a whole*
       // instead of cropping it or breaking its geometry into a modal.
       const availableWidth = Math.max(180, window.innerWidth - 24);
       const availableHeightWidth = Math.max(180, (window.innerHeight - 100) * (182 / 208));
-      const width = Math.min(420, availableWidth, availableHeightWidth, bounds?.width || 390);
+      const width = Math.min(420, availableWidth, availableHeightWidth, anchorBounds?.width || 390);
       const height = width * (208 / 182);
       const x = bounds ? bounds.left + bounds.width / 2 : window.innerWidth / 2;
       const y = bounds ? bounds.top + bounds.height / 2 : window.innerHeight / 2;
@@ -263,7 +293,8 @@ export default function FloatingDiceRoller() {
       record: rollRecord,
       rollId: rollRecord.id,
       dyeId: loadDiceDyeId(),
-      label: `${label}: ${formula}`,
+      // "1d20" rolled from the wheel is labelled once, not "1D20: 1D20".
+      label: label && label !== formula ? `${label} · ${formula}` : formula,
       animationValue: getAnimationTarget(result),
     });
 
@@ -301,9 +332,9 @@ export default function FloatingDiceRoller() {
   };
 
   return (
-    <div className={`rq-floating-dice ${isCharacterSheet ? 'is-character-sheet' : 'is-app-shell'} ${requestedCheck ? 'has-group-check-request' : ''}`} aria-label="Floating dice roller">
+    <div className={`rq-floating-dice ${isCharacterSheet ? 'is-character-sheet' : 'is-app-shell'} ${requestedCheck ? 'has-group-check-request' : ''}`} role="region" aria-label="Floating dice roller">
       {open && createPortal(
-        <div className="rq-dice-wheel-overlay" data-testid="dice-wheel-overlay">
+        <div className={`rq-dice-wheel-overlay${rollFlicker ? ' has-roll' : ''}`} data-testid="dice-wheel-overlay">
           <button
             type="button"
             className="rq-dice-wheel-overlay__dismiss"
@@ -323,6 +354,17 @@ export default function FloatingDiceRoller() {
               <strong>DICE ROLLER</strong>
               <span>Quick rolls for checks, saves, damage, and table chaos.</span>
             </div>
+            <button
+              type="button"
+              className="rq-floating-dice__rig-toggle"
+              data-testid="roller-rig-choice"
+              aria-expanded={rigOpen}
+              aria-controls="rq-roller-rig-sheet"
+              onClick={() => setRigOpen((value) => !value)}
+            >
+              <span>Roll into</span>
+              <strong data-testid="roller-rig-label">{rigLabel}</strong>
+            </button>
             <button type="button" className="rq-floating-dice__close" data-testid="dice-roller-close" aria-label="Close dice roller" onClick={() => setOpen(false)}>
               <X size={16} />
             </button>
@@ -413,11 +455,22 @@ export default function FloatingDiceRoller() {
             </details>
           </div>
         </section>
+          {rigOpen && (
+            // A sheet of its own, so every tower and camera choice can be
+            // scrolled to on a short or landscape screen.
+            <section id="rq-roller-rig-sheet" className="rq-floating-dice__rig-sheet" data-testid="roller-rig-sheet" aria-label="Tray or tower">
+              <header>
+                <strong>Roll into</strong>
+                <button type="button" onClick={() => setRigOpen(false)} data-testid="roller-rig-done">Done</button>
+              </header>
+              <DiceRollerStylePicker compact />
+            </section>
+          )}
         </div>,
         document.body,
       )}
 
-      <button
+      {!isGmLive && <button
         type="button"
         className="rq-floating-dice__toggle"
         data-testid="dice-roller-toggle"
@@ -429,7 +482,7 @@ export default function FloatingDiceRoller() {
         onClick={() => setOpen(current => !current)}
       >
         <Dices size={25} />
-      </button>
+      </button>}
 
       {rollFlicker && (
         <DiceRollFlicker

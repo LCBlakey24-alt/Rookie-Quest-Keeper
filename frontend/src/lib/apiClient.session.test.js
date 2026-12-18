@@ -37,3 +37,43 @@ test('a server outage preserves the current session', async () => {
   } })).rejects.toThrow('Unavailable');
   expect(getAuthToken()).toBe('current-token');
 });
+
+function sessionFor(subject, signature = 'fixture') {
+  return ['header', btoa(JSON.stringify({ sub: subject, exp: 4102444800 })), signature].join('.');
+}
+
+test('a delayed campaign read cannot reach the next signed-in account', async () => {
+  setAuthToken(sessionFor('fixture-one'));
+  const request = apiClient.get('/campaigns/example/handouts', { adapter: async config => {
+    setAuthToken(sessionFor('fixture-two'));
+    return { config, status: 200, data: ['private test fixture'] };
+  } });
+  await expect(request).rejects.toMatchObject({ rqkAuthScopeChanged: true });
+});
+
+test('a refreshed session for the same GM still receives its campaign', async () => {
+  setAuthToken(sessionFor('fixture-one'));
+  const response = await apiClient.get('/campaigns/example/npcs', { adapter: async config => {
+    setAuthToken(sessionFor('fixture-one', 'refreshed'));
+    return { config, status: 200, data: ['test fixture'] };
+  } });
+  expect(response.data).toEqual(['test fixture']);
+});
+
+test('a read stamped for the previous account is refused before dispatch or offline fallback', async () => {
+  setAuthToken(sessionFor('fixture-two'));
+  const adapter = jest.fn();
+  await expect(apiClient.get('/campaigns', {
+    rqkCacheScope: 'user:fixture-one', adapter,
+  })).rejects.toMatchObject({ rqkAuthScopeChanged: true });
+  expect(adapter).not.toHaveBeenCalled();
+});
+
+test('an offline lookup cannot fall back to another GM’s campaign data', async () => {
+  setAuthToken(sessionFor('fixture-one'));
+  const request = apiClient.get('/campaigns/example/npcs', { adapter: async config => {
+    setAuthToken(sessionFor('fixture-two'));
+    throw new axios.AxiosError('Unavailable', 'ERR_NETWORK', config);
+  } });
+  await expect(request).rejects.toMatchObject({ rqkAuthScopeChanged: true });
+});

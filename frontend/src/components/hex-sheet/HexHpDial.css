@@ -1,24 +1,18 @@
-/* The HP dial follows the shared inward-glow treatment: a fine edge around
-   the stationary case and round sections, with the glow clipped inside. */
-.hex-hp__frame .hex-glow__fill { stroke: none; }
-.hex-hp__frame .hex-glow__halo {
-  stroke: var(--hex-stroke-cool);
-  stroke-width: 9;
-  opacity: 0.42;
-}
-.hex-hp__frame .hex-glow__edge,
-.hex-hp__half .hex-glow__edge {
-  stroke: var(--hex-stroke-cool);
-  stroke-width: 0.4;
-  stroke-opacity: 0.55;
-}
-.hex-sheet .hex-hp__svg.is-armed .hex-hp__half.is-selected .hex-glow__halo { opacity: 0.5; }
-.hex-sheet .hex-hp__svg.is-armed .hex-hp__half.is-selected .hex-glow__edge {
-  stroke-width: 0.6;
-  stroke-opacity: 0.75;
-}
+/* HP dial, clean wheel style (6 Dec 2026, matching the other wheels): a
+   plain graphite case, flat halves split by a hairline, and a faint ember
+   tint on the half being changed. The turning ring keeps its ember notches
+   and trail because they show how far the dial has turned. */
+.hex-hp__frame .hex-glow__halo,
+.hex-hp__half .hex-glow__halo { display: none; }
+.hex-hp__frame .hex-glow__fill { fill: var(--guild-bg, #1a1b1f); stroke: none; }
+.hex-hp__frame .hex-glow__edge { stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-width: 0.5; stroke-opacity: 1; }
+.hex-hp__half .hex-glow__fill { fill: transparent; transition: fill 160ms ease; }
+.hex-hp__half .hex-glow__edge { stroke: var(--hex-text, #ededef); stroke-width: 0.45; stroke-opacity: 0.14; }
+.hex-sheet .hex-hp__svg.is-armed .hex-hp__half.is-selected .hex-glow__fill { fill: rgba(var(--guild-accent-rgb, 242, 153, 74), 0.08); }
+.hex-sheet .hex-hp__svg.is-armed .hex-hp__half.is-selected .hex-hp__label { fill: var(--hex-hi, #f5ad6b); }
+.hex-hp__ring-face { stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); }
 
-/* Preserve a visible focus indicator and the warm chosen-section cue. */
+/* A visible focus indicator stays. */
 .hex-sheet .hex-hp__svg .hex-hp__half:focus-visible .hex-glow__edge {
   stroke: var(--hex-text);
   stroke-width: 1.6;

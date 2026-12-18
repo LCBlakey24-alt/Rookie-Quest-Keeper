@@ -151,6 +151,7 @@ export default function PartyInventoryTab({ campaignId }) {
   const [editItem, setEditItem] = useState(null);
   const [saving, setSaving] = useState(false);
   const [savingCurrency, setSavingCurrency] = useState(false);
+  const [fundsOpen, setFundsOpen] = useState(false);
   const [grantOptions, setGrantOptions] = useState({});
   const [showShopBuilder, setShowShopBuilder] = useState(false);
   const [shopDraft, setShopDraft] = useState(EMPTY_SHOP_DRAFT);
@@ -343,19 +344,26 @@ export default function PartyInventoryTab({ campaignId }) {
   return (
     <section style={shellStyle} data-testid="party-inventory-tab">
       <header style={heroStyle}>
-        <div><p style={eyebrowStyle}>Inventory & Rewards</p><h2 style={titleStyle}>Party Loot</h2><p style={subtitleStyle}>Track shared treasure, build reward piles, create shop stock, and grant items directly into player sheets or NPC combat profiles.</p></div>
-        <div style={heroStatsStyle}><Stat label="Unclaimed Items" value={unclaimedItems.length} /><Stat label="Granted / Claimed" value={claimedItems.length} /><Stat label="Approx Value" value={`${totalValue} gp`} /></div>
+        <div><h2 style={titleStyle}>Party Loot</h2><p style={subtitleStyle}>Shared treasure and rewards. Grant items straight to a player sheet or NPC.</p></div>
+        {items.length > 0 && <div style={heroStatsStyle}><Stat label="Unclaimed Items" value={unclaimedItems.length} /><Stat label="Granted / Claimed" value={claimedItems.length} /><Stat label="Approx Value" value={`${totalValue} gp`} /></div>}
       </header>
 
       {refreshWarning && <div role="status" data-testid="party-inventory-refresh-warning" style={warningStyle}><AlertTriangle size={15} /><span>{refreshWarning}</span></div>}
 
-      <section style={currencyStyle}><div style={panelHeaderStyle}><h3 style={panelTitleStyle}><Coins size={18} /> Party Funds</h3><span style={mutedTextStyle}>Coins are stored separately from loot items.</span></div><div style={coinGridStyle}>{COINS.map(coin => <CoinBox key={coin.key} coin={coin} value={currency[coin.key] || 0} disabled={savingCurrency} onAdjust={adjustCurrency} onSet={(value) => updateCurrency({ [coin.key]: value })} />)}</div></section>
+      <section style={currencyStyle} data-testid="party-funds">
+        <div style={{ ...panelHeaderStyle, marginBottom: fundsOpen ? 12 : 0 }}>
+          <h3 style={panelTitleStyle}><Coins size={18} /> Party Funds</h3>
+          {!fundsOpen && <span style={coinSummaryStyle}>{COINS.map(coin => <span key={coin.key}><b>{currency[coin.key] || 0}</b> {coin.label}</span>)}</span>}
+          <button type="button" onClick={() => setFundsOpen(open => !open)} aria-expanded={fundsOpen} style={fundsToggleStyle} data-testid="party-funds-toggle">{fundsOpen ? 'Done' : 'Adjust funds'}</button>
+        </div>
+        {fundsOpen && <div style={coinGridStyle}>{COINS.map(coin => <CoinBox key={coin.key} coin={coin} value={currency[coin.key] || 0} disabled={savingCurrency} onAdjust={adjustCurrency} onSet={(value) => updateCurrency({ [coin.key]: value })} />)}</div>}
+      </section>
       <section style={actionRowStyle}><Button onClick={() => setShowAddItem(prev => !prev)} style={primaryButtonStyle}><Plus size={16} /> {showAddItem ? 'Hide Add Item' : 'Add Item'}</Button><Button onClick={() => setShowShopBuilder(prev => !prev)} style={secondaryButtonStyle}><Store size={16} /> {showShopBuilder ? 'Hide Shop Builder' : 'Rook Shop Builder'}</Button><Button onClick={() => loadInventory()} disabled={refreshing} style={secondaryButtonStyle}>{refreshing ? 'Refreshing…' : 'Refresh Inventory'}</Button></section>
 
       {showAddItem && <section style={panelStyle} data-testid="add-party-item-panel"><h3 style={panelTitleStyle}><Package size={18} /> Add party item</h3><ItemForm item={newItem} onChange={setNewItem} /><div style={formActionsStyle}><Button onClick={() => { setShowAddItem(false); setNewItem(EMPTY_ITEM); }} style={secondaryButtonStyle}><X size={15} /> Cancel</Button><Button onClick={addItem} disabled={saving} style={primaryButtonStyle}><Save size={15} /> {saving ? 'Saving…' : 'Save Item'}</Button></div></section>}
       {showShopBuilder && <ShopBuilder shop={shopDraft} setShop={setShopDraft} starterItem={shopStarterItem} setStarterItem={setShopStarterItem} starterItems={shopStarterItems} setStarterItems={setShopStarterItems} generatedItems={generatedShopItems} generateShopStock={generateShopStock} addStarterShopItem={addStarterShopItem} addGeneratedItemToLoot={addGeneratedItemToLoot} addAllGeneratedToLoot={addAllGeneratedToLoot} addingShopStock={addingShopStock} />}
 
-      {items.length === 0 ? <section style={emptyStyle}><Package size={44} /><h3>No party loot yet</h3><p>Add treasure, quest rewards, shop stock, scrolls, potions, magic items, or enemy gear. Then grant them to a player or equip an NPC for combat.</p></section> : <section style={itemGroupsStyle}>{groupedItems.map(group => <ItemGroup key={group.id} group={group} editingId={editingId} editItem={editItem} setEditingId={setEditingId} setEditItem={setEditItem} onUpdate={updateItem} onDelete={deleteItem} grantTargets={grantTargets} grantOptions={grantOptions} onGrantOptionChange={patchGrantOption} onGrant={grantItem} saving={saving} />)}</section>}
+      {items.length === 0 ? <section style={emptyStyle}><Package size={44} /><h3>No party loot yet</h3><p>Add an item above, or let Rook stock a shop.</p></section> : <section style={itemGroupsStyle}>{groupedItems.map(group => <ItemGroup key={group.id} group={group} editingId={editingId} editItem={editItem} setEditingId={setEditingId} setEditItem={setEditItem} onUpdate={updateItem} onDelete={deleteItem} grantTargets={grantTargets} grantOptions={grantOptions} onGrantOptionChange={patchGrantOption} onGrant={grantItem} saving={saving} />)}</section>}
     </section>
   );
 }
@@ -384,6 +392,8 @@ const currencyStyle = { background: rq.panel, border: `1px solid ${rq.line}`, pa
 const panelHeaderStyle = { display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 };
 const panelTitleStyle = { margin: 0, color: rq.text, fontSize: 16, fontWeight: 950, display: 'flex', gap: 8, alignItems: 'center' };
 const mutedTextStyle = { color: rq.muted, fontSize: 12 };
+const coinSummaryStyle = { display: 'flex', flexWrap: 'wrap', gap: '4px 12px', color: rq.muted, fontSize: 13, flex: '1 1 auto' };
+const fundsToggleStyle = { minHeight: 44, padding: '0 14px', background: 'transparent', border: `1px solid ${rq.line}`, color: rq.text, fontWeight: 800, cursor: 'pointer' };
 const coinGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 };
 const coinBoxStyle = { display: 'grid', gap: 8, background: rq.card, border: `1px solid ${rq.line}`, padding: 10, textAlign: 'center' };
 const miniButtonRowStyle = { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 };

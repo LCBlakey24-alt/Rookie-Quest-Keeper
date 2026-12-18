@@ -1,0 +1,16 @@
+/* The starting-level wheel: a button that opens a compact wheel under the
+   picker. Colours come from the guild tokens the creator already uses. */
+.starting-level-wheel { display: grid; gap: 8px; justify-items: start; }
+.starting-level-wheel__toggle {
+  min-height: 44px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 0.85rem; font-weight: 700;
+  color: var(--guild-text, #fff); background: transparent;
+  border: 1px solid var(--guild-line); box-shadow: var(--guild-control-glow);
+}
+.starting-level-wheel__toggle:focus-visible { outline: 3px solid var(--guild-h3); outline-offset: 2px; }
+.starting-level-wheel__stage { width: 100%; display: grid; justify-items: center; }
+.starting-level-wheel__stage > * { width: min(100%, 300px); }
+
+/* Keep the caption and tier note inside the centre hexagon. */
+.starting-level-wheel .guild-wheel.is-compact .guild-wheel__caption { font-size: 6.4px; letter-spacing: 0.14em; }
+.starting-level-wheel .guild-wheel__note { font-size: 6.4px; font-weight: 700; }

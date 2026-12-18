@@ -39,6 +39,12 @@ describe('lossless GM NPC editing', () => {
     expect(known.player_discovery_status).toBe('known');
   });
 
+  test('keeps the GM-written player summary through an edit round trip', () => {
+    const payload = prepareNpcSavePayload(createNpcDraft({ name: 'Mayor Thessaly', player_summary: 'Runs the town council.' }));
+    expect(payload.player_summary).toBe('Runs the town council.');
+    expect(createNpcDraft({ name: 'New NPC' }).player_summary).toBe('');
+  });
+
   test('editing a draft does not mutate the saved database record', () => {
     const draft = createNpcDraft(detailed);
     draft.stats.strength = 21;

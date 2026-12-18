@@ -1,18 +1,19 @@
 # Site visual review guide
 
-Use this guide to verify the current professional Keeper interface. Retired red, neon-pink, sunset/twilight, velvet and glow-heavy variants are not valid visual references.
+Use this guide to verify the current **Slate and Ember** interface (owner choice, 4 December 2026). [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) is authoritative. Earlier navy/gold and neon palettes are historical, not current visual references.
 
 ## Visual baseline
 
-- Background: deep navy `#071522`.
-- Deep navigation: `#050E18`.
-- Panels: `#0C2234`.
-- Raised cards: `#112A40`.
-- Primary action/accent: antique gold `#D6A84F`.
-- Supporting UI/focus: blue `#79BCE8`.
-- Main text: warm cream `#F7F1E7`, with explicit secondary and muted tiers.
+- Background: graphite `#111214`.
+- Wells and inputs: `#141517`.
+- Panels: `#1A1B1F` (campaign surfaces also use `#18191C`).
+- Raised cards: `#1F2024`.
+- Primary action/accent and focus: ember `#F2994A`.
+- Main text: off-white `#EDEDEF`; muted text `#9C9CA3`.
+- Inter headings and body; Cinzel is reserved for the wordmark.
 - Danger red is reserved for destructive/error states.
-- No neon pink, decorative gradients, fantasy glows, parchment, coffee, velvet or sunset borders.
+- Ordinary panels have faint neutral edges and no glow. Only chosen, primary and central controls may use restrained ember glow.
+- Wheels have a circular outer case and central hexagon; do not restore the superseded outer hexagonal case.
 - Page geometry belongs to the page/device layout, not to the global theme.
 
 ## Required device lanes
@@ -61,10 +62,14 @@ Prototype routes were retired and should not be reviewed or reintroduced.
 - Text does not shrink below comfortable reading/touch sizes to make a layout fit.
 - Inputs are at least 16px on phone where browser zoom behaviour matters.
 - Controls have practical touch targets on mobile/tablet.
-- Empty/loading/error states use the same navy system.
+- Empty/loading/error states use the same graphite system.
 - A failed refresh visibly reports stale/unavailable data instead of showing a believable empty state.
-- The dice roller uses the compact flat result experience; there is no cinematic 3D renderer.
-- Primary actions use antique gold; destructive actions use semantic danger red; warning amber and info blue keep their own meaning.
+- Dice use the current shared 3D experience, with accessible and reduced-motion alternatives. Do not restore the retired flat roller.
+- Primary actions use ember; destructive actions use semantic danger red; warning and information colours keep their meaning.
+
+## PDF review
+
+The approved V8 PDFs use white paper, Inter, graphite headings and restrained ember accents. Black-and-white exports, including continuation pages, must remain grayscale. Check real files for editable fields, long entries, equipment, notes space and print margins; see [the PDF handoff](CHARACTER_PDF_EXPORT_HANDOFF.md). Never use real private characters in public screenshots.
 
 ## Screenshots
 

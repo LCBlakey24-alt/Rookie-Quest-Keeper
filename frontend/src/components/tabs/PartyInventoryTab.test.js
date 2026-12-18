@@ -62,6 +62,8 @@ describe('PartyInventoryTab reliability', () => {
     apiClient.put.mockRejectedValue(new Error('offline'));
     render(<PartyInventoryTab campaignId="campaign-1" />);
 
+    // Funds show as a one-line summary until the GM chooses to adjust them.
+    fireEvent.click(await screen.findByTestId('party-funds-toggle'));
     const gpLabel = await screen.findByText('GP');
     const gpCard = gpLabel.closest('article');
     expect(gpCard).not.toBeNull();

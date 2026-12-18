@@ -1,5 +1,5 @@
 import {
-  OUTER_RADIUS, RING_INNER, RING_OUTER, SLOT, edgeLabelPoint, polarPoint, slotAngle, slotSegment, edgeTextRotation, fitFontSize, hexVertex, hexVertices, wedgeCentre, wedgePolygon,
+  CASE_RADIUS, circlePoints, wheelViewBox, OUTER_RADIUS, RING_INNER, RING_OUTER, SLOT, edgeLabelPoint, polarPoint, slotAngle, slotSegment, edgeTextRotation, fitFontSize, hexVertex, hexVertices, wedgeCentre, wedgePolygon,
 } from './hexGeometry';
 
 describe('the hexagon points up and down', () => {
@@ -87,5 +87,42 @@ describe('the round ring inside the hexagon', () => {
     const [x, y] = polarPoint(slotAngle(SLOT.RIGHT), 60);
     expect(x).toBeCloseTo(60);
     expect(y).toBeCloseTo(0);
+  });
+});
+
+describe('the round case', () => {
+  test('every point sits on the circle, starting at the top', () => {
+    const points = circlePoints(CASE_RADIUS);
+    expect(points[0]).toEqual([0, -CASE_RADIUS]);
+    expect(points.length).toBeGreaterThanOrEqual(72);
+    for (const [x, y] of points) expect(Math.hypot(x, y)).toBeCloseTo(CASE_RADIUS, 2);
+  });
+
+  test('it clears the ring and fits inside the drawing', () => {
+    expect(CASE_RADIUS).toBeGreaterThan(RING_OUTER);
+    const width = Number(wheelViewBox().split(' ')[2]);
+    expect(CASE_RADIUS * 2).toBeLessThan(width);
+  });
+});
+
+describe('the ruler notches', () => {
+  const { notchPaths, NOTCH_STEP, OUTER_WHEEL_RADIUS } = require('./hexGeometry');
+  const count = (d) => (d.match(/M/g) || []).length;
+
+  test('a notch every degree all the way round, longer at 5 and 30 degrees', () => {
+    const paths = notchPaths();
+    expect(NOTCH_STEP).toBe(1);
+    expect(count(paths.major)).toBe(12);
+    expect(count(paths.medium)).toBe(60);
+    expect(count(paths.minor) + 72).toBe(360 / NOTCH_STEP);
+  });
+
+  test('every notch sits between the case and the outer rim', () => {
+    const numbers = Object.values(notchPaths()).join('').match(/-?\d+(\.\d+)?/g).map(Number);
+    for (let i = 0; i < numbers.length; i += 2) {
+      const r = Math.hypot(numbers[i], numbers[i + 1]);
+      expect(r).toBeGreaterThan(CASE_RADIUS);
+      expect(r).toBeLessThan(OUTER_WHEEL_RADIUS);
+    }
   });
 });

@@ -14,7 +14,7 @@ describe('Guild Ledger public landing presentation', () => {
     expect(product).toContain('--landing-bg: var(--rq-bg-main, #0a2342)');
     expect(product).toContain('--landing-surface: var(--rq-bg-panel, #0a2342)');
     expect(product).toContain('--landing-card: var(--rq-card, #0a2342)');
-    expect(product).toContain('--landing-gold: var(--rq-primary, #f2892f)');
+    expect(product).toContain('--landing-gold: var(--rq-primary, var(--guild-c1))');
     expect(product).toContain('--landing-blue: var(--rq-secondary, #3C92E0)');
     expect(product).toContain('--landing-text: #ffffff');
     expect(css).not.toMatch(/#ff2daa|#ff4f81|#d84df1|#7357ff|#ff9542/i);
@@ -72,5 +72,18 @@ describe('Guild Ledger public landing presentation', () => {
     expect(product).toContain('width: auto !important');
     expect(product).toContain('#root .keeper-product-site .landing-character-folio strong');
     expect(product).toContain('-webkit-text-fill-color: #203040 !important');
+  });
+});
+
+
+describe('public install affordance', () => {
+  test('offers optional platform-specific install help without redirecting users', () => {
+    const page = read('../components/LandingPage.js');
+    const styles = read('./landingGuild.css');
+    expect(page).toContain('landing-install-guide');
+    expect(page).toContain('Android phone or tablet');
+    expect(page).toContain('iPhone or iPad');
+    expect(page).toContain('Desktop:');
+    expect(styles).toContain('.landing-install-guide summary');
   });
 });

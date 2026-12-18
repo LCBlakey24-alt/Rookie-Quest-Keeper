@@ -11,7 +11,7 @@ describe('Guild Ledger session workbench and navigation', () => {
     expect(source).toContain('className="campaign-home-workbench"');
     expect(source.indexOf('className="campaign-home-session-rail"'))
       .toBeLessThan(source.indexOf('className="campaign-home-workbench"'));
-    expect(source).toContain('className="campaign-home-focus-grid"');
+    expect(source).toContain('className="campaign-home-focus-grid campaign-home-focus-grid--compact"');
     expect(source).toContain('className="campaign-home-detail-grid"');
   });
 

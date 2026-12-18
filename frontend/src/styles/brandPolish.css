@@ -13,7 +13,7 @@
   --rook-inverse: #ffffff;
 
   /* Compatibility overrides for old role tokens declared in App.css. */
-  --rq-role-gm: var(--rq-accent-active, #7357ff);
+  --rq-role-gm: var(--rq-accent-active, #8a8b94);
   --rq-role-player: var(--rq-accent-primary, #eb3fe9);
   --rq-role-rook: var(--rq-accent-hover, #ff9542);
   --rq-role-homebrew: var(--rq-success, #187a62);
@@ -189,7 +189,7 @@
 .rq-auth-primary {
   width: 100%;
   padding: 14px;
-  background: var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542));
+  background: var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542));
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 10px;
   color: var(--rook-inverse);
@@ -264,7 +264,7 @@
   background: linear-gradient(90deg,
     transparent 0%,
     transparent 40%,
-    var(--rq-accent-active, #7357ff) 45%,
+    var(--rq-accent-active, #8a8b94) 45%,
     var(--rq-accent-primary, #eb3fe9) 50%,
     var(--rq-accent-hover, #ff9542) 55%,
     transparent 60%,
@@ -279,7 +279,7 @@
     from 0deg,
     transparent 0deg,
     transparent 60deg,
-    var(--rq-accent-active, #7357ff) 80deg,
+    var(--rq-accent-active, #8a8b94) 80deg,
     var(--rq-accent-primary, #eb3fe9) 90deg,
     var(--rq-accent-hover, #ff9542) 100deg,
     transparent 130deg,

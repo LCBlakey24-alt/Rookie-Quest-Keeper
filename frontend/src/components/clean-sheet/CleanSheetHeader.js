@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Edit3, Moon, Settings, Sun, TrendingUp } from 'lucide-react';
+import { Edit3, FileDown, Moon, Settings, Sun, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { restBlockReason } from '@/data/characterRestRules';
 import './CleanSheetHeaderCompact.css';
@@ -57,7 +57,7 @@ export function compactSubtitleParts(character, fallbackSubtitle) {
   return formatSubtitleParts(directParts);
 }
 
-export default function CleanSheetHeader({ character, subtitle, onEdit, onLevelUp, onShortRest, onLongRest, resting, levelUpReady = false }) {
+export default function CleanSheetHeader({ character, subtitle, onEdit, onLevelUp, onShortRest, onLongRest, onExportPdf, resting, levelUpReady = false }) {
   const [showOptions, setShowOptions] = useState(false);
   const subtitleParts = compactSubtitleParts(character, subtitle);
   const primaryLine = subtitleParts.slice(0, 2).join(' • ');
@@ -111,6 +111,11 @@ export default function CleanSheetHeader({ character, subtitle, onEdit, onLevelU
               <button type="button" role="menuitem" onClick={() => handleHeroAction(onEdit)}>
                 <Edit3 size={16} /> Edit Character
               </button>
+              {onExportPdf && (
+                <button type="button" role="menuitem" data-testid="clean-sheet-export-pdf" onClick={() => handleHeroAction(onExportPdf)}>
+                  <FileDown size={16} /> Export PDF
+                </button>
+              )}
               <button type="button" role="menuitem" onClick={() => setShowOptions(false)}>Cancel</button>
             </div>
           )}

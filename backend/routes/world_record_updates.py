@@ -1,4 +1,6 @@
 """Focused campaign-scoped update routes for core world-prep records."""
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from config import db
@@ -90,6 +92,8 @@ async def update_location_record(
 ):
     await verify_campaign_ownership(campaign_id, username)
     update_dict = {key: value for key, value in location_data.model_dump().items() if value is not None}
+    # Stamped so "recently edited" lists can find the place just worked on.
+    update_dict['updated_at'] = datetime.now(timezone.utc).isoformat()
     return await _scoped_update(
         db.locations,
         campaign_id=campaign_id,

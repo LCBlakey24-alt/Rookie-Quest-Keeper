@@ -59,7 +59,7 @@
 
 .player-quests-warning {
   padding: 10px 12px;
-  border: 1px solid rgba(255,45,170,.3);
+  border: 1px solid rgba(224, 126, 46,.3);
   border-left: 1px solid var(--rq-accent-primary);
   background: var(--rq-bg-panel);
   font-size: .82rem;

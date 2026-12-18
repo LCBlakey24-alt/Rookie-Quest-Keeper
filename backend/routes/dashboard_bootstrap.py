@@ -13,6 +13,7 @@ from utils.admin_identity import is_admin_username
 from routes.admin import merge_site_settings
 from routes.campaign_display import default_display_state
 from routes.homebrew import COLLECTION, CONTENT_TYPES
+from utils.seasonal_weather import calendar_forecast, current_forecast
 from utils.live_party import build_live_party_rows
 from utils.campaign_party_counts import count_campaign_characters
 from utils.auth import get_current_user
@@ -375,6 +376,10 @@ async def get_live_play_bootstrap(campaign_id: str, username: str = Depends(get_
         display_state_request,
     )
 
+    if calendar:
+        calendar['seasonal_forecast'] = current_forecast(
+            campaign.get('campaign_environment'), calendar_forecast(campaign_id, calendar)
+        )
     return {
         'campaign': campaign,
         'players': players,

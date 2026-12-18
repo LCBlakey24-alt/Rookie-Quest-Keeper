@@ -49,6 +49,8 @@ describe('Universal GM workspace never seeds another GM’s campaign lore', () =
       '../LiveSecondScreenDock.js',
       '../SecondScreenRemotePage.js',
       '../SecondScreenQuickRemote.js',
+      '../../NPCRelationshipWeb.js',
+      '../../dashboard/home/CreateCampaignDialog.js',
     ]) {
       expect(read(relative)).not.toMatch(namedCampaignContent);
     }

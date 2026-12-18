@@ -30,6 +30,7 @@ import EmptyState from '@/components/EmptyState';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
 import RookFormFillPanel from '@/components/RookFormFillPanel';
 import apiClient from '@/lib/apiClient';
+import { takePrepFocus } from '@/lib/prepFocus';
 
 const fontStack = 'var(--rq-body-font, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 
@@ -94,7 +95,14 @@ const emptyLocationForm = {
   description: '',
   notable_npcs: '',
   notes: '',
+  player_discovery_status: 'unknown',
+  player_summary: '',
 };
+
+const PARTY_DISCOVERY_OPTIONS = [
+  { id: 'unknown', label: 'Unknown — hidden from players' },
+  { id: 'known', label: 'Known — shown to players' },
+];
 
 const emptyPlaceForm = {
   name: '',
@@ -167,6 +175,13 @@ function LocationsTab({ campaignId }) {
   const [lastGenerated, setLastGenerated] = useState(null);
   const [generationType, setGenerationType] = useState('location');
   const [selectedLocationForPlace, setSelectedLocationForPlace] = useState('');
+  const [scrollToId, setScrollToId] = useState('');
+
+  useEffect(() => {
+    if (!scrollToId || loading) return;
+    document.querySelector(`[data-testid="location-card-${scrollToId}"]`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    setScrollToId('');
+  }, [scrollToId, loading]);
 
   useEffect(() => {
     fetchLocations();
@@ -176,7 +191,16 @@ function LocationsTab({ campaignId }) {
     try {
       setLoading(true);
       const response = await apiClient.get(`/campaigns/${campaignId}/locations`);
-      setLocations(Array.isArray(response.data) ? response.data : []);
+      const loaded = Array.isArray(response.data) ? response.data : [];
+      setLocations(loaded);
+      // A place picked in the campaign finder or an @mention: open its card.
+      const focusId = takePrepFocus(campaignId, 'location');
+      if (focusId && loaded.some(location => location.id === focusId)) {
+        setSearchTerm('');
+        setTypeFilter('all');
+        setExpandedLocations(prev => ({ ...prev, [focusId]: true }));
+        setScrollToId(focusId);
+      }
     } catch (error) {
       toast.error(error?.response?.data?.detail || 'Failed to load locations');
     } finally {
@@ -243,6 +267,8 @@ function LocationsTab({ campaignId }) {
       description: formData.description.trim(),
       notable_npcs: formData.notable_npcs.trim(),
       notes: formData.notes.trim(),
+      player_discovery_status: formData.player_discovery_status === 'known' ? 'known' : 'unknown',
+      player_summary: (formData.player_summary || '').trim(),
     };
 
     try {
@@ -268,6 +294,8 @@ function LocationsTab({ campaignId }) {
       description: location.description || '',
       notable_npcs: location.notable_npcs || '',
       notes: location.notes || '',
+      player_discovery_status: location.player_discovery_status === 'known' ? 'known' : 'unknown',
+      player_summary: location.player_summary || '',
     });
     setShowDialog(true);
   };
@@ -566,9 +594,12 @@ function LocationDialog({ campaignId, editingLocation, formData, setFormData, on
           <SelectField label="Type" testId="location-type-input" value={formData.location_type} onChange={(value) => setFormData({ ...formData, location_type: value })} options={LOCATION_TYPES} />
         </div>
         <p style={hintTextStyle}>{typeHint(formData.location_type)}</p>
-        <TextAreaField label="Description" testId="location-description-input" value={formData.description} onChange={(value) => setFormData({ ...formData, description: value })} minHeight={130} placeholder="What is this place? What would players notice or know?" />
+        <TextAreaField label="Description" testId="location-description-input" value={formData.description} onChange={(value) => setFormData({ ...formData, description: value })} minHeight={130} placeholder="What is this place? Private to you; players see only “What the party knows”." />
         <TextField label="Notable NPCs" testId="location-npcs-input" value={formData.notable_npcs} onChange={(value) => setFormData({ ...formData, notable_npcs: value })} placeholder="Names only or short notes. Full NPCs go in NPCs & Figures." />
         <TextAreaField label="GM notes" testId="location-notes-input" value={formData.notes} onChange={(value) => setFormData({ ...formData, notes: value })} placeholder="Secrets, hooks, changes, travel notes, hidden truths." />
+        <SelectField label="Party discovery" testId="location-discovery-input" value={formData.player_discovery_status === 'known' ? 'known' : 'unknown'} onChange={(value) => setFormData({ ...formData, player_discovery_status: value })} options={PARTY_DISCOVERY_OPTIONS} />
+        <TextAreaField label="What the party knows" testId="location-player-summary-input" value={formData.player_summary || ''} onChange={(value) => setFormData({ ...formData, player_summary: value })} placeholder="Shown to players once this place is known. Leave out anything they haven't learned." />
+        <p style={hintTextStyle}>Players see only the name, type and “What the party knows” of a known place. Description, notes and places of interest stay private.</p>
         <FormActions onCancel={onCancel} submitTestId="location-submit-btn" submitText={editingLocation ? 'Update Location' : 'Add Location'} />
       </form>
     </DialogContent>
@@ -665,7 +696,11 @@ function LocationCard({ location, isExpanded, isNewlyCreated, deletingLocation, 
             <h3 style={locationTitleStyle}>{location.name || 'Unnamed Location'}</h3>
             {isNewlyCreated && <span style={newBadgeStyle}><Check size={13} /> Just created</span>}
           </div>
-          <p style={typeTextStyle}>{typeLabel(location.location_type)}</p>
+          <p style={typeTextStyle}>
+            {typeLabel(location.location_type)}
+            {' · '}
+            <span data-testid={`location-discovery-${location.id}`}>{location.player_discovery_status === 'known' ? 'Known to party' : 'Unknown to party'}</span>
+          </p>
         </div>
         <div style={cardActionsStyle}>
           <Button data-testid={`edit-location-btn-${location.id}`} onClick={onEdit} style={iconButtonStyle}><Edit size={14} /></Button>
@@ -837,7 +872,7 @@ const dangerIconStyle = { ...iconButtonStyle, background: rq.panel, border: `1px
 const dangerMiniStyle = { ...iconButtonStyle, background: rq.panel, border: `1px solid ${rq.accent}` };
 const deleteConfirmStyle = { display: 'flex', alignItems: 'center', gap: 6, background: rq.panel, padding: 4 };
 const deleteTextStyle = { color: rq.text, fontSize: 11, fontWeight: 900 };
-const newBadgeStyle = { display: 'inline-flex', alignItems: 'center', gap: 4, background: 'rgba(124,203,255,0.10)', border: `1px solid ${rq.accent}`, color: rq.text, padding: '4px 7px', fontSize: 11, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.06em' };
+const newBadgeStyle = { display: 'inline-flex', alignItems: 'center', gap: 4, background: 'rgba(var(--guild-h3-rgb),0.10)', border: `1px solid ${rq.accent}`, color: rq.text, padding: '4px 7px', fontSize: 11, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.06em' };
 const descriptionStyle = { margin: 0, padding: 14, color: rq.soft, lineHeight: 1.5, borderBottom: `1px solid ${rq.line}` };
 const infoGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 0 };
 const infoBoxStyle = { padding: 14, borderBottom: `1px solid ${rq.line}`, borderRight: `1px solid ${rq.line}` };

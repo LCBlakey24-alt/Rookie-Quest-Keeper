@@ -15,9 +15,9 @@
 .player-dashboard-character-tools {
   min-height: 42px;
   padding: 7px 9px;
-  border: 1px solid rgba(255,45,170,.18);
+  border: 1px solid rgba(224, 126, 46,.18);
   border-radius: 5px;
-  background: #0C2234;
+  background: var(--guild-bg);
 }
 
 .player-dashboard-character-tools > span {
@@ -44,7 +44,7 @@
   flex: 0 0 54px;
   object-fit: cover;
   border-radius: 6px;
-  border: 1px solid rgba(255,45,170,.22);
+  border: 1px solid rgba(224, 126, 46,.22);
   background: #081B2A;
 }
 
@@ -65,7 +65,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 7px;
-  border: 1px solid rgba(255,45,170,.18);
+  border: 1px solid rgba(224, 126, 46,.18);
   border-radius: 4px;
   background: #081B2A;
   color: #FFFFFF;
@@ -75,7 +75,7 @@
 
 .player-dashboard-vital svg,
 .player-dashboard-character-tools svg {
-  color: #7CCBFF;
+  color: var(--guild-h3);
   flex: 0 0 auto;
 }
 

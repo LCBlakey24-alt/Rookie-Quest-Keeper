@@ -18,7 +18,7 @@
 .rq-brand-button-keeper {
   border-color: rgba(113, 201, 255, 0.72);
   background: #71c9ff;
-  color: #0a2342;
+  color: var(--guild-bg);
 }
 
 .rq-brand-button-keeper:hover,
@@ -73,7 +73,7 @@
   display: block;
   margin-bottom: 3px;
   color: rgba(247, 242, 232, 0.5);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -82,7 +82,7 @@
 .rq-keeper-wordmark h2 {
   margin: 0;
   color: var(--rq-brand-keeper);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(42px, 6vw, 72px);
   line-height: 0.95;
   letter-spacing: -0.045em;
@@ -131,7 +131,7 @@
 
 .rq-keeper-feature-list span {
   color: rgba(113, 201, 255, 0.55);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 11px;
 }
 
@@ -163,7 +163,7 @@
 
 .rq-brand-roadmap-heading h2 {
   margin: 9px 0 0;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(34px, 5vw, 52px);
   line-height: 1.05;
   letter-spacing: -0.04em;
@@ -192,12 +192,12 @@
   border: 1px solid rgba(247, 242, 232, 0.09);
   border-left: 2px solid var(--roadmap-accent);
   border-radius: 8px;
-  background: rgba(11, 28, 42, 0.48);
+  background: rgba(31, 32, 36, 0.48);
 }
 
 .rq-brand-roadmap-item.is-active {
   --roadmap-accent: var(--rq-brand-keeper);
-  background: linear-gradient(90deg, rgba(113, 201, 255, 0.08), rgba(11, 28, 42, 0.62) 44%);
+  background: linear-gradient(90deg, rgba(113, 201, 255, 0.08), rgba(31, 32, 36, 0.62) 44%);
   border-color: rgba(113, 201, 255, 0.2);
   border-left-color: var(--rq-brand-keeper);
 }
@@ -208,7 +208,7 @@
 
 .rq-brand-roadmap-number {
   color: rgba(247, 242, 232, 0.25);
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: 13px;
   letter-spacing: 0.08em;
 }
@@ -240,7 +240,7 @@
 
 .rq-brand-roadmap-titleline h3 {
   margin: 0;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--rq-font-display);
   font-size: clamp(22px, 3vw, 31px);
   line-height: 1.05;
 }

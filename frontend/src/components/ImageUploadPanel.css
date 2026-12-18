@@ -1,0 +1,53 @@
+.rq-artwork {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--guild-line);
+  border-radius: 8px;
+  background: var(--guild-panel);
+  color: var(--guild-text);
+  overflow-wrap: anywhere;
+}
+
+.rq-artwork__header, .rq-artwork__preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rq-artwork__header { flex-wrap: wrap; justify-content: space-between; }
+.rq-artwork__header > div { flex: 1 1 10rem; }
+.rq-artwork h4 { margin: 0; font-size: 0.875rem; }
+.rq-artwork p { margin: 4px 0 0; color: var(--guild-muted); font-size: 0.8125rem; }
+.rq-artwork p.rq-artwork__error { margin-top: 10px; color: var(--guild-text); }
+
+.rq-artwork button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--guild-line);
+  border-radius: 6px;
+  background: var(--guild-bg);
+  color: var(--guild-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.rq-artwork button svg { color: var(--guild-h2); }
+.rq-artwork button:focus-visible { outline: 2px solid var(--guild-focus-ring); outline-offset: 2px; }
+.rq-artwork button:disabled { opacity: 0.55; cursor: default; }
+.rq-artwork__preview {
+  margin-top: 12px;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--guild-bg);
+  color: var(--guild-muted);
+  font-size: 0.8125rem;
+}
+
+.rq-artwork__preview img { width: 58px; height: 58px; flex: none; object-fit: contain; }
+.rq-artwork__preview span { flex: 1; min-width: 0; }

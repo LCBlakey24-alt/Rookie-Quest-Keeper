@@ -68,7 +68,7 @@ class FakeDatabase:
         self.collections = {k: Collection(v) for k, v in data.items()}
 
     def __getitem__(self, name):
-        return self.collections.get(name, Collection([]))
+        return self.collections.setdefault(name, Collection([]))
 
     def __getattr__(self, name):
         return self[name]
@@ -138,6 +138,33 @@ def test_other_member_export_isolated_from_admin_data():
     assert [x['id'] for x in data['records']['player_characters']] == ['pc2', 'pc3']
     assert [x['id'] for x in data['campaigns_created']] == ['campaign2']
     assert 'My private notes' not in str(data)
+
+
+def test_export_uses_owner_fields_and_only_the_users_part_of_moderated_records():
+    db = sample_db()
+    db.player_characters.docs.extend([
+        {'id': 'other', 'username': 'keeper1', 'created_by': 'keeper1'},
+        {'id': 'unassigned', 'created_by': 'keeper1'},
+    ])
+    db.player_notes.docs.append({'user_id': 'member2', 'username': 'keeper1', 'id': 'conflict'})
+    db.journal_entries.docs.extend([
+        {'user_id': 'keeper1', 'id': 'mine'},
+        {'user_id': 'member2', 'id': 'theirs'},
+    ])
+    db.improvement_feedback.docs.append({
+        'username': 'keeper1', 'message': 'my feedback', 'admin_notes': 'staff only',
+        'future_internal_field': 'staff only',
+    })
+    db.reviews.docs.append({
+        'username': 'keeper1', 'comment': 'my review', 'moderated_by': 'moderator',
+    })
+    with patch.object(auth, 'db', db):
+        records = asyncio.run(auth.build_personal_data_export('keeper1'))['records']
+    assert [c['id'] for c in records['player_characters']] == ['pc1']
+    assert [n['id'] for n in records['player_notes']] == ['note1']
+    assert [j['id'] for j in records['journal_entries']] == ['mine']
+    assert records['improvement_feedback'] == [{'username': 'keeper1', 'message': 'my feedback'}]
+    assert records['reviews'] == [{'username': 'keeper1', 'comment': 'my review'}]
 
 
 def test_oversize_export_fails_instead_of_silently_truncating_records():

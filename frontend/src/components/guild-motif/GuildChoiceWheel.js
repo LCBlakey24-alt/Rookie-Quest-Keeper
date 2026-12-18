@@ -3,12 +3,15 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import '@/styles/guildTokens.css';
 import { angleStep, fitRingLabels, optionAtTop, pointerAngle, readsUpsideDown, rotationForOption } from './choiceWheel';
 import { GLIDE_EASING, addSpinSample, glideDuration, releaseVelocity, spinTarget, startSpinSamples } from './wheelSpin';
+import WheelNotches from '@/components/hex-sheet/WheelNotches';
 import { playDialTick } from '@/components/hex-sheet/dialSound';
 import './GuildChoiceWheel.css';
 
-const R = 100;
-const RING_OUTER = 84; // inside the hexagon's flat sides (86.6)
+const CASE_RADIUS = 88; // the round case, matching the sheet wheels
+const RING_OUTER = 84; // inside the round case
 const RING_INNER = 56;
+// Where the inner roll-mode words sit, mid-way across the inner ring (25-47).
+const INNER_LABEL_RADIUS = 36;
 const LABEL_RADIUS = 70;
 const DRAG_THRESHOLD = 6;
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -34,7 +37,7 @@ function buzz() {
 }
 
 /**
- * A choice wheel: the options sit on a ring inside the hexagon and the one
+ * A choice wheel: the options sit on a ring inside a round case and the one
  * resting under the pointer at the top is selected. Drag the ring round,
  * tap a segment, or use the arrow keys. Ring labels turn with the ring: full
  * names sized to fit their wedge, so a wheel with more options (homebrew or
@@ -69,9 +72,13 @@ export default function GuildChoiceWheel({
   options, value, onChange, label, caption, onConfirm,
   disabledIds = [], centreText, centreNote, confirmLabel = 'CONFIRM', confirmAria, compact = false, tickOnTurn = false,
   innerOptions = [], innerValue, onInnerChange, confirmTestId = 'guild-choice-wheel-confirm',
+  maxFlickVelocity = null,
 }) {
   const count = options.length;
   const step = 360 / Math.max(1, count);
+  // Few options, or very short labels (levels, scores): labels stay upright
+  // (see the ring below).
+  const uprightLabels = count <= 9 || options.every((option) => String(option.short || option.label || '').length <= 3);
   // Ring labels: a wheel's own short label where it gives one (dice sizes,
   // spell levels), otherwise the full name sized to fit its wedge.
   const ringLabels = useMemo(() => fitRingLabels(
@@ -223,7 +230,15 @@ export default function GuildChoiceWheel({
       svgRef.current.releasePointerCapture?.(event.pointerId);
       setDragging(false);
       // Carry on with the flick's speed, then lock on the wedge it stops at.
-      const target = spinTarget(rotationRef.current, state.start, releaseVelocity(state.samples, clock()), step);
+      // Dice wheels have narrow wedges: a fast phone swipe used to coast
+      // several entire revolutions after release, making the selected die
+      // appear to jump backwards. Limit post-release inertia for callers that
+      // opt in; finger-tracked rotation remains unrestricted and continuous.
+      const rawVelocity = releaseVelocity(state.samples, clock());
+      const velocity = Number.isFinite(maxFlickVelocity) && maxFlickVelocity > 0
+        ? Math.max(-maxFlickVelocity, Math.min(maxFlickVelocity, rawVelocity))
+        : rawVelocity;
+      const target = spinTarget(rotationRef.current, state.start, velocity, step);
       setGlideMs(glideDuration(rotationRef.current, target));
       const targetIndex = optionAtTop(target, count);
       commit(targetIndex, target, tickOnTurn && targetIndex === state.lastIndex);
@@ -264,8 +279,8 @@ export default function GuildChoiceWheel({
       <svg
         ref={svgRef}
         className={`guild-wheel__svg${dragging ? ' is-dragging' : ''}`}
-        viewBox="-91 -104 182 208"
-        data-hex-radius={R}
+        viewBox="-97 -97 194 194"
+        data-hex-radius={CASE_RADIUS}
         role="radiogroup"
         tabIndex={0}
         aria-label={`${label}: turn the wheel or use the arrow keys`}
@@ -285,15 +300,13 @@ export default function GuildChoiceWheel({
         <defs>
           {/* Soft light just inside an edge: a blurred stroke clipped to its own shape, so nothing spills outside. */}
           <filter id={`${uid}-blur`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.6" /></filter>
-          <clipPath id={`${uid}-case`}><polygon points={hexPoints(R)} /></clipPath>
+          <clipPath id={`${uid}-case`}><circle r={CASE_RADIUS} /></clipPath>
           <clipPath id={`${uid}-core`}><polygon points={hexPoints(coreRadius)} /></clipPath>
-          {options.map((option, index) => (
-            <clipPath key={option.id} id={`${uid}-seg-${index}`}><path d={segmentPath(index, step)} /></clipPath>
-          ))}
+          <filter id={`${uid}-line`} filterUnits="userSpaceOnUse" x="-110" y="-110" width="220" height="220"><feGaussianBlur stdDeviation="1.6" /></filter>
         </defs>
-        <polygon className="guild-wheel__case" points={hexPoints(R)} />
-        <polygon className="guild-wheel__glow guild-wheel__glow--case" points={hexPoints(R)} clipPath={`url(#${uid}-case)`} filter={`url(#${uid}-blur)`} />
-        <circle className="guild-wheel__rim" cx="0" cy="0" r={RING_OUTER} />
+        <circle className="guild-wheel__case" r={CASE_RADIUS} />
+        <circle className="guild-wheel__glow guild-wheel__glow--case" r={CASE_RADIUS} clipPath={`url(#${uid}-case)`} filter={`url(#${uid}-blur)`} />
+        <WheelNotches />
         <g className="guild-wheel__ring" style={{ transform: `rotate(${rotation}deg)`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}>
           {options.map((option, index) => {
             const [lx, ly] = polar(index * step, LABEL_RADIUS);
@@ -313,12 +326,33 @@ export default function GuildChoiceWheel({
                 onClick={() => commit(index)}
               >
                 <path className="guild-wheel__face" d={segmentPath(index, step)} />
-                {/* Light blue inside every wedge; orange inside the one at the top. */}
-                <path className="guild-wheel__glow" d={segmentPath(index, step)} clipPath={`url(#${uid}-seg-${index})`} filter={`url(#${uid}-blur)`} />
-                <path className="guild-wheel__edge" d={segmentPath(index, step)} />
-                {/* Printed on the ring: the label turns with its segment, and
-                    flips on the lower half so it always reads upright. */}
-                <g transform={`rotate(${index * step + (readsUpsideDown(index * step + rotation) ? 180 : 0)} ${lx} ${ly})`} aria-hidden="true">
+                {/* A short arc along the rim of the option under the pointer;
+                    hidden unless a page's styles show it. */}
+                <path className="guild-wheel__mark" d={(() => { const [mx, my] = polar(index * step - step / 2 + 1.5, RING_OUTER - 1.5); const [nx, ny] = polar(index * step + step / 2 - 1.5, RING_OUTER - 1.5); return `M ${mx} ${my} A ${RING_OUTER - 1.5} ${RING_OUTER - 1.5} 0 0 1 ${nx} ${ny}`; })()} aria-hidden="true" />
+                {(() => {
+                  // No wedges and no ring (owner decision, 18 Nov 2026): a
+                  // single line after each option, glowing on both sides.
+                  // The transparent face above is the option's tap area.
+                  const [ax, ay] = polar(index * step + step / 2, RING_INNER + 2);
+                  const [bx, by] = polar(index * step + step / 2, RING_OUTER - 2);
+                  return (
+                    <g aria-hidden="true">
+                      <line className="guild-wheel__divider-glow" x1={ax} y1={ay} x2={bx} y2={by} filter={`url(#${uid}-line)`} />
+                      <line className="guild-wheel__divider" x1={ax} y1={ay} x2={bx} y2={by} />
+                    </g>
+                  );
+                })()}
+                {/* Wheels with few options (dice, scores, levels) keep every
+                    label upright: it turns back as the ring turns. Crowded
+                    wheels print the label along its segment, flipped on the
+                    lower half so it never reads upside down. */}
+                <g
+                  className={uprightLabels ? 'guild-wheel__upright' : undefined}
+                  {...(uprightLabels
+                    ? { style: { transform: `rotate(${-rotation}deg)`, transformOrigin: `${lx}px ${ly}px`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) } }
+                    : { transform: `rotate(${index * step + (readsUpsideDown(index * step + rotation) ? 180 : 0)} ${lx} ${ly})` })}
+                  aria-hidden="true"
+                >
                   {option.image && (
                     <image
                       className="guild-wheel__die-image"
@@ -373,7 +407,6 @@ export default function GuildChoiceWheel({
         {hasInnerRing && (
           <g className="guild-wheel__inner-modes" aria-label="Roll mode">
             {innerOptions.map((mode, index) => {
-              const [mx, my] = polar(index * (360 / innerOptions.length), 36);
               const chosen = mode.id === innerValue;
               return (
                 <g
@@ -410,9 +443,36 @@ export default function GuildChoiceWheel({
                   }}
                 >
                   <path d={segmentPath(index, 360 / innerOptions.length, 47, 25)} />
-                  <text x={mx} y={my} textAnchor="middle" dominantBaseline="central" aria-hidden="true">
-                    {mode.short || mode.label}
-                  </text>
+                  {(() => {
+                    const [ax, ay] = polar(index * (360 / innerOptions.length) + 180 / innerOptions.length, 27);
+                    const [bx, by] = polar(index * (360 / innerOptions.length) + 180 / innerOptions.length, 45);
+                    return (
+                      <g aria-hidden="true">
+                        <line className="guild-wheel__divider-glow" x1={ax} y1={ay} x2={bx} y2={by} filter={`url(#${uid}-line)`} />
+                        <line className="guild-wheel__divider" x1={ax} y1={ay} x2={bx} y2={by} />
+                      </g>
+                    );
+                  })()}
+                  {(() => {
+                    // The word follows its own arc so a full word such as
+                    // "Disadvantage" fits the narrow ring without crossing the
+                    // centre. Arcs in the lower half run the other way, so
+                    // every word reads left to right.
+                    const centre = index * (360 / innerOptions.length);
+                    const half = Math.min(54, 180 / innerOptions.length - 6);
+                    const lower = Math.cos((centre * Math.PI) / 180) < 0;
+                    const from = polar(lower ? centre + half : centre - half, INNER_LABEL_RADIUS);
+                    const to = polar(lower ? centre - half : centre + half, INNER_LABEL_RADIUS);
+                    const arcId = `${uid}-mode-${index}`;
+                    return (
+                      <>
+                        <path id={arcId} d={`M ${from[0]} ${from[1]} A ${INNER_LABEL_RADIUS} ${INNER_LABEL_RADIUS} 0 0 ${lower ? 0 : 1} ${to[0]} ${to[1]}`} fill="none" stroke="none" />
+                        <text className="guild-wheel__inner-word" dominantBaseline="central" aria-hidden="true">
+                          <textPath href={`#${arcId}`} startOffset="50%" textAnchor="middle">{mode.short || mode.label}</textPath>
+                        </text>
+                      </>
+                    );
+                  })()}
                 </g>
               );
             })}

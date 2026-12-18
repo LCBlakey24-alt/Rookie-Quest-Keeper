@@ -27,3 +27,14 @@ test('does not show every creature before searching', () => {
   render(<QuickBestiaryCombatPicker onAdd={jest.fn()} />);
   expect(screen.queryByRole('button', { name: /Add Goblin to combat/ })).not.toBeInTheDocument();
 });
+
+test('keeps the SRD defences and legendary actions a GM needs mid-fight', () => {
+  const onAdd = jest.fn();
+  render(<QuickBestiaryCombatPicker onAdd={onAdd} />);
+  fireEvent.change(screen.getByPlaceholderText(/Search goblin/i), { target: { value: 'Skeleton' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add Skeleton to combat' }));
+  const added = onAdd.mock.calls[0][0];
+  expect(JSON.stringify(added.damage_vulnerabilities)).toMatch(/bludgeoning/i);
+  expect(JSON.stringify(added.damage_immunities)).toMatch(/poison/i);
+  expect(Array.isArray(added.legendary_actions)).toBe(true);
+});

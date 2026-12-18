@@ -8,8 +8,8 @@ from utils.account_profile import public_account_profile
 from utils.admin_identity import USERNAME_UNAVAILABLE, username_is_available
 from utils.site_settings import require_signups_enabled
 from utils.auth import (
-    get_current_user, hash_password, verify_password, create_token, session_version,
-    get_ai_consent_status,
+    get_current_user, hash_password, verify_password, create_token, create_user_token, session_version,
+    get_ai_consent_status, validate_new_password,
 )
 from models import (
     UserRegister, UserLogin, TokenResponse, ForgotPasswordRequest,
@@ -20,6 +20,7 @@ import uuid
 import secrets
 import re
 from pymongo.errors import DuplicateKeyError
+from starlette.concurrency import run_in_threadpool
 from datetime import datetime, timezone, timedelta, date
 import json
 from fastapi.responses import JSONResponse
@@ -27,6 +28,7 @@ import resend
 from utils.ws_session import end_live_sessions
 from utils.campaign_cleanup_scope import (
     CAMPAIGN_SWEEP_EXCLUSIONS,
+    PERSONAL_CAMPAIGN_REFERENCES,
     USER_HOMEBREW_CAMPAIGN_REFERENCES,
     USER_PLAYTEST_CAMPAIGN_REFERENCES,
 )
@@ -85,6 +87,8 @@ async def update_rook_ai_consent(
 USER_OWNED_COLLECTIONS = [
     'player_characters',
     'player_journal',
+    # Character journals are written here (routes/characters.py), not to player_journal.
+    'journal_entries',
     'player_notes',
     'player_handouts',
     'session_recaps',
@@ -220,7 +224,7 @@ async def cleanup_user_account(username: str) -> dict:
         # Personal player notes and journals remain personal; only their live
         # campaign link is removed so they cannot point at a deleted campaign id.
         now = datetime.now(timezone.utc).isoformat()
-        for collection_name in ('player_notes', 'player_journal'):
+        for collection_name in PERSONAL_CAMPAIGN_REFERENCES:
             await db[collection_name].update_many(
                 {'campaign_id': {'$in': campaign_ids}},
                 {'$set': {'campaign_id': None, 'updated_at': now}}
@@ -262,10 +266,12 @@ async def register(user_data: UserRegister):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
 
     stem = requested_username or username_stem_from_email(normalized_email)
+    # bcrypt takes ~100ms by design; keep it off the event loop.
+    password_hash = await run_in_threadpool(hash_password, user_data.password)
     user_doc = {
         'id': str(uuid.uuid4()),
         'email': normalized_email,
-        'password_hash': hash_password(user_data.password),
+        'password_hash': password_hash,
         'password_login_enabled': True,
         'created_at': datetime.now(timezone.utc).isoformat(),
     }
@@ -316,10 +322,13 @@ async def login(user_data: UserLogin):
         if user:
             break
 
-    if not user or not verify_password(user_data.password, user['password_hash']):
+    password_matches = bool(user) and await run_in_threadpool(
+        verify_password, user_data.password, user['password_hash']
+    )
+    if not password_matches:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     
-    token = create_token(user['username'], session_version(user))
+    token = create_user_token(user)
     return TokenResponse(token=token, username=user['username'], email=user.get('email'))
 
 
@@ -421,6 +430,8 @@ async def forgot_password(request: ForgotPasswordRequest):
 @router.post("/auth/reset-password")
 async def reset_password(request: ResetPasswordRequest):
     """Reset password using token"""
+    # A password outside bcrypt's byte limit must leave the recovery link usable.
+    validate_new_password(request.new_password)
     # Consume the token atomically: overlapping requests cannot both reset it.
     reset_record = await db.password_resets.find_one_and_delete({'token': request.token})
     
@@ -431,7 +442,7 @@ async def reset_password(request: ResetPasswordRequest):
     if datetime.now(timezone.utc) > expires_at:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired")
     
-    password_hash = hash_password(request.new_password)
+    password_hash = await run_in_threadpool(hash_password, request.new_password)
     # Bumping token_version signs out every existing session for this account.
     # Older accounts may store it as a string (or omit it). Convert and bump
     # in one atomic update so concurrent password changes cannot reuse a
@@ -470,10 +481,13 @@ async def reset_password(request: ResetPasswordRequest):
 async def change_password(request: ChangePasswordRequest, current_username: str = Depends(get_current_user)):
     """Change password for authenticated user"""
     user = await db.users.find_one({'username': current_username})
-    if not user or not verify_password(request.current_password, user['password_hash']):
+    password_ok = bool(user) and await run_in_threadpool(
+        verify_password, request.current_password, user['password_hash']
+    )
+    if not password_ok:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Current password is incorrect")
-    
-    new_hash = hash_password(request.new_password)
+
+    new_hash = await run_in_threadpool(hash_password, request.new_password)
     # Sign out every other session (stolen or forgotten devices) by bumping the
     # session version, and hand this device a fresh token so it stays signed in.
     new_version = session_version(user) + 1
@@ -494,7 +508,7 @@ async def change_password(request: ChangePasswordRequest, current_username: str 
 
     return {
         "message": "Password changed successfully",
-        "token": create_token(current_username, new_version),
+        "token": create_user_token(user, new_version),
     }
 
 
@@ -511,14 +525,29 @@ async def get_me(current_username: str = Depends(get_current_user)):
 # impersonate them. This list is deliberately allowlisted: site-wide audit,
 # campaign memberships, other players' rosters, invites and admin records are
 # not personal exports even if their campaign happens to be GM-owned.
-PERSONAL_EXPORT_COLLECTIONS = (
-    'player_characters', 'player_notes', 'player_journal', 'player_handouts',
-    'session_recaps', 'user_rulesets', 'user_playtest_packs',
-    'user_playtest_content', 'user_races', 'user_classes', 'user_subclasses',
-    'user_backgrounds', 'user_feats', 'user_spells', 'user_magic_items',
-    'user_npcs', 'user_monsters', 'user_custom_rules', 'homebrew_items',
-    'character_templates', 'improvement_feedback', 'reviews', 'ai_usage',
-)
+# Match each route's ownership key. A creator can be a GM working on
+# someone else's behalf, so created_by is never sufficient for export.
+PERSONAL_EXPORT_OWNERS = {
+    **dict.fromkeys((
+        'player_characters', 'journal_entries', 'session_recaps',
+        'user_rulesets', 'user_playtest_packs', 'user_playtest_content',
+        'user_races', 'user_classes', 'user_subclasses', 'user_backgrounds',
+        'user_feats', 'user_spells', 'user_magic_items', 'user_npcs',
+        'user_monsters', 'user_custom_rules', 'homebrew_items',
+    ), ('user_id',)),
+    **dict.fromkeys((
+        'player_handouts', 'improvement_feedback', 'reviews', 'ai_usage',
+    ), ('username',)),
+    # Some older personal notes use username instead of user_id.
+    'player_notes': ('user_id', 'username'),
+    'player_journal': ('user_id', 'username'),
+}
+# Staff and moderation data may share a document with the user's submission.
+PERSONAL_EXPORT_FIELDS = {
+    'improvement_feedback': ('id', 'username', 'category', 'area', 'title',
+                             'message', 'page_path', 'priority', 'created_at'),
+    'reviews': ('id', 'username', 'rating', 'comment', 'created_at'),
+}
 PERSONAL_EXPORT_ROW_LIMIT = 2000
 PERSONAL_EXPORT_BYTE_LIMIT = 10 * 1024 * 1024
 PERSONAL_EXPORT_EXCLUDED_KEYS = {
@@ -526,6 +555,7 @@ PERSONAL_EXPORT_EXCLUDED_KEYS = {
     'reset_token', 'token', 'token_hash', 'access_token', 'refresh_token',
     'jwt', 'jwt_secret', 'api_key', 'secret', 'client_secret',
     'authorization', 'google_sub', 'stripe_secret_key',
+    'admin_notes', 'moderated_by', 'shared_with',
 }
 
 
@@ -552,11 +582,15 @@ def record_owned_by_user(record: dict, username: str) -> bool:
     also appears as created_by. A person's exported data cannot include
     another person's own character just because they joined that campaign.
     """
+    has_owner = False
     for key in ('user_id', 'username', 'owner_id'):
         value = record.get(key)
-        if value is not None and str(value).strip() and str(value) != username:
+        if value is None or value == '':
+            continue
+        if value != username:
             return False
-    return True
+        has_owner = True
+    return has_owner
 
 
 async def build_personal_data_export(username: str) -> dict:
@@ -593,15 +627,13 @@ async def build_personal_data_export(username: str) -> dict:
         raise HTTPException(status_code=413, detail='Export exceeds automatic download limits. Contact support for an assisted data request.')
     export['campaigns_created'] = redact_personal_export(owned)
 
-    owner_filter = {'$or': [
-        {'user_id': username},
-        {'username': username},
-        {'owner_id': username},
-        {'created_by': username},
-    ]}
-    for collection_name in PERSONAL_EXPORT_COLLECTIONS:
+    for collection_name, owner_keys in PERSONAL_EXPORT_OWNERS.items():
+        owner_filter = {'$or': [{key: username} for key in owner_keys]}
+        projection = {'_id': 0}
+        if collection_name in PERSONAL_EXPORT_FIELDS:
+            projection.update(dict.fromkeys(PERSONAL_EXPORT_FIELDS[collection_name], 1))
         records = await db[collection_name].find(
-            owner_filter, {'_id': 0}
+            owner_filter, projection
         ).to_list(length=PERSONAL_EXPORT_ROW_LIMIT + 1)
         if len(records) > PERSONAL_EXPORT_ROW_LIMIT:
             raise HTTPException(status_code=413, detail='Export exceeds automatic download limits. Contact support for an assisted data request.')

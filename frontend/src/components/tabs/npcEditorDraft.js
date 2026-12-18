@@ -5,6 +5,7 @@ const STRING_FIELDS = [
   'alignment', 'appearance', 'personality', 'backstory', 'role',
   'location', 'notes', 'speed', 'armor', 'size', 'senses', 'languages',
   'mechanics_status', 'canon_status', 'statblock_source', 'statblock_notes',
+  'player_summary',
 ];
 const LIST_FIELDS = [
   'skills', 'saving_throws', 'damage_resistances', 'damage_immunities',

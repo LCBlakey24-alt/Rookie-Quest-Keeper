@@ -109,8 +109,17 @@ function equipmentIndexes(items = []) {
   return { armorIndex, shieldIndex, weaponIndexes };
 }
 
-function unarmoredAcForClass(className, abilities, hasShield) {
+/** Draconic Bloodline (2014) or Draconic Sorcery (2024) sorcerers. */
+export function isDraconicSorcerer(className = '', subclass = '') {
+  return className === 'Sorcerer' && /draconic/i.test(String(subclass || ''));
+}
+
+function unarmoredAcForClass(className, abilities, hasShield, { subclass = '', edition = '2014' } = {}) {
   const dexMod = abilityMod(abilities?.dexterity);
+  // Draconic Resilience: 13 + DEX (2014) or 10 + DEX + CHA (2024) without armour.
+  if (isDraconicSorcerer(className, subclass)) {
+    return String(edition) === '2024' ? 10 + dexMod + abilityMod(abilities?.charisma) : 13 + dexMod;
+  }
   if (className === 'Monk' && !hasShield) {
     return 10 + dexMod + abilityMod(abilities?.wisdom);
   }
@@ -127,6 +136,8 @@ export function buildFullBuilderEquipmentState({
   backgroundEquipment = [],
   abilities = {},
   fightingStyle = '',
+  subclass = '',
+  edition = '2014',
 } = {}) {
   const sourceLabels = selectedStartingEquipmentLabels({
     className,
@@ -152,7 +163,7 @@ export function buildFullBuilderEquipmentState({
   const mainHand = weaponIndexes.length ? items[weaponIndexes[0]] : null;
   const offHand = shield || (weaponIndexes.length > 1 ? items[weaponIndexes[1]] : null);
   const dexMod = abilityMod(abilities?.dexterity);
-  const unarmoredAc = unarmoredAcForClass(className, abilities, Boolean(shield));
+  const unarmoredAc = unarmoredAcForClass(className, abilities, Boolean(shield), { subclass, edition });
 
   let armorClass = calculateArmorAc({
     armor,
@@ -184,4 +195,27 @@ export function buildFullBuilderEquipmentState({
       offHand: itemName(offHand),
     },
   };
+}
+
+/**
+ * Armour Class for a finished creator payload, from its equipped armour and
+ * shield and its final ability scores. Used after level choices (ASIs, a
+ * subclass) change the scores the creator first worked from.
+ */
+export function armorClassForPayload(payload = {}) {
+  const equipped = payload?.equipped || {};
+  const armor = equipped.armor || null;
+  const shield = equipped.shield || null;
+  const abilities = {
+    dexterity: payload.dexterity,
+    wisdom: payload.wisdom,
+    constitution: payload.constitution,
+    charisma: payload.charisma,
+  };
+  const edition = payload.rules_edition || payload.edition || '2014';
+  const unarmoredAc = unarmoredAcForClass(payload.character_class, abilities, Boolean(shield), { subclass: payload.subclass, edition });
+  let armorClass = calculateArmorAc({ armor, shield, dexMod: abilityMod(abilities.dexterity), unarmoredAc });
+  const defense = (payload.class_features || []).some((feature) => /fighting style:\s*defen[cs]e/i.test(String(feature?.name || feature || '')));
+  if (armor && defense) armorClass += 1;
+  return armorClass;
 }

@@ -47,12 +47,30 @@ def extract_json_object(raw: str) -> Dict[str, Any]:
     return json.loads(cleaned[start:end])
 
 
+def is_blank_value(value: Any) -> bool:
+    """True for values a GM has not filled in yet."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    if isinstance(value, (list, tuple, set, dict)):
+        return len(value) == 0
+    return False
+
+
 def sanitize_form_fill_suggestions(request: RookFormFillRequest, raw_suggestions: Any) -> Dict[str, Any]:
-    """Keep only form-declared fields and enforce declared choices exactly."""
+    """Keep only form-declared fields and enforce declared choices exactly.
+
+    With ``only_empty`` set, fields the GM already filled are dropped too, so
+    a "fill the blanks" request can never overwrite their text.
+    """
     if not isinstance(raw_suggestions, dict):
         return {}
 
     allowed = {field.name: field for field in request.fields if field.name}
+    if request.only_empty:
+        current = request.current_values or {}
+        allowed = {name: field for name, field in allowed.items() if is_blank_value(current.get(name))}
     sanitized: Dict[str, Any] = {}
     for key, value in raw_suggestions.items():
         if key not in allowed:
@@ -73,6 +91,7 @@ def build_form_fill_system_message(
     campaign_context: str = '',
     edition_context: str = '',
     player_facing: bool = False,
+    only_empty: bool = False,
 ) -> str:
     """Build one authoritative shared-brain prompt for review-first form drafting."""
     context_label = 'PUBLIC PLAYER CAMPAIGN CONTEXT' if player_facing else 'SAVED GM CAMPAIGN CONTEXT'
@@ -85,7 +104,13 @@ def build_form_fill_system_message(
         f'- Only use keys from this allowed field list: {field_names}.\n'
         '- Respect supplied field choices exactly.\n'
         '- Leave a field out when there is no useful, supported suggestion.\n'
-        '- Return this JSON shape only: '
+        + (
+            '- FILL-THE-BLANKS MODE: the allowed fields are the empty ones. Keep every '
+            'suggestion consistent with the values the GM already filled in, and do not '
+            'restate, contradict or replace them.\n'
+            if only_empty else ''
+        )
+        + '- Return this JSON shape only: '
         '{"summary":"short explanation","suggestions":{"field_name":"suggested value"}}',
     ]
     if campaign_context.strip():
@@ -128,8 +153,14 @@ async def rook_form_fill(request: RookFormFillRequest, username: str = Depends(g
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail='AI key not configured')
 
     field_names = [field.name for field in request.fields if field.name]
+    if request.only_empty:
+        current = request.current_values or {}
+        field_names = [name for name in field_names if is_blank_value(current.get(name))]
     if not field_names:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='At least one field is required')
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Every box is already filled in.' if request.only_empty else 'At least one field is required',
+        )
 
     campaign_context = ''
     edition_context = ''
@@ -149,6 +180,7 @@ async def rook_form_fill(request: RookFormFillRequest, username: str = Depends(g
         campaign_context=campaign_context,
         edition_context=edition_context,
         player_facing=player_facing,
+        only_empty=request.only_empty,
     )
     fields_payload = [field.model_dump() for field in request.fields]
     user_prompt = (

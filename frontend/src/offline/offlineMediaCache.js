@@ -130,14 +130,13 @@ export async function cacheOfflineMediaUrls(urls = [], options = {}) {
   return { saved, failed };
 }
 
-export async function removeOfflineMediaUrls(urls = [], protectedUrls = []) {
-  if (typeof caches === 'undefined') return;
-  const cacheName = getOfflineMediaCacheName();
-  if (!cacheName) return;
+export async function removeOfflineMediaUrls(urls = [], protectedUrls = [], scope) {
+  const cacheName = getOfflineMediaCacheName(scope);
+  if (!cacheName || typeof caches === 'undefined') throw new Error('Media cache unavailable.');
   const cache = await caches.open(cacheName);
   const protectedSet = new Set(protectedUrls.map(normaliseMediaUrl).filter(Boolean));
   const removable = Array.from(new Set(urls.map(normaliseMediaUrl).filter(url => url && !protectedSet.has(url))));
-  await Promise.all(removable.map(url => cache.delete(url).catch(() => false)));
+  await Promise.all(removable.map(url => cache.delete(url)));
 }
 
 export async function clearOfflineMediaCache() {

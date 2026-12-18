@@ -1,6 +1,6 @@
 # Rookie Quest Keeper — international launch compliance register
 
-**Status: DRAFT — launch blockers unresolved, not legal clearance.**  
+**Status: DRAFT — launch blockers unresolved, not legal clearance.**
 Reviewed on: 2026-11-14. The target is a worldwide service, not a UK-only product.
 
 This is an engineering inventory, not legal advice. Cross-border online services may be regulated based on who they serve, where they operate and how they process data. There is no single 'compliant everywhere' flag. Apply the stricter global baseline where feasible, then verify location-specific requirements before actively targeting each market. Keep the core product available for private development while completing reviews.
@@ -15,6 +15,12 @@ This is an engineering inventory, not legal advice. Cross-border online services
 - **Tax/registration:** A UK individual may not need Self Assessment registration solely because a free hobby app exists, but fees, donations, sponsorship, advertising or other trading income must be assessed under HMRC rules together with any other self-employment activities. The owner's actual tax and insolvency position is not determined here.
 
 References: https://ico.org.uk/for-organisations/data-protection-fee/data-protection-fee-self-assessment/ ; https://ico.org.uk/for-organisations/advice-for-small-organisations/getting-started-with-gdpr/data-protection-principles-definitions-and-key-terms/ ; https://www.gov.uk/become-sole-trader
+
+## Draft review against current main
+
+- [ ] Before release, verify server enforcement with `AI_CONSENT_ENFORCEMENT` enabled. The repository default is off. Test refusal, withdrawal, policy changes and switching accounts against a controlled environment with a stub provider.
+- [ ] Review account export scope with the operator. Character journals use `journal_entries`. Feedback and reviews use an explicit field list. Creator attribution alone cannot establish ownership. Shared templates and internal moderation notes stay out of this download.
+- [ ] Check PostHog network traffic on opt-in and withdrawal. The draft disables session replay, automatic interaction capture and automatic page tracking even after consent.
 
 ## Implemented in the global privacy foundations PR
 

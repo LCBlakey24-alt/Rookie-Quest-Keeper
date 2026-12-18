@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import QuestManagerV3 from './QuestManagerV3';
 import LiveQuestRunnerV2 from './LiveQuestRunnerV2';
 import QuestPlayerSharingPanel from './QuestPlayerSharingPanel';
@@ -7,11 +7,13 @@ import QuestPlayerSharingPanel from './QuestPlayerSharingPanel';
 // Prep gets the full linked-content workspace. Live Play gets a deliberately
 // smaller quest runner that only exposes table-speed actions.
 export default function StoryArcTracker(props) {
+  // Bumped when a quest is created or deleted so the sharing panel reloads.
+  const [questsVersion, setQuestsVersion] = useState(0);
   if (!props.onOpenTab) return <LiveQuestRunnerV2 campaignId={props.campaignId} />;
   return (
     <>
-      <QuestPlayerSharingPanel campaignId={props.campaignId} />
-      <QuestManagerV3 {...props} />
+      <QuestPlayerSharingPanel key={questsVersion} campaignId={props.campaignId} />
+      <QuestManagerV3 {...props} onQuestsChange={() => setQuestsVersion(version => version + 1)} />
     </>
   );
 }

@@ -14,6 +14,7 @@ import RookFormFillPanel from '@/components/RookFormFillPanel';
 import { matchesNpcSearch } from '@/lib/npcRosterSearch';
 import './NPCsTab.css';
 import HexLoader from '@/components/guild-motif/HexLoader';
+import { takePrepFocus } from '@/lib/prepFocus';
 
 const NPC_BASIC_FIELDS = [
   { name: 'name', label: 'Name', type: 'text' },
@@ -73,7 +74,10 @@ function NPCsTab({ campaignId, onOpenCreate }) {
       if (activeCampaignRef.current !== requestedCampaign) return;
       if (!Array.isArray(response.data)) throw new Error('Invalid NPC response');
       setNpcs(response.data);
-      setSelectedNpcId(previous => response.data.some(npc => npc.id === previous) ? previous : (response.data[0]?.id || ''));
+      const focusId = takePrepFocus(requestedCampaign, 'npc');
+      const focusFound = focusId && response.data.some(npc => npc.id === focusId);
+      if (focusFound) setSearchTerm('');
+      setSelectedNpcId(previous => (focusFound ? focusId : response.data.some(npc => npc.id === previous) ? previous : (response.data[0]?.id || '')));
       setLoadError(false);
     } catch (error) {
       if (activeCampaignRef.current !== requestedCampaign) return;
@@ -185,9 +189,8 @@ function NPCsTab({ campaignId, onOpenCreate }) {
       <div className="rqk-npc-onboarding" data-testid="npc-empty-onboarding">
         <section className="rqk-npc-onboarding__intro" aria-labelledby="rqk-npc-empty-title">
           <span className="rqk-npc-onboarding__icon" aria-hidden="true"><User size={30} /></span>
-          <p className="rqk-npc-onboarding__eyebrow">Guild Ledger / People & stories</p>
           <h2 id="rqk-npc-empty-title">Your NPC library is ready</h2>
-          <p>Add your first character, then record their lore, abilities, portraits and relationships in one searchable collection.</p>
+          <p>Add your first NPC by hand or let Rook draft one.</p>
           <div className="rqk-npc-onboarding__actions">
             <Button type="button" className="btn-primary" data-testid="create-first-npc" onClick={() => setShowDialog(true)}>
               <Plus size={17} /> Create NPC manually

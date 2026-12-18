@@ -24,7 +24,9 @@ export default function PrivacyDataSettings() {
         setMountNode(null);
         return;
       }
-      const target = document.querySelector('.account-settings-container');
+      // Its own slot above the Danger Zone; the page end as a fallback.
+      const target = document.querySelector('.account-settings-privacy-slot')
+        || document.querySelector('.account-settings-container');
       if (target) setMountNode(target);
     };
 
@@ -71,7 +73,7 @@ export default function PrivacyDataSettings() {
     <section className="rqk-privacy-settings" aria-label="Privacy and data">
       <header className="rqk-privacy-settings__heading">
         <ShieldCheck size={20} />
-        <span><strong>Privacy & Data</strong><small>Control external AI and optional analytics on this device.</small></span>
+        <span><strong>Privacy & Data</strong><small>Manage Rook AI for your account and analytics for this device.</small></span>
       </header>
 
       <div className="rqk-privacy-settings__rows">

@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 
+import WheelNotches from './WheelNotches';
 import GlowPolygon, { GlowFilter, useSvgId } from './GlowPolygon';
 import D20Glyph from '@/components/guild-motif/D20Glyph';
-import { INNER_RADIUS, OUTER_RADIUS, hexVertices, pointsAttribute, wheelViewBox } from './hexGeometry';
-import { DRAG_THRESHOLD_DEGREES, angleStep, pointerAngle } from './hpDial';
+import { INNER_RADIUS, OUTER_RADIUS, CASE_RADIUS, circlePoints, hexVertices, pointsAttribute, wheelViewBox } from './hexGeometry';
 import { playDialTick } from './dialSound';
 import { SPIN_STEP, rotationForSector, sectorAtTop, sectorLabelPoint, sectorPolygon } from './spinWheel';
-import { GLIDE_EASING, addSpinSample, glideDuration, releaseVelocity, spinTarget, startSpinSamples } from '@/components/guild-motif/wheelSpin';
+import { GLIDE_EASING } from '@/components/guild-motif/wheelSpin';
+import useDialDrag from './useDialDrag';
 
 const CENTRE_RADIUS = INNER_RADIUS - 4;
-const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 function buzz() {
   try { navigator.vibrate?.(6); } catch { /* not supported */ }
@@ -27,10 +27,7 @@ function buzz() {
 export default function HexSpinWheel({ sectors, value, onChange, centre, label = 'Wheel' }) {
   const index = Math.max(0, sectors.findIndex((sector) => sector.id === value));
   const [rotation, setRotation] = useState(() => rotationForSector(index));
-  const [dragging, setDragging] = useState(false);
-  const [glideMs, setGlideMs] = useState(0);
   const svgRef = useRef(null);
-  const drag = useRef(null);
   const rotationRef = useRef(rotation);
   const filterId = useSvgId('hex-spin-glow');
 
@@ -55,60 +52,17 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
 
   const choose = (nextIndex) => settleOn(nextIndex, rotationForSector(nextIndex, rotationRef.current));
 
-  const centreOf = () => {
-    const box = svgRef.current.getBoundingClientRect();
-    return [box.left + box.width / 2, box.top + box.height / 2];
-  };
-
-  const onPointerDown = (event) => {
-    if (event.button > 0 || event.target.closest('[data-spin-centre]')) return;
-    // Only a touch on a wedge turns the wheel, not one near it.
-    const sector = event.target.closest('[data-sector]')?.getAttribute('data-sector');
-    if (sector === undefined || sector === null) return;
-    setGlideMs(0);
-    const [cx, cy] = centreOf();
-    drag.current = {
-      pointerId: event.pointerId,
-      last: pointerAngle(event.clientX, event.clientY, cx, cy),
-      start: rotationRef.current,
-      travelled: 0,
-      sector,
-      samples: startSpinSamples(clock(), rotationRef.current),
-    };
-  };
-
-  const onPointerMove = (event) => {
-    const state = drag.current;
-    if (!state || state.pointerId !== event.pointerId) return;
-    const [cx, cy] = centreOf();
-    const angle = pointerAngle(event.clientX, event.clientY, cx, cy);
-    state.travelled += angleStep(state.last, angle);
-    state.last = angle;
-    if (!dragging && Math.abs(state.travelled) < DRAG_THRESHOLD_DEGREES) return;
-    if (!dragging) {
-      svgRef.current.setPointerCapture?.(event.pointerId);
-      setDragging(true);
-    }
-    turnTo(state.start + state.travelled);
-    state.samples = addSpinSample(state.samples, clock(), rotationRef.current);
-  };
-
-  const onPointerUp = (event) => {
-    const state = drag.current;
-    if (!state || state.pointerId !== event.pointerId) return;
-    drag.current = null;
-    if (dragging) {
-      svgRef.current.releasePointerCapture?.(event.pointerId);
-      setDragging(false);
-      // Carry on with the flick's speed, then lock on the wedge it stops at.
-      const settled = spinTarget(rotationRef.current, state.start, releaseVelocity(state.samples, clock()), SPIN_STEP);
-      setGlideMs(glideDuration(rotationRef.current, settled));
-      settleOn(sectorAtTop(settled), settled);
-      return;
-    }
+  const { dragging, glideMs, handlers } = useDialDrag({
+    svgRef,
+    rotationRef,
+    turnTo,
+    step: SPIN_STEP,
+    targetAttribute: 'data-sector',
+    ignoreSelector: '[data-spin-centre]',
+    onSettle: (settled) => settleOn(sectorAtTop(settled), settled),
     // A tap on a wedge spins that wedge to the top.
-    if (state.sector !== undefined && state.sector !== null) choose(Number(state.sector));
-  };
+    onTap: (sector) => choose(Number(sector)),
+  });
 
   const onKeyDown = (event) => {
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
@@ -125,20 +79,18 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
       ref={svgRef}
       className={`hex-wheel hex-spin${dragging ? ' is-spinning' : ''}`}
       viewBox={wheelViewBox()}
-      data-hex-radius={OUTER_RADIUS + 2}
+      data-hex-radius={CASE_RADIUS}
       role="radiogroup"
       aria-label={label}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      {...handlers}
       data-testid="hex-spin-wheel"
       data-rotation={Math.round(rotation)}
     >
       <GlowFilter id={filterId} />
-      <g aria-hidden="true"><GlowPolygon className="hex-wheel__frame hex-wheel__frame--glowing" points={pointsAttribute(hexVertices(OUTER_RADIUS + 2))} filterId={filterId} /></g>
+      <g aria-hidden="true"><GlowPolygon className="hex-wheel__frame hex-wheel__frame--glowing" points={pointsAttribute(circlePoints(CASE_RADIUS))} filterId={filterId} /></g>
+      <WheelNotches />
       <g className="hex-spin__rotor" style={{ transform: `rotate(${rotation}deg)`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}>
         {sectors.map((sector, sectorIndex) => {
           const [lx, ly] = sectorLabelPoint(sectorIndex, 62);
@@ -154,10 +106,13 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
               data-testid={`hex-spin-${sector.id}`}
             >
               <GlowPolygon className="hex-wheel__wedge" points={pointsAttribute(sectorPolygon(sectorIndex))} filterId={filterId} />
-              {/* Printed on the wedge: the text turns with it, upside down at the
-                  bottom like the markings on a real dial, and reads upright
-                  when its wedge is at the top. */}
-              <g transform={`rotate(${sectorIndex * SPIN_STEP} ${lx} ${ly})`} aria-hidden="true">
+              {/* The label turns back as the wheel turns, so it always reads
+                  upright wherever its wedge is. */}
+              <g
+                className="hex-spin__upright"
+                style={{ transform: `rotate(${-rotation}deg)`, transformOrigin: `${lx}px ${ly}px`, ...(glideMs ? { transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : {}) }}
+                aria-hidden="true"
+              >
                 <text className="hex-spin__label" x={lx} y={ly - (sector.sub ? 4 : 0)} textAnchor="middle" dominantBaseline="central">{sector.short || sector.label}</text>
                 {sector.sub && <text className="hex-spin__sub" x={lx} y={ly + 9} textAnchor="middle" dominantBaseline="central">{sector.sub}</text>}
               </g>
@@ -168,7 +123,7 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
       <polygon className="hex-spin__pointer" points={`0,${-OUTER_RADIUS + 9} -6,${-OUTER_RADIUS - 3} 6,${-OUTER_RADIUS - 3}`} aria-hidden="true" />
       {centre && (
         <g
-          className="hex-wheel__centre"
+          className={`hex-wheel__centre${centre.icon === 'd20' ? ' is-d20' : ''}`}
           data-spin-centre
           role="button"
           tabIndex={0}
@@ -179,7 +134,7 @@ export default function HexSpinWheel({ sectors, value, onChange, centre, label =
         >
           <GlowPolygon className="hex-wheel__centre-shape" points={pointsAttribute(hexVertices(CENTRE_RADIUS))} filterId={filterId} />
           {centre.icon === 'd20'
-            ? <D20Glyph radius={21} />
+            ? <D20Glyph radius={CENTRE_RADIUS - 1} />
             : <text className="hex-wheel__centre-label" x={0} y={0} fontSize={15} textAnchor="middle" dominantBaseline="central" aria-hidden="true">{centre.label}</text>}
         </g>
       )}

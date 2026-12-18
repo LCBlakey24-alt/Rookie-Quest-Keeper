@@ -28,3 +28,21 @@ test('preview player quest feed exposes the shared quest without GM-only fields'
   expect(serialized).not.toContain('linked_encounter_id');
   expect(serialized).not.toContain('gm_notes');
 });
+
+test('preview player world feed shows only known NPCs and places, without GM fields', async () => {
+  const npcs = await previewAdapter({ method: 'get', url: '/player/campaign/preview-campaign/npcs' });
+  const locations = await previewAdapter({ method: 'get', url: '/player/campaign/preview-campaign/locations' });
+
+  expect(npcs.data).toEqual([{
+    id: 'preview-known-npc',
+    name: 'Innkeeper Marla Brightwell',
+    portrait_url: '',
+    player_summary: 'Runs the Lantern & Ladle. She saw the courier leave by the old forest road.',
+  }]);
+  expect(locations.data).toEqual([expect.objectContaining({ id: 'preview-known-location', location_type: 'wilderness' })]);
+
+  const serialized = JSON.stringify([npcs.data, locations.data]);
+  expect(serialized).not.toContain('Secret preview');
+  expect(serialized).not.toContain('Grey Stranger');
+  expect(serialized).not.toContain('Smuggler contact');
+});
