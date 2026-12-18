@@ -102,12 +102,32 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     return payload['sub']
 
 
+BCRYPT_MAX_BYTES = 72
+
+
+def validate_new_password(password: str) -> None:
+    if len(password.encode('utf-8')) > BCRYPT_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Choose a shorter password. The limit is 72 bytes and some characters use more than one byte.',
+        )
+
+
 def hash_password(password: str) -> str:
+    validate_new_password(password)
     return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
 
 def verify_password(password: str, hashed: str) -> bool:
-    return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
+    # bcrypt 4 stored only the first 72 bytes, even inside a multibyte
+    # character. Preserve that behaviour for verification only. bcrypt 5
+    # raises on longer input, which would lock existing players out.
+    if not isinstance(hashed, str) or not hashed:
+        return False
+    try:
+        return bcrypt.checkpw(password.encode('utf-8')[:BCRYPT_MAX_BYTES], hashed.encode('utf-8'))
+    except ValueError:
+        return False
 
 
 async def verify_campaign_ownership(campaign_id: str, username: str) -> None:

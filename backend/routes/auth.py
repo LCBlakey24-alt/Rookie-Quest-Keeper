@@ -9,7 +9,7 @@ from utils.admin_identity import USERNAME_UNAVAILABLE, username_is_available
 from utils.site_settings import require_signups_enabled
 from utils.auth import (
     get_current_user, hash_password, verify_password, create_token, create_user_token, session_version,
-    get_ai_consent_status,
+    get_ai_consent_status, validate_new_password,
 )
 from models import (
     UserRegister, UserLogin, TokenResponse, ForgotPasswordRequest,
@@ -428,6 +428,8 @@ async def forgot_password(request: ForgotPasswordRequest):
 @router.post("/auth/reset-password")
 async def reset_password(request: ResetPasswordRequest):
     """Reset password using token"""
+    # A password outside bcrypt's byte limit must leave the recovery link usable.
+    validate_new_password(request.new_password)
     # Consume the token atomically: overlapping requests cannot both reset it.
     reset_record = await db.password_resets.find_one_and_delete({'token': request.token})
     
