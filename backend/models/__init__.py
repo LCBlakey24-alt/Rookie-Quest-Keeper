@@ -58,7 +58,7 @@ class UserRegister(BaseModel):
     password: str = Field(..., min_length=8)
     email: EmailStr  # Required for password recovery
     # A declaration only, NOT verified age or parental consent.
-    adult_self_attested: bool = False
+    adult_self_attested: StrictBool = False
 
 class UserLogin(BaseModel):
     password: str

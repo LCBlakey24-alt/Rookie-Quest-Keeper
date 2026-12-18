@@ -210,6 +210,19 @@ describe('AuthPage', () => {
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/adults aged 18 or over/i));
   });
 
+  test('requires a fresh declaration when switching email or leaving registration', () => {
+    renderAuthPage('/auth?mode=register');
+    const gate = () => screen.getByTestId('register-adult-attestation');
+    fireEvent.click(gate());
+    expect(gate()).toBeChecked();
+    fireEvent.change(screen.getByLabelText(/email/i, { selector: 'input' }), { target: { value: 'other@example.test' } });
+    expect(gate()).not.toBeChecked();
+    fireEvent.click(gate());
+    fireEvent.click(screen.getByRole('tab', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Create account' }));
+    expect(gate()).not.toBeChecked();
+  });
+
   test('creates an account with email and password without a nickname', async () => {
     apiClient.post.mockResolvedValueOnce({ data: { token: 'new-token', username: 'hero', email: 'hero@example.com' } });
     const { onLogin } = renderAuthPage();

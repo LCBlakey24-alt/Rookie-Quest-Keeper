@@ -48,17 +48,14 @@ export async function registerUser(page: Page, email: string, username: string, 
   await page.goto('/auth', { waitUntil: 'domcontentloaded' });
   await waitForAppReady(page);
   
-  // Click CREATE ACCOUNT button to switch to register form
-  await page.getByRole('button', { name: /create account/i }).click();
-  
-  // Wait for register form elements
-  await expect(page.getByTestId('register-email')).toBeVisible();
-  
-  await page.getByTestId('register-email').fill(email);
-  await page.getByTestId('register-username').fill(username);
-  await page.getByTestId('register-password').fill(password);
-  await page.getByTestId('register-adult-attestation').check();
-  await page.getByTestId('register-btn').click();
+  await page.getByRole('tab', { name: 'Create account' }).click();
+  const form = page.getByRole('tabpanel', { name: 'Create account' });
+  await form.locator('#register-email').fill(email);
+  await form.locator('#register-username').fill(username);
+  await form.locator('#register-password').fill(password);
+  await form.locator('#register-confirm-password').fill(password);
+  await form.getByTestId('register-adult-attestation').check();
+  await form.getByRole('button', { name: 'Create account' }).click();
 }
 
 export function generateTestEmail(): string {

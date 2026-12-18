@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from config import db
@@ -31,7 +31,7 @@ class GoogleLoginRequest(BaseModel):
     credential: str
     username: str | None = None
     # Only used when a NEW account is created; existing logins never ask again.
-    adult_self_attested: bool = False
+    adult_self_attested: StrictBool = False
 
 
 def remove_legacy_auth_login_route(legacy_router) -> int:

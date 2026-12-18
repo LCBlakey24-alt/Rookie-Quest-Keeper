@@ -46,6 +46,18 @@ describe('Google account registration age gate', () => {
     expect(screen.queryByTestId('google-adult-attestation')).not.toBeInTheDocument();
   });
 
+  test('a different Google credential cannot reuse a previous declaration', async () => {
+    apiClient.post
+      .mockResolvedValueOnce({ data: { requires_username: true, suggested_username: 'One' } })
+      .mockResolvedValueOnce({ data: { requires_username: true, suggested_username: 'Two' } });
+    show();
+    await waitFor(() => expect(typeof callback).toBe('function'));
+    await act(async () => { callback({ credential: 'first' }); });
+    fireEvent.click(screen.getByTestId('google-adult-attestation'));
+    await act(async () => { callback({ credential: 'second' }); });
+    expect(screen.getByTestId('google-adult-attestation')).not.toBeChecked();
+  });
+
   test('new Google users must explicitly confirm age before creating an account', async () => {
     apiClient.post
       .mockResolvedValueOnce({ data: { requires_username: true, suggested_username: 'NewRook' } })

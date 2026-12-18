@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -57,6 +58,15 @@ def test_adult_gate_fails_closed(declared):
         require_public_adult_attestation(declared)
     assert rejected.value.status_code == 403
     assert '18' in rejected.value.detail
+
+
+@pytest.mark.parametrize('declared', [1, 'yes', 'true', '1'])
+def test_signup_requires_an_explicit_boolean_on_both_routes(declared):
+    with pytest.raises(ValidationError):
+        UserRegister(email='new@example.com', password='a-long-password',
+                     adult_self_attested=declared)
+    with pytest.raises(ValidationError):
+        google.GoogleLoginRequest(credential='fixture', adult_self_attested=declared)
 
 
 def test_no_date_of_birth_is_collected():

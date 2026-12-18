@@ -74,6 +74,7 @@ export default function ReadOnlyDemoAccess() {
 
       const response = await apiClient.post('/auth/google', payload);
       if (response.data?.requires_username) {
+        setAdultSelfAttested(false);
         setPendingCredential(credential);
         setRookieName(response.data.suggested_username || '');
         return;

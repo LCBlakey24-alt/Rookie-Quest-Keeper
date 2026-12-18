@@ -179,6 +179,7 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
   }, [initialToken, queryMode]);
 
   useEffect(() => {
+    setAdultSelfAttested(false);
     setShowLoginPassword(false);
     setShowRegisterPassword(false);
     setShowResetPassword(false);
@@ -573,7 +574,10 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
                   type="email"
                   placeholder="you@example.com"
                   value={registerData.email}
-                  onChange={(value) => setRegisterData({ ...registerData, email: value })}
+                  onChange={(value) => {
+                    setAdultSelfAttested(false);
+                    setRegisterData({ ...registerData, email: value });
+                  }}
                   autoComplete="email"
                   inputMode="email"
                   enterKeyHint="next"
