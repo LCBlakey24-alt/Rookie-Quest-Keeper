@@ -42,6 +42,14 @@ describe('PlayerNowPlayingPanel', () => {
     });
   });
 
+  test('excludes hidden tokens from the turn summary and foe count', () => {
+    const summary = buildPlayerNowPlayingSummary({
+      mode: 'combat', payload: { active_id: 'hidden', round: 2,
+        tokens: [{ id: 'hidden', name: 'Secret', gm_only: true }, { id: 'public', name: 'Guard' }] },
+    });
+    expect(summary).toMatchObject({ visibleEnemies: 1, activeName: '', subtitle: 'Round 2' });
+  });
+
   test('renders active combat as a live player-facing table status', async () => {
     apiClient.get.mockResolvedValue({
       data: {

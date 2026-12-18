@@ -5,6 +5,7 @@ import apiClient from '@/lib/apiClient';
 import { createDisplayState, loadDisplayState } from '@/lib/liveDisplayBus';
 import { publishCampaignDisplayStateWithStatus } from '@/lib/liveDisplayPublishStatus';
 import { loadPlayerDisplayResources, playerDisplayResourceWarning } from '@/lib/livePlayerDisplayResources';
+import { isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
 import { normalizeCampaignCharacter } from '@/data/campaignCharacterBridge';
 import NpcRevealSelection, { npcWithPublicDescription } from './NpcRevealSelection';
 import LiveDisplayLocationExplorer from './LiveDisplayLocationExplorer';
@@ -69,7 +70,8 @@ function imageFrom(item) {
 }
 
 function scenarioParticipants(scenario) {
-  return scenario?.participants || scenario?.combatants || scenario?.enemies || [];
+  const participants = scenario?.participants ?? scenario?.combatants ?? scenario?.enemies;
+  return Array.isArray(participants) ? participants : [];
 }
 
 function combatantId(item, index) {
@@ -82,6 +84,12 @@ function combatantName(item) {
 
 function isPlayerCombatant(item) {
   return String(item?.type || item?.kind || '').toLowerCase() === 'player' || item?.is_player === true;
+}
+
+// Filter the original records before building public tokens. The public
+// projection intentionally drops the GM's visibility flags.
+function publicOpponents(scenario) {
+  return scenarioParticipants(scenario).filter(item => isPlayerVisibleCombatToken(item) && !isPlayerCombatant(item));
 }
 
 function signed(value = 0) {
@@ -121,14 +129,12 @@ function normaliseCombatantPayload(item = {}, id = '') {
     id,
     type,
     name: combatantName(item),
-    subtitle: item.subtitle || item.creature_type || item.role || (type === 'npc' ? 'NPC' : 'Enemy'),
     image_url: imageFrom(item),
     x: safeMapCoordinate(item.x, item.position?.x, item.token_x),
     y: safeMapCoordinate(item.y, item.position?.y, item.token_y),
     // Never send enemy/NPC HP or AC to the player-facing screen.
     initiative,
     initiativeLabel: signed(initiative),
-    hidden: item.hidden === true,
   };
 }
 
@@ -177,7 +183,7 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
     }
     if (Object.prototype.hasOwnProperty.call(data, 'scenarios')) setScenarios(data.scenarios);
     if (Object.prototype.hasOwnProperty.call(data, 'players')) {
-      const members = data.players.map(normalisePartyMember).filter(member => member?.name);
+      const members = data.players.filter(isPlayerVisibleCombatToken).map(normalisePartyMember).filter(member => member?.name);
       setParty(members);
       setActiveCombatantId(current => current || (members[0]?.id ? `player-${members[0].id}` : ''));
     }
@@ -235,8 +241,7 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
   }, [npcs, npcSearch]);
   const allMaps = useMemo(() => [...maps, ...worldMaps], [maps, worldMaps]);
   const selectedScenario = useMemo(() => scenarios.find(scenario => String(scenario.id) === String(selectedScenarioId)), [scenarios, selectedScenarioId]);
-  const combatants = useMemo(() => scenarioParticipants(selectedScenario), [selectedScenario]);
-  const playerFacingCombatants = useMemo(() => combatants.filter(item => !isPlayerCombatant(item)), [combatants]);
+  const playerFacingCombatants = useMemo(() => publicOpponents(selectedScenario), [selectedScenario]);
   const visibleCombatantEntries = useMemo(() => playerFacingCombatants.map((item, index) => ({ item, index, id: combatantId(item, index) })).filter(entry => visibleCombatantIds.includes(entry.id)), [playerFacingCombatants, visibleCombatantIds]);
   const partyPayload = useMemo(() => party.map(member => ({
     id: member.id,
@@ -400,7 +405,7 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
     map_url: imageUrl.trim() || imageFrom(selectedScenario),
     caption: sceneSubtitle,
     round: Math.max(1, Number(roundValue) || 1),
-    active_id: activeId || combatRosterOptions[0]?.id || '',
+    active_id: combatRosterOptions.some(actor => actor.id === activeId) ? activeId : '',
     // Only character HP is public during combat; other character sheet stats stay with the GM.
     party: partyPayload.map(({ id, name, className, imageUrl, hp, maxHp, hpPercent, hpStatus, initiative, initiativeLabel }) => ({
       id, name, className, imageUrl, hp, maxHp, hpPercent, hpStatus, initiative, initiativeLabel,
@@ -429,8 +434,12 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
       sendCombat();
       return;
     }
-    const currentIndex = Math.max(0, combatRosterOptions.findIndex(item => item.id === activeCombatantId));
-    const nextIndex = (currentIndex + direction + combatRosterOptions.length) % combatRosterOptions.length;
+    const currentIndex = combatRosterOptions.findIndex(item => item.id === activeCombatantId);
+    const count = combatRosterOptions.length;
+    // From a withheld turn, start at the top (Next) or bottom (Prev).
+    const nextIndex = currentIndex < 0
+      ? (direction > 0 ? 0 : count - 1)
+      : (currentIndex + direction + count) % count;
     const next = combatRosterOptions[nextIndex];
     setActiveCombatantId(next.id);
     sendCombat(next.id, combatRound);
@@ -502,8 +511,7 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
   const chooseScenario = (scenarioId) => {
     setSelectedScenarioId(scenarioId);
     const scenario = scenarios.find(item => String(item.id) === String(scenarioId));
-    const nextCombatants = scenarioParticipants(scenario).filter(item => !isPlayerCombatant(item));
-    const nextIds = nextCombatants.filter(item => item.hidden !== true).map((item, index) => combatantId(item, index));
+    const nextIds = publicOpponents(scenario).map(combatantId);
     setVisibleCombatantIds(nextIds);
     setCombatRound(1);
     setActiveCombatantId(party[0]?.id ? `player-${party[0].id}` : nextIds[0] || '');
@@ -515,7 +523,7 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
   };
 
   const toggleCombatant = (id) => setVisibleCombatantIds(prev => prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
-  const selectAllCombatants = () => setVisibleCombatantIds(playerFacingCombatants.map((item, index) => combatantId(item, index)));
+  const selectAllCombatants = () => setVisibleCombatantIds(playerFacingCombatants.map(combatantId));
   const clearCombatants = () => setVisibleCombatantIds([]);
 
   return (
@@ -621,7 +629,12 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
           </div>
           <div style={turnRowStyle}>
             <label style={miniFieldStyle}><span>Round</span><input type="number" min="1" value={combatRound} onChange={(event) => setCombatRound(Math.max(1, Number(event.target.value) || 1))} style={inputStyle} /></label>
-            <label style={wideFieldStyle}><span>Active turn</span><select value={activeCombatantId} onChange={(event) => { setActiveCombatantId(event.target.value); sendCombat(event.target.value, combatRound); }} style={inputStyle}><option value="">Auto / top initiative</option>{combatRosterOptions.map(actor => <option key={actor.id} value={actor.id}>{actor.label}</option>)}</select></label>
+            <label style={wideFieldStyle}><span>Active turn</span>
+              <select value={activeCombatantId} onChange={(event) => { setActiveCombatantId(event.target.value); sendCombat(event.target.value, combatRound); }} style={inputStyle}>
+                <option value="">No public turn</option>
+                {combatRosterOptions.map(actor => <option key={actor.id} value={actor.id}>{actor.label}</option>)}
+              </select>
+            </label>
             <button type="button" onClick={() => sendCombatTurn(-1)} style={secondaryButtonStyle}>Prev Turn</button>
             <button type="button" onClick={() => sendCombatTurn(1)} style={primaryButtonStyle}>Next Turn</button>
             <button type="button" onClick={announceRound} style={secondaryButtonStyle}><Sparkles size={14} /> Round Banner</button>

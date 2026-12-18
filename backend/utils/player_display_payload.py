@@ -66,9 +66,11 @@ PARTY = frozenset({
 })
 NPC = frozenset({'id', 'name', 'subtitle', 'description', 'image_url'})
 TOKEN = frozenset({
-    'id', 'type', 'name', 'subtitle', 'image_url', 'x', 'y',
+    # Legacy combat subtitles could contain GM roles or affiliations.
+    # The public roster derives its label from the token type.
+    'id', 'type', 'name', 'image_url', 'x', 'y',
     'initiative', 'initiativeLabel', 'position', 'token_x', 'token_y',
-    'kind', 'role', 'creature_type',
+    'kind',
     # Which character stands on this token. Without it the server cannot
     # tell whose token a player is asking to move, so every player would
     # have to be trusted with every token or with none. A character id is
@@ -144,7 +146,10 @@ def sanitize_player_display_payload(mode: str, payload: Any) -> Dict[str, Any]:
     if isinstance(payload.get('banner'), dict):
         out['banner'] = _scalar_fields(payload['banner'], BANNER)
     if 'party' in MODE_FIELDS.get(mode, set()) and isinstance(payload.get('party'), list):
-        out['party'] = _safe_list(payload['party'], PARTY)
+        party = payload['party']
+        if mode == 'combat':
+            party = [item for item in party if isinstance(item, dict) and _visible_token(item)]
+        out['party'] = _safe_list(party, PARTY)
     if mode == 'npc-grid' and isinstance(payload.get('npcs'), list):
         out['npcs'] = _safe_list(payload['npcs'], NPC)
     if mode == 'shop' and isinstance(payload.get('items'), list):
@@ -165,6 +170,22 @@ def sanitize_player_display_payload(mode: str, payload: Any) -> Dict[str, Any]:
             _token_payload(item) for item in payload['tokens']
             if isinstance(item, dict) and _visible_token(item)
         ][:200]
+    if mode == 'combat':
+        # Never treat an invalid roster as permission to show the full party.
+        for key in ('party', 'tokens'):
+            if key in payload and not isinstance(payload[key], list):
+                out[key] = []
+        # A turn pointer must not disclose an omitted creature. Both the
+        # combat table and the manual HUD can publish a player's turn.
+        party_ids = {
+            str(member[key]) for member in out.get('party', [])
+            for key in ('id', 'character_id', 'characterId') if member.get(key)
+        }
+        visible_ids = party_ids | {f'player-{member_id}' for member_id in party_ids}
+        visible_ids.update(str(token['id']) for token in out.get('tokens', []) if token.get('id'))
+        for key in ('active_id', 'activeCombatantId', 'turn_id', 'current_turn_id'):
+            if key in out and str(out[key]) not in visible_ids:
+                out[key] = ''
     if mode == 'group-check' and isinstance(payload.get('results'), list):
         results = []
         for item in payload['results'][:200]:

@@ -85,7 +85,6 @@ function normaliseCombatToken(token = {}, index = 0) {
     id,
     type,
     name,
-    subtitle: token.subtitle || token.creature_type || token.role || (type === 'npc' ? 'NPC' : 'Enemy'),
     imageUrl: pickImage(token),
     image_url: pickImage(token),
     x: position?.x ?? null,
@@ -284,10 +283,12 @@ export default function PlayerDisplayPage({ tvCode = '' }) {
   const mode = state?.mode || 'blank';
   const payload = state?.payload || {};
   const partyMembers = useMemo(() => {
+    // Apply visibility to old cached states as well. Never refill an explicit
+    // combat roster from the campaign directory, even when everyone is hidden.
+    if (mode === 'combat' && Array.isArray(payload.party)) {
+      return payload.party.filter(isPlayerVisibleCombatToken).map(normalisePartyMember).filter(member => member?.name);
+    }
     const fromPayload = Array.isArray(payload.party) ? payload.party.map(normalisePartyMember) : [];
-    // A GM can intentionally exclude every player from an encounter.
-    // Never refill an explicit combat roster from the campaign directory.
-    if (mode === 'combat' && Array.isArray(payload.party)) return fromPayload.filter(member => member?.name);
     return (fromPayload.length ? fromPayload : party).filter(member => member?.name).slice(0, 10);
   }, [payload.party, party, mode]);
   const showPartySidebar = !restricted && !isTable(target) && !['combat', 'battle-start', 'group-check'].includes(mode) && partyMembers.length > 0;
@@ -579,6 +580,7 @@ function CombatDisplay({ payload, target, partyMembers = [] }) {
   const roster = buildCombatRoster(partyMembers, tokens);
   // Heroes the GM has placed stand on the map too (the roster still lists everyone).
   const heroPins = (Array.isArray(payload.party) ? payload.party : [])
+    .filter(isPlayerVisibleCombatToken)
     .map((member, index) => ({ member, position: getCombatTokenMapPosition(member), index }))
     .filter(({ position }) => position)
     .map(({ member, position, index }) => ({
@@ -599,7 +601,8 @@ function CombatDisplay({ payload, target, partyMembers = [] }) {
     cols: painted?.cols || Number(payload.grid_cols) || 30,
     rows: painted?.rows || Number(payload.grid_rows) || 20,
   };
-  const activeId = String(payload.active_id || payload.activeCombatantId || payload.turn_id || payload.current_turn_id || roster[0]?.id || '');
+  // An empty id is deliberate while a hidden combatant acts.
+  const activeId = String(payload.active_id ?? payload.activeCombatantId ?? payload.turn_id ?? payload.current_turn_id ?? '');
   const round = payload.round || payload.round_number || payload.turn_round || '';
 
   if (isTable(target)) {

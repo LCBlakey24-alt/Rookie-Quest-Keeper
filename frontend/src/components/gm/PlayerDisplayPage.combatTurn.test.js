@@ -50,3 +50,16 @@ test('an explicitly empty battle party cannot repopulate itself from the campaig
   expect(screen.queryByText('Excluded Scout')).toBeNull();
   expect(screen.getByText('1 Actor')).toBeVisible();
 });
+
+test('a withheld turn stays blank and old token captions cannot expose GM details', async () => {
+  const response = combat('');
+  response.data.state.payload.tokens[0].subtitle = 'Private allegiance';
+  response.data.state.payload.tokens[0].role = 'Private allegiance';
+  response.data.state.payload.tokens[0].creature_type = 'Private allegiance';
+  apiClient.get.mockResolvedValue(response);
+  render(<MemoryRouter><PlayerDisplayPage tvCode="ABCD2345" /></MemoryRouter>);
+  await screen.findByText('Synthetic Ambush');
+  expect(screen.queryByText('Private allegiance')).not.toBeInTheDocument();
+  expect(card('Synthetic Rogue')).not.toHaveClass('is-active');
+  expect(card('Synthetic Bandit')).not.toHaveClass('is-active');
+});

@@ -662,7 +662,7 @@ test('hidden encounter creatures never reach the player display broadcast', asyn
         scenario: {
           id: 'enc-hidden', name: 'Hidden Threat', combatants: [
             { id: 'hero-1', name: 'Aria', type: 'player', character_id: 'hero-1', hp: 18, maxHp: 25 },
-            { id: 'enemy-visible', name: 'Revealed Guard', type: 'enemy', hp: 12, maxHp: 12 },
+            { id: 'enemy-visible', name: 'Revealed Guard', type: 'enemy', hp: 12, maxHp: 12, role: 'Private motive' },
             { id: 'enemy-hidden', name: 'Secret Beholder', type: 'enemy', hp: 99, maxHp: 99, initiative: 99, hidden: true },
             { id: 'enemy-private', name: 'Secret Dragon', type: 'enemy', hp: 150, maxHp: 150, player_visible: false },
           ],
@@ -679,6 +679,7 @@ test('hidden encounter creatures never reach the player display broadcast', asyn
   const combatPayload = createDisplayState.mock.calls.find(([mode]) => mode === 'combat')[1];
   expect(combatPayload.tokens.map(token => token.name)).toEqual(['Revealed Guard']);
   expect(combatPayload.active_id).toBe('');
+  expect(JSON.stringify(combatPayload)).not.toContain('Private motive');
   expect(JSON.stringify(combatPayload)).not.toContain('Secret Beholder');
   expect(JSON.stringify(combatPayload)).not.toContain('Secret Dragon');
 });
