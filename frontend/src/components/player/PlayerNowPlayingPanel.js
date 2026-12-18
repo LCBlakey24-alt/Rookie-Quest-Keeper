@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Clock3, Image as ImageIcon, RefreshCw, Swords } from 'lucide-react';
+import { isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
 import apiClient from '@/lib/apiClient';
 
 const ACTIVE_POLL_MS = 4000;
@@ -30,13 +31,13 @@ export function buildPlayerNowPlayingSummary(displayState = {}, playerCharacterI
   if (!mode || mode === 'blank') return null;
 
   if (mode === 'combat') {
-    const party = toArray(payload.party);
-    const tokens = toArray(payload.tokens);
+    const party = toArray(payload.party).filter(isPlayerVisibleCombatToken);
+    const tokens = toArray(payload.tokens).filter(isPlayerVisibleCombatToken);
     const roster = [...party, ...tokens];
     const activeId = payload.active_id || payload.activeId || '';
     const active = roster.find((entry) => idsMatch(entry?.id, activeId)) || null;
     const playerIds = toArray(playerCharacterIds).map(canonicalCombatantId);
-    const activeCanonical = canonicalCombatantId(active?.id || activeId);
+    const activeCanonical = canonicalCombatantId(active?.id);
     const isPlayersTurn = Boolean(activeCanonical && playerIds.includes(activeCanonical));
     const turnText = active
       ? (isPlayersTurn ? 'Your turn' : String(active.name || 'Combatant') + "'s turn")

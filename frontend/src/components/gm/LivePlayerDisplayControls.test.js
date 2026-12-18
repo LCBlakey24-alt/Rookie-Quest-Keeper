@@ -114,6 +114,36 @@ describe('LivePlayerDisplayControls reliability', () => {
     expect(JSON.stringify(reveal[1].payload)).not.toMatch(/Hidden mastermind|Secret hideout/);
   });
 
+  test('only public combatants can be selected, including after All and a turn change', async () => {
+    const participants = [
+      { id: 'secret-1', name: 'Secret Master', gm_only: true },
+      { id: 'guard', name: 'Gate Guard', role: 'Secret traitor', creature_type: 'Secret identity', subtitle: 'Secret note' },
+      { id: 'secret-2', name: 'Secret Spy', visibility: 'private' },
+      { id: 'secret-3', name: 'Secret Merchant', player_visible: false },
+      { id: 'secret-4', name: 'Secret Cat', hidden: 'true' },
+      { id: 'secret-5', name: 'Secret Villain', hidden: true },
+    ];
+    apiClient.get.mockImplementation(async url => ({ data: url.endsWith('/combat-scenarios')
+      ? [{ id: 'gate', name: 'At the gate', participants }] : [] }));
+    render(<LivePlayerDisplayControls campaignId="campaign-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Screen Setup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show Advanced' }));
+    const scenario = await screen.findByRole('option', { name: 'At the gate' });
+    fireEvent.change(scenario.closest('select'), { target: { value: 'gate' } });
+    const send = () => {
+      fireEvent.click(screen.getByRole('button', { name: /Send Combat HUD/i }));
+      return publishCampaignDisplayStateWithStatus.mock.calls.at(-1)[1].payload;
+    };
+    const initial = send();
+    expect(initial.tokens.map(item => item.id)).toEqual(['guard']);
+    expect(initial.active_id).toBe('guard');
+    expect(JSON.stringify(initial)).not.toMatch(/secret/i);
+    fireEvent.click(screen.getByRole('button', { name: 'None' }));
+    expect(send()).toMatchObject({ active_id: '', tokens: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(send().tokens.map(item => item.id)).toEqual(['guard']);
+  });
+
   test('keeps unpositioned combatants off the map while preserving real zero coordinates', async () => {
     apiClient.get.mockImplementation(url => Promise.resolve({ data: url.endsWith('/combat-scenarios')
       ? [{ id: 'encounter-1', name: 'Forest Guardians', participants: [
@@ -136,6 +166,16 @@ describe('LivePlayerDisplayControls reliability', () => {
       expect.objectContaining({ id: 'c1', x: null, y: null }),
       expect.objectContaining({ id: 'c2', x: 0, y: 0 }),
     ]));
+    fireEvent.click(screen.getByRole('button', { name: 'Combat' }));
+    const active = screen.getByRole('combobox', { name: 'Active turn' });
+    const lastTurn = () => publishCampaignDisplayStateWithStatus.mock.calls.at(-1)[1].payload.active_id;
+    fireEvent.change(active, { target: { value: '' } });
+    expect(lastTurn()).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Next Turn' }));
+    expect(lastTurn()).toBe('c2');
+    fireEvent.change(active, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Prev Turn' }));
+    expect(lastTurn()).toBe('c1');
   });
 
   test('keeps last-known maps when a manual refresh cannot reload maps', async () => {

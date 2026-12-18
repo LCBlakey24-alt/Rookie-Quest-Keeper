@@ -177,7 +177,6 @@ function combatantForDisplay(combatant) {
     initiative: combatant.initiative,
     ...(combatant.initiative == null ? { initiativeLabel: '—' } : {}),
     image_url: combatant.image_url || combatant.portrait_url || combatant.token_url || '',
-    subtitle: combatant.role || combatant.occupation || (combatant.type === 'npc' ? 'NPC' : combatant.type === 'player' ? 'Player' : 'Enemy'),
   };
 }
 
@@ -550,7 +549,7 @@ export default function CombatPageTable() {
       const gridCols = Number(displayedMap.width) || 30;
       const gridRows = Number(displayedMap.height) || 20;
       const placed = withDisplayPosition(mapTokens, gridCols, gridRows);
-      const players = combatants.filter(item => item.type === 'player').map(item => placed(combatantForDisplay(item)));
+      const players = combatants.filter(item => item.type === 'player' && isPlayerVisibleCombatToken(item)).map(item => placed(combatantForDisplay(item)));
       // Filter the original combatant before creating the public projection.
       // combatantForDisplay deliberately drops GM-only fields, including the
       // visibility flags that the server sanitizer relies on. Mapping first

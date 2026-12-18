@@ -66,3 +66,32 @@ def test_a_painted_map_is_bounded_and_combat_only():
     assert all(len(row) == 100 for row in safe['terrain_grid'])
     assert 'terrain_grid' not in sanitize_player_display_payload('combat', combat(terrain_grid=[[], 'x']))
     assert 'terrain_grid' not in sanitize_player_display_payload('image', {'terrain_grid': [['grass']]})
+
+
+def test_private_combat_descriptions_and_withheld_turns_stay_off_player_screens():
+    original = combat(active_id='e2', current_turn_id='e2')
+    original['tokens'][0].update(role='Secret affiliation', subtitle='Secret role', creature_type='Secret type')
+    public = sanitize_player_display_payload('combat', original)
+    assert public['active_id'] == ''
+    assert public['current_turn_id'] == ''
+    assert 'Secret' not in str(public)
+    assert original['tokens'][0]['role'] == 'Secret affiliation'
+    assert sanitize_player_display_payload('combat', combat(active_id='player-p1'))['active_id'] == 'player-p1'
+    assert sanitize_player_display_payload('combat', combat(active_id='e1'))['active_id'] == 'e1'
+
+
+def test_combat_turn_aliases_only_reference_visible_party_members():
+    original = combat(party=[
+        {'character_id': 'p2', 'name': 'Moss'},
+        {'id': 'p3', 'gm_only': True},
+        {'id': 'p4', 'player_visible': False},
+    ], activeCombatantId='player-p3', turn_id='p4', active_id='player-p2')
+    public = sanitize_player_display_payload('combat', original)
+    assert public['party'] == [{'character_id': 'p2', 'name': 'Moss'}]
+    assert public['activeCombatantId'] == public['turn_id'] == ''
+    assert public['active_id'] == 'player-p2'
+
+
+def test_malformed_combat_rosters_are_empty_and_withhold_the_turn():
+    public = sanitize_player_display_payload('combat', {'tokens': None, 'party': 'broken', 'active_id': 'p1'})
+    assert public == {'tokens': [], 'party': [], 'active_id': ''}
