@@ -16,22 +16,24 @@ This is an engineering inventory, not legal advice. Cross-border online services
 
 References: https://ico.org.uk/for-organisations/data-protection-fee/data-protection-fee-self-assessment/ ; https://ico.org.uk/for-organisations/advice-for-small-organisations/getting-started-with-gdpr/data-protection-principles-definitions-and-key-terms/ ; https://www.gov.uk/become-sole-trader
 
-## Draft review against current main
+## Beta controls and evidence, 18 December 2026
 
-- [ ] Before release, verify server enforcement with `AI_CONSENT_ENFORCEMENT` enabled. The repository default is off. Test refusal, withdrawal, policy changes and switching accounts against a controlled environment with a stub provider.
-- [ ] Review account export scope with the operator. Character journals use `journal_entries`. Feedback and reviews use an explicit field list. Creator attribution alone cannot establish ownership. Shared templates and internal moderation notes stay out of this download.
-- [ ] Check PostHog network traffic on opt-in and withdrawal. The draft disables session replay, automatic interaction capture and automatic page tracking even after consent.
+- [x] **New registrations** — #886 requires an adult declaration on new password and Google accounts. Existing logins remain available. Self-declaration provides no proof of age or parental permission. The public age policy and child-access assessment remain open under #881.
+- [x] **Rook permission** — #1175 checks the signed-in account and ignores old device-wide grants. Server enforcement from #893 was enabled on the live API at `82f4b5b3` after the browser rollout. The repository default remains off. Check this setting on a replacement service before allowing provider traffic.
+- [x] **Verification** — the deployed browser bundle passed refusal, grant, withdrawal and account switching with intercepted requests. A separate backend test using a simulated provider blocked calls without current consent, including after withdrawal, a policy change and a switch to another account. No production account was used.
+- [x] **Optional analytics** — #1175 disables session recording, automatic interaction capture and automatic page tracking. Chromium with a simulated analytics SDK confirmed no script request before opt-in. Withdrawal called the stop, opt-out and reset hooks in two tabs and survived reload.
+- [x] **GM privacy** — #1176 isolates Live Play widget data by sign-in and campaign. A test using disposable fixtures reproduced stale data after a delayed response and an account switch. The updated build passed both cases.
 
-## Implemented in the global privacy foundations PR
+## Outstanding launch checks
 
-- [x] Gate Rook chat, form-fill, generation, notes AI and character import behind the existing explicit external-AI permission check. This is a *client-side* privacy gate, not a substitute for server-side policy enforcement or GDPR legal-basis analysis.
-- [x] Scope external AI consent to the currently signed-in account instead of reusing the same permission across everyone sharing a phone or computer; ignore old global consent and prompt again after upgrade.
-- [x] Remove automatic third-party session-recording scripts from ALL hosting environments, including Vercel previews.
-- [x] Make withdrawal of optional PostHog analytics call the running SDK's opt-out, stop-recording and reset hooks; apply this also during account deletion.
-- [x] Introduce publicly reachable draft Privacy Notice, Terms of Use and Cookie & Device Storage pages, linked from the landing, account and signup screens.
-- [x] Add code tests for the AI and analytics safeguards.
-- [x] Add an authenticated JSON account export for personal characters, notes, homebrew and safe campaign metadata; refuse cross-account records, secret fields and silently truncated files; add backend and UI tests.
-- [x] Correct the account-deletion warning so it no longer guarantees immediate erasure from external processors or backups.
+- [ ] Engineering and privacy lead — verify the actual analytics provider settings and network traffic in a controlled environment with disposable data. Confirm processor agreements and the legal basis for each purpose. A simulated SDK cannot verify vendor behaviour.
+- [ ] Engineering — confirm preview and production host settings independently, including any recording scripts added outside the app bundle.
+- [ ] Operator and engineering — check account export coverage and limits. Character journals use `journal_entries`. Feedback and reviews use an explicit field list. Creator attribution alone cannot establish ownership. Shared templates and internal moderation notes stay out of the file.
+
+## Draft work in #880, held from production
+
+The remaining changes add draft Privacy, Terms and Cookie pages, a limited authenticated JSON download, a revised deletion warning and reference-content changes. Review these independently. Confirm that the notices agree with deployed behaviour and the rights-request process before publishing any links. Follow #883 for privacy and #882 for licensing.
+
 - [ ] Expand the self-service download or provide an assisted access route for all other potentially relevant records; this limited download is **not** a complete legal DSAR/portability response.
 - [ ] **Publication blocker:** Legal entity/person responsible for the product, verified business contact and valid privacy request route — provide `REACT_APP_PUBLIC_LEGAL_OPERATOR` and `REACT_APP_PUBLIC_LEGAL_CONTACT` *after* confirming the information. A public page with placeholder contact details is not an adequate privacy notice.
 - [ ] **Publication blocker:** Final human/legal review of the documents, with actual processing and retention facts rather than assumptions.
@@ -43,7 +45,7 @@ References: https://ico.org.uk/for-organisations/data-protection-fee/data-protec
 - [ ] Create records of processing activities: signup, accounts, campaigns, notes, image uploads, AI prompts, emails, analytics, logs, billing (when active), community content (when active).
 - [ ] For each purpose: categories of personal information, reasons and applicable legal bases, recipients, storage location, retention period, deletion mechanism, security controls, whether children may be affected.
 - [ ] Implement and **test** account-level access/export, correction, deletion, request verification, support appeals, response deadlines and audit trail.
-- [ ] Confirm backups, archives, logs, caches and external processors have defined and enforceable retention/deletion practices. The one-off 211-record private recovery archive from the owner's clean-slate test needs an expiry decision.
+- [ ] Confirm backups, archives, logs, caches and external processors have defined and enforceable retention/deletion practices. The operator must set and document retention for any separate recovery archives.
 - [ ] Verify privacy notice contains the actual controller/operator identity, postal or suitable contact details, supervisory rights, transfers and safeguards, DPO/representative details where legally required.
 - [ ] Review requirements to appoint an EU or UK representative, as relevant to establishment and processing operations. Do not assume one is always required or always exempt.
 - [ ] Use region-relevant rights/opt-out settings, but do not claim consent alone fulfils every regional legal basis.
