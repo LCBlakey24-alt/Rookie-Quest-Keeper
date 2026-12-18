@@ -93,11 +93,23 @@ class LlmChat:
         messages = kwargs.pop("messages", None)
         request_params = {**self.params, **kwargs}
         request_params = {key: value for key, value in request_params.items() if value is not None}
+        # Cost and hang guards. Routes that need more can pass their own
+        # values; these only fill in when a call site set nothing.
+        request_params.setdefault("timeout", float(os.environ.get("AI_REQUEST_TIMEOUT_SECONDS", "60")))
+        request_params.setdefault("max_tokens", int(os.environ.get("AI_MAX_COMPLETION_TOKENS", "4000")))
+
+        coerced = self._coerce_messages(user_message, messages, system_prompt)
+        total_chars = sum(len(message.get("content") or "") for message in coerced)
+        max_input_chars = int(os.environ.get("AI_MAX_INPUT_CHARS", "200000"))
+        if total_chars > max_input_chars:
+            raise RuntimeError(
+                f"AI request too large ({total_chars} characters of input; the limit is {max_input_chars})"
+            )
 
         response = await litellm.acompletion(
             model=self.model,
             api_key=self.api_key or get_llm_api_key(self.provider),
-            messages=self._coerce_messages(user_message, messages, system_prompt),
+            messages=coerced,
             **request_params,
         )
         return response.choices[0].message.content or ""

@@ -12,7 +12,6 @@
 }
 
 .rqk-live-grid__nav-button svg,
-.rqk-live-grid__core-card svg,
 .rqk-live-grid__more-grid svg,
 .rqk-live-grid__quick-strip svg {
   color: var(--rq-secondary, #7CCBFF);
@@ -51,13 +50,8 @@
     font-size: 11px !important;
   }
 
-  .rqk-live-grid__core-grid,
   .rqk-live-grid__more-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-
-  .rqk-live-grid__quick-strip {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
 }
 
@@ -109,21 +103,6 @@
     font-size: clamp(22px, 8vw, 30px) !important;
   }
 
-  .rqk-live-grid__core-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 6px !important;
-  }
-
-  .rqk-live-grid__core-card {
-    min-height: 88px !important;
-    padding: 10px !important;
-  }
-
-  .rqk-live-grid__core-card span {
-    font-size: 10px !important;
-    line-height: 1.3 !important;
-  }
-
   .rqk-live-grid__more-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 6px !important;
@@ -132,10 +111,6 @@
   .rqk-live-grid__more-grid button {
     min-height: 58px !important;
     padding: 9px !important;
-  }
-
-  .rqk-live-grid__quick-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
   .rqk-live-grid__dice-grid {
@@ -148,13 +123,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
-  .rqk-live-grid__core-grid,
   .rqk-live-grid__more-grid {
     grid-template-columns: 1fr !important;
-  }
-
-  .rqk-live-grid__core-card {
-    min-height: 72px !important;
   }
 }
 
@@ -183,11 +153,11 @@
 
 .rqk-live-grid__nav-button:hover:not(.is-active) {
   background: var(--rq-card-hover, #19354e) !important;
-  border-color: var(--rq-secondary, #79bce8) !important;
+  border-color: var(--rq-secondary, var(--guild-h3)) !important;
 }
 
 .rqk-live-grid :is(button, summary):focus-visible {
-  outline: 3px solid var(--rq-secondary, #79bce8) !important;
+  outline: 3px solid var(--rq-secondary, var(--guild-h3)) !important;
   outline-offset: 2px;
 }
 
@@ -204,7 +174,7 @@
   padding: clamp(15px, 2vw, 23px);
   color: var(--rq-text-primary);
   background:
-    linear-gradient(90deg, #e0ac45 0%, #da903a 35%, #b53e41 72%, #a73345 100%) left top / 100% 3px no-repeat,
+    linear-gradient(var(--guild-accent, #F2994A), var(--guild-accent, #F2994A)) left top / 100% 2px no-repeat,
     var(--rq-card);
   border: 1px solid var(--rq-border-default);
   border-radius: 12px;
@@ -216,7 +186,7 @@
 
 .rqk-live-grid__brief-eyebrow {
   margin: 0 0 6px;
-  color: var(--rq-secondary, #79bce8);
+  color: var(--rq-secondary, var(--guild-h3));
   font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.12em;
@@ -276,13 +246,6 @@
   background: #98343c;
 }
 
-.rqk-live-grid__core-card {
-  border-radius: 9px;
-  border-left-width: 3px !important;
-  transition: background 150ms ease, transform 150ms ease;
-}
-
-.rqk-live-grid__core-card:hover,
 .rqk-live-grid__more-grid button:hover {
   background: var(--rq-card-hover, #19354e) !important;
 }
@@ -410,23 +373,12 @@
     white-space: normal;
   }
 
-  .rqk-live-grid__core-grid,
   .rqk-live-grid__more-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-
-  .rqk-live-grid__core-card {
-    min-height: 92px !important;
-    padding: 12px !important;
-  }
-
-  .rqk-live-grid__quick-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
 
 @media (max-width: 380px) {
-  .rqk-live-grid__core-grid,
   .rqk-live-grid__more-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
@@ -440,9 +392,21 @@
   }
 }
 
+/* Quick access: four across on every layout. On a phone each button puts
+   its icon above the label so "Encounters" and "Quick Notes" still fit. */
+@media (max-width: 719px) {
+  .rqk-live-grid__quick-strip button {
+    flex-direction: column;
+    gap: 3px !important;
+    min-height: 52px !important;
+    padding: 4px 2px !important;
+    font-size: 11px !important;
+    line-height: 1.15;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rqk-live-grid__nav-button,
-  .rqk-live-grid__core-card {
+  .rqk-live-grid__nav-button {
     transition: none;
   }
 }
@@ -452,11 +416,12 @@
 .rqk-live-party { display: grid; gap: 8px; }
 .rqk-live-party__label {
   margin: 0; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
-  color: var(--guild-hi, #ffb066);
+  color: var(--guild-hi, var(--guild-hi));
 }
 .rqk-live-party__list {
   list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px;
+  /* auto-fit: a small party's cards share the full row, so names are not cut short. */
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px;
 }
 .rqk-live-party__member {
   --rq-control-blue: transparent;
@@ -480,6 +445,48 @@
   font-family: var(--guild-font-display, 'Cinzel', serif); font-size: 0.95rem;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+@media (max-width: 719px) {
+  /* Two heroes share a phone row; let a name use two lines instead of
+     cutting it to "Demo Figh…". */
+  .rqk-live-party__copy strong {
+    white-space: normal; overflow-wrap: anywhere; line-height: 1.2;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+}
 .rqk-live-party__copy small { color: var(--guild-muted, #c9d2e6); font-size: 0.78rem; }
 .rqk-live-party__member.is-down .rqk-live-party__hp,
 .rqk-live-party__member.is-bloodied .rqk-live-party__hp { color: var(--rq-danger, #B94A4F); }
+
+.rqk-live-conditions,
+.rqk-run-return {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--guild-line);
+  border-radius: 9px;
+  background: var(--guild-panel);
+  color: var(--guild-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.rqk-live-conditions {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+}
+.rqk-live-conditions:hover, .rqk-run-return:hover { border-color: var(--guild-hi); }
+.rqk-live-conditions > svg { flex: none; color: var(--guild-muted); }
+.rqk-live-conditions__details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.rqk-live-conditions__details > span { color: var(--guild-muted); }
+.rqk-live-conditions__details > .rqk-live-conditions__override { color: var(--guild-hi); }

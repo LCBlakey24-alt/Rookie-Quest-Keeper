@@ -26,21 +26,49 @@ export function d20GlyphGeometry(radius) {
 }
 
 /**
- * The d20 symbol, drawn inside an SVG at (cx, cy). Decorative: the control
- * it sits in carries the accessible name.
+ * The ten faces the symbol divides into, each with a light level (0-1) for a
+ * light from the top left: the front triangle, the three faces against its
+ * edges and the six corner faces. Exported for tests.
+ */
+export function d20GlyphFaces(radius) {
+  const { hex, triangle } = d20GlyphGeometry(radius);
+  const [top, right, left] = triangle;
+  return [
+    { id: 'tl', points: [top, hex[5], hex[0]], light: 1 },
+    { id: 'tr', points: [top, hex[0], hex[1]], light: 0.75 },
+    { id: 'l-top', points: [left, top, hex[5]], light: 0.85 },
+    { id: 'r-top', points: [top, right, hex[1]], light: 0.6 },
+    { id: 'r', points: [right, hex[1], hex[2]], light: 0.45 },
+    { id: 'br', points: [right, hex[2], hex[3]], light: 0.25 },
+    { id: 'bottom', points: [right, left, hex[3]], light: 0.35 },
+    { id: 'bl', points: [left, hex[3], hex[4]], light: 0.4 },
+    { id: 'l', points: [left, hex[4], hex[5]], light: 0.65 },
+  ];
+}
+
+/**
+ * The d20 symbol, drawn inside an SVG at (cx, cy): a shaded die seen
+ * face-on, its front face in the theme accent with a bold number. The shades
+ * come from the sheet's own text and background colours, so every sheet
+ * theme gets a die that suits it. Decorative: the control it sits in carries
+ * the accessible name.
  */
 export default function D20Glyph({ cx = 0, cy = 0, radius = 18, className = '', label = '20' }) {
-  const { hex, triangle, spokes } = d20GlyphGeometry(radius);
+  const { triangle } = d20GlyphGeometry(radius);
   const points = (list) => list.map(([x, y]) => `${round(x + cx)},${round(y + cy)}`).join(' ');
   return (
     <g className={`d20-glyph ${className}`.trim()} aria-hidden="true" data-testid="d20-glyph">
-      <polygon className="d20-glyph__outline" points={points(hex)} />
-      {spokes.map(([[x1, y1], [x2, y2]]) => (
-        <line key={`${x1},${y1}-${x2},${y2}`} className="d20-glyph__edge" x1={round(x1 + cx)} y1={round(y1 + cy)} x2={round(x2 + cx)} y2={round(y2 + cy)} />
+      {d20GlyphFaces(radius).map((face) => (
+        <polygon
+          key={face.id}
+          className="d20-glyph__facet"
+          points={points(face.points)}
+          style={{ '--d20-light': `${Math.round(8 + face.light * 22)}%` }}
+        />
       ))}
       <polygon className="d20-glyph__face" points={points(triangle)} />
       {label ? (
-        <text className="d20-glyph__label" x={cx} y={round(cy + radius * 0.14)} textAnchor="middle" dominantBaseline="central" fontSize={round(radius * 0.42)}>{label}</text>
+        <text className="d20-glyph__label" x={cx} y={round(cy + radius * 0.12)} textAnchor="middle" dominantBaseline="central" fontSize={round(radius * 0.36)}>{label}</text>
       ) : null}
     </g>
   );

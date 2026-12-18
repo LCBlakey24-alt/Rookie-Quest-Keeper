@@ -1,18 +1,18 @@
 
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, BookOpen, Clock3, Globe2, List, PlusCircle, ScrollText, UserPlus, UsersRound, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, Clock3, Globe2, List, ScrollText, UserPlus, UsersRound, Wand2 } from 'lucide-react';
 import HomeHubWheel from '@/components/dashboard/home/HomeHubWheel';
 import useDashboardData from '@/components/dashboard/useDashboardData';
 import UnifiedDashboardHeader from '@/components/dashboard/home/UnifiedDashboardHeader';
 import BetaNotice from '@/components/BetaNotice';
 import { safeArray } from '@/components/dashboard/home/unifiedDashboardUtils';
-import { KeeperAnnouncementCarousel, LatestKeeperUpdates, UrgentKeeperNotices, useKeeperUpdates } from '@/components/dashboard/home/HomeUpdates';
+import { KeeperAnnouncementCarousel, LatestKeeperUpdates, UrgentKeeperNotices, isUrgentKeeperUpdate, useKeeperUpdates } from '@/components/dashboard/home/HomeUpdates';
 import '@/styles/unifiedDashboardPolish.css';
 import '@/styles/homeDashboardV5.css';
 import '@/styles/guildTokens.css';
 import '@/styles/homeGuild.css';
-import HexLoader from '@/components/guild-motif/HexLoader';
+import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 
 const VIEW_KEY = 'rqk.home.hubView';
 
@@ -32,12 +32,16 @@ function formatHomebrewType(type = '') {
   return String(type || 'Homebrew').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-export default function UnifiedDashboard({ username = 'User', onLogout }) {
+export default function UnifiedDashboard({ username = 'User' }) {
   const {
     loading, slowLoad, refreshing, characters, campaigns, homebrewItems,
     recentCharacters, recentCampaigns, recentHomebrew, dashboardWarning, loadDashboard,
   } = useDashboardData();
   const updates = useKeeperUpdates();
+  // Empty news boxes are clutter: show them only once there is something to read.
+  const newsItems = updates.items.filter((item) => !isUrgentKeeperUpdate(item));
+  const showAnnouncements = newsItems.length > 0 || Boolean(updates.error);
+  const showLatestUpdates = newsItems.some((item) => !item.is_pinned);
   const [hubView, setHubView] = useState(loadHubView);
   const toggleHubView = () => setHubView((current) => {
     const next = current === 'list' ? 'wheel' : 'list';
@@ -57,11 +61,61 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
     { label: 'Shared Creations', count: safeHomebrew.filter((item) => item.visibility === 'public').length, to: '/homebrew', icon: Globe2, hint: 'Your public homebrew (community gallery coming later)' },
   ];
 
+  const newestFirst = (list) => [...safeArray(list)].sort((x, y) => new Date(y.updated_at || y.created_at || 0) - new Date(x.updated_at || x.created_at || 0));
+  const characterItems = newestFirst(safeCharacters).filter(recordId).map((item) => ({
+    id: recordId(item),
+    title: item.name || item.character_name || 'Unnamed Character',
+    text: [item.race || item.species, item.class || item.character_class, `Level ${item.level || 1}`].filter((part) => typeof part === 'string' && part).join(' · '),
+    to: `/characters/${recordId(item)}`,
+  }));
+  const campaignItems = newestFirst(safeCampaigns).filter(recordId).map((item) => ({
+    id: recordId(item),
+    title: item.name || item.campaign_name || 'Untitled Campaign',
+    text: item.world_name || '',
+    to: `/campaign/${recordId(item)}`,
+  }));
+  const homebrewItemsFor = (list) => newestFirst(list).map((item, index) => ({
+    id: recordId(item) || `homebrew-${index}`,
+    title: item.name || item.title || 'Untitled Homebrew',
+    text: formatHomebrewType(item.content_type),
+    to: '/homebrew',
+  }));
+  const hubDetails = {
+    characters: { title: 'My Characters', action: 'Open My Characters', items: characterItems, emptyText: 'No characters yet.' },
+    campaigns: { title: 'My Campaigns', action: 'Open My Campaigns', items: campaignItems, emptyText: 'No campaigns yet. Create one or join with a code.' },
+    homebrew: { title: 'Homebrew', action: 'Open Homebrew', items: homebrewItemsFor(safeHomebrew), emptyText: 'Nothing made yet.' },
+    'shared-creations': { title: 'Shared Creations', summary: 'Homebrew you have made public.', action: 'Open Homebrew', items: homebrewItemsFor(safeHomebrew.filter((item) => item.visibility === 'public')), emptyText: 'Nothing shared yet.' },
+  };
   const hubPlaces = [
-    ...personalTotals.map(({ label, count, to, hint }) => ({ id: label.toLowerCase().replace(/\s+/g, '-'), label: label === 'Shared Creations' ? 'Shared' : label, value: count, to, ariaLabel: `${label}: ${count}. ${hint}` })),
-    { id: 'community', label: 'Community', value: '\u2192', to: '/community', ariaLabel: 'Community: browse shared creations' },
-    { id: 'new-character', label: 'New Character', value: '+', to: '/characters/new', ariaLabel: 'Create Character' },
+    ...personalTotals.map(({ label, count, to, hint }) => {
+      const id = label.toLowerCase().replace(/\s+/g, '-');
+      return { id, label: label === 'Shared Creations' ? 'Shared' : label, value: count, to, ariaLabel: `${label}: ${count}. ${hint}`, ...hubDetails[id] };
+    }),
+    { id: 'community', label: 'Community', value: '\u2192', to: '/community', ariaLabel: 'Community: browse shared creations', title: 'Community', summary: 'Browse homebrew other players have shared.', action: 'Open Community' },
+    { id: 'new-character', label: 'New Character', value: '+', to: '/characters/new', ariaLabel: 'Create Character', title: 'New Character', summary: 'Build a character step by step: species, class, background, scores and gear.', action: 'Create Character' },
   ];
+
+  // "Jump back in": the character and the campaign touched most recently,
+  // one tap from the top of Home. Only real records; nothing is invented.
+  const jumpBack = useMemo(() => {
+    const newest = (list) => [...safeArray(list)].sort((x, y) => new Date(y.updated_at || y.created_at || 0) - new Date(x.updated_at || x.created_at || 0))[0];
+    const character = newest(recentCharacters);
+    const campaign = newest(recentCampaigns);
+    return [
+      character && recordId(character) && {
+        id: 'character', icon: UsersRound, eyebrow: 'Your character', action: 'Open Sheet',
+        title: character.name || character.character_name || 'Unnamed Character',
+        text: `${character.race || character.species || 'Hero'} · Level ${character.level || 1}`,
+        to: `/characters/${recordId(character)}`,
+      },
+      campaign && recordId(campaign) && {
+        id: 'campaign', icon: BookOpen, eyebrow: 'Your campaign', action: 'Open Campaign',
+        title: campaign.name || campaign.campaign_name || 'Untitled Campaign',
+        text: campaign.world_name || '',
+        to: `/campaign/${recordId(campaign)}`,
+      },
+    ].filter(Boolean);
+  }, [recentCharacters, recentCampaigns]);
 
   const showGettingStarted = !loading && !dashboardWarning && safeCharacters.length === 0 && safeCampaigns.length === 0 && safeHomebrew.length === 0;
   const recentActivity = useMemo(() => {
@@ -76,7 +130,7 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
     const campaignActivity = safeArray(recentCampaigns).map((item) => ({
       kind: 'Campaign',
       title: item.name || item.campaign_name || 'Untitled Campaign',
-      text: item.world_name || 'Campaign workspace',
+      text: item.world_name || '',
       date: item.updated_at || item.created_at,
       to: recordId(item) ? `/campaign/${recordId(item)}` : '/campaigns',
       icon: BookOpen,
@@ -94,19 +148,16 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
   }, [recentCharacters, recentCampaigns, recentHomebrew]);
 
   if (loading) return (
-    <main className="unified-dashboard-page unified-dashboard-page--simple rqk-home-v5">
-      <section className="dashboard-loading" role="status" aria-live="polite">
-        <HexLoader />
-        <p className="loading-title">Opening dashboard…</p>
-        {slowLoad && <p className="loading-tip">The backend may be waking up.</p>}
-      </section>
-    </main>
+    <RouteLoadingScreen
+      label="Dashboard is loading"
+      status="Opening dashboard…"
+      description={slowLoad ? 'The backend may be waking up.' : 'Gathering your campaigns, characters and recent activity.'}
+    />
   );
 
   return (
     <main className="unified-dashboard-page unified-dashboard-page--simple rqk-home-v5" data-testid="rookie-home-v5">
-      <UnifiedDashboardHeader username={username} refreshing={refreshing} onRefresh={loadDashboard} onLogout={onLogout} />
-      <BetaNotice audience="member" />
+      <UnifiedDashboardHeader username={username} />
       {dashboardWarning && (
         <div className="dashboard-empty-compact" role="status" aria-live="polite">
           <AlertTriangle size={18} aria-hidden="true" />
@@ -116,7 +167,24 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
         </div>
       )}
       <UrgentKeeperNotices items={updates.items} />
-      <KeeperAnnouncementCarousel items={updates.items} loading={updates.loading} error={updates.error} onRefresh={updates.refresh} />
+      {jumpBack.length > 0 && (
+        <section className="rqk-home-jump" aria-labelledby="rqk-home-jump-heading" data-testid="home-jump-back-in">
+          <h2 id="rqk-home-jump-heading">Jump back in</h2>
+          <div className="rqk-home-jump-grid">
+            {jumpBack.map(({ id, icon: Icon, eyebrow, title, text, action, to }) => (
+              <Link key={id} to={to} className="rqk-home-jump-card" data-testid={`home-jump-${id}`}>
+                <span className="rqk-home-jump-icon" aria-hidden="true"><Icon size={20} /></span>
+                <span className="rqk-home-jump-copy">
+                  <small>{eyebrow}</small>
+                  <strong>{title}</strong>
+                  {text && <span>{text}</span>}
+                </span>
+                <span className="rqk-home-jump-action">{action} <ArrowRight size={16} aria-hidden="true" /></span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="rqk-home-totals" aria-labelledby="rqk-home-totals-heading">
         <div className="rqk-home-totals-heading">
           <h2 id="rqk-home-totals-heading">My Dashboard</h2>
@@ -154,8 +222,10 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
           </div>
         </section>
       )}
-      <div className="rqk-home-content-columns">
-        <LatestKeeperUpdates items={updates.items} loading={updates.loading} error={updates.error} />
+      <BetaNotice audience="member" />
+      {showAnnouncements && <KeeperAnnouncementCarousel items={updates.items} loading={updates.loading} error={updates.error} onRefresh={updates.refresh} />}
+      <div className={`rqk-home-content-columns${showLatestUpdates ? '' : ' rqk-home-content-columns--single'}`}>
+        {showLatestUpdates && <LatestKeeperUpdates items={updates.items} loading={updates.loading} error={updates.error} />}
         <section className="rqk-home-feed-panel" aria-labelledby="dashboard-recent-title">
           <h2 id="dashboard-recent-title">Recent Activity</h2>
           {recentActivity.length === 0 ? (
@@ -167,14 +237,6 @@ export default function UnifiedDashboard({ username = 'User', onLogout }) {
           )}
         </section>
       </div>
-      <section className="rqk-home-actions" aria-labelledby="rqk-home-actions-heading">
-        <h2 id="rqk-home-actions-heading">Quick Actions</h2>
-        <div className="rqk-home-actions-grid">
-          <Link to="/characters/new"><UserPlus size={19} aria-hidden="true" /> Create Character</Link>
-          <Link to="/campaigns"><PlusCircle size={19} aria-hidden="true" /> Create Campaign</Link>
-          <Link to="/homebrew"><Wand2 size={19} aria-hidden="true" /> Create Homebrew</Link>
-        </div>
-      </section>
     </main>
   );
 }
@@ -183,7 +245,7 @@ function DashboardActivityItem({ kind, title, text, date, to, icon: Icon }) {
   return (
     <Link to={to} className="dashboard-activity-item">
       <span className="dashboard-activity-icon" aria-hidden="true"><Icon size={16} /></span>
-      <span className="dashboard-activity-copy"><strong>{title}</strong><span>{kind} · {text}</span></span>
+      <span className="dashboard-activity-copy"><strong>{title}</strong><span>{text ? `${kind} · ${text}` : kind}</span></span>
       <time>{formatDate(date)}</time>
     </Link>
   );

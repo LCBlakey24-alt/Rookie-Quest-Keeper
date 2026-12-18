@@ -3,11 +3,7 @@ import { toast } from 'sonner';
 import { Calendar as CalendarIcon, ChevronRight, Edit, Plus, Save, Trash2 } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
 import './CalendarTab.css';
-import {
-  calendarOrdinal,
-  TIA_KARTA_REFERENCE_EVENTS,
-  tiaKartaCalendar,
-} from '@/data/tiaKartaCalendar';
+import { calendarOrdinal } from '@/data/campaignCalendarMath';
 import { eventOccursOn, calendarMonthAfter, calendarWeekdayOffset, daysUntilNextOccurrence } from '@/data/customCalendarUtilities';
 import HexLoader from '@/components/guild-motif/HexLoader';
 
@@ -24,7 +20,7 @@ export default function CalendarTab({ campaignId }) {
   const [viewDate, setViewDate] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
   const eventEditorRef = useRef(null);
-  const [dateDraft, setDateDraft] = useState({ day: 1, month: 1, year: 592 });
+  const [dateDraft, setDateDraft] = useState({ day: 1, month: 1, year: 1 });
   const [showCalendarEditor, setShowCalendarEditor] = useState(false);
   const [structureDraft, setStructureDraft] = useState(null);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -32,7 +28,6 @@ export default function CalendarTab({ campaignId }) {
   const [advancingTime, setAdvancingTime] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
   const [eventForm, setEventForm] = useState(emptyEvent);
-  const [applyingTiaKarta, setApplyingTiaKarta] = useState(false);
 
   const loadCalendar = useCallback(async (options = {}) => {
     const requestedCampaign = campaignId;
@@ -90,11 +85,11 @@ export default function CalendarTab({ campaignId }) {
     .filter(event => event.daysUntil !== null && event.daysUntil >= 0 && event.daysUntil <= 30)
     .sort((a, b) => a.daysUntil - b.daysUntil), [events, calendar]);
 
-  const viewYear = viewDate?.year ?? calendar?.current_year ?? 592;
+  const viewYear = viewDate?.year ?? calendar?.current_year ?? 1;
   const viewMonth = viewDate?.month ?? calendar?.current_month ?? 1;
   const selectedMonth = calendar?.custom_months?.[viewMonth - 1];
   const currentMonth = selectedMonth?.name || 'Month';
-  const daysThisMonth = Math.max(1, Math.min(45, Number(selectedMonth?.days) || 30));
+  const daysThisMonth = Math.max(1, Math.min(100, Number(selectedMonth?.days) || 30));
   const daysPerWeek = Math.max(1, Math.min(10, Number(calendar?.days_per_week) || 7));
   const monthStartOffset = calendarWeekdayOffset(calendar, viewYear, viewMonth) ?? 0;
   const jumpToCurrentMonth = () => {
@@ -114,38 +109,6 @@ export default function CalendarTab({ campaignId }) {
     setEditingEvent(null);
     setEventForm({ ...emptyEvent, ...selectedDate });
     eventEditorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  };
-
-  const applyTiaKarta = async () => {
-    if (!window.confirm('Apply the Tia-Karta 12-month calendar? If this campaign already has a custom in-world date it will be preserved. Existing events will not be deleted.')) return;
-    setApplyingTiaKarta(true);
-    try {
-      await apiClient.put(`/campaigns/${campaignId}/calendar`, tiaKartaCalendar(campaignId, calendar));
-      // Friday campaign milestones must not be written into Wednesday's
-      // independent history. Only confirmed shared-world events are universal.
-      const campaignRes = await apiClient.get(`/campaigns/${campaignId}`);
-      const isWednesday = /spilsby\s+wednesday/i.test(String(campaignRes.data?.name || ''));
-      const referenceEvents = isWednesday
-        ? TIA_KARTA_REFERENCE_EVENTS.filter(event => event.id === 'tk-calendar-crowns')
-        : TIA_KARTA_REFERENCE_EVENTS;
-      const existingKeys = new Set(events.map(event => `${event.name}|${event.day}|${event.month}|${event.year}`));
-      for (const event of referenceEvents) {
-        const key = `${event.name}|${event.day}|${event.month}|${event.year}`;
-        if (!existingKeys.has(key)) {
-          await apiClient.post(`/campaigns/${campaignId}/calendar-events`, {
-            name: event.name, description: event.description,
-            day: event.day, month: event.month, year: event.year,
-            is_recurring: false, recurrence_type: 'none',
-          });
-        }
-      }
-      toast.success('Tia-Karta calendar restored: 6-day weeks and 12 named months.');
-      await loadCalendar();
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || error?.message || 'Could not apply Tia-Karta calendar');
-    } finally {
-      setApplyingTiaKarta(false);
-    }
   };
 
   const saveEvent = async (event) => {
@@ -241,7 +204,8 @@ export default function CalendarTab({ campaignId }) {
       return;
     }
     const candidate = { ...calendar, custom_months: custom_months.map(month => ({
-      name: String(month.name).trim(), days: Number(month.days), season: String(month.season || '').trim(),
+      ...month, name: String(month.name).trim(), days: Number(month.days), season: String(month.season || '').trim(),
+      weather_pattern: month.weather_pattern || undefined,
     })), days_per_week: Number(days_per_week) };
     if (calendarOrdinal(candidate, calendar.current_year, calendar.current_month, calendar.current_day) === null ||
         events.some(item => calendarOrdinal(candidate, item.year, item.month, item.day) === null)) {
@@ -282,11 +246,15 @@ export default function CalendarTab({ campaignId }) {
             <h2><CalendarIcon size={22} aria-hidden="true" /> Campaign calendar</h2>
             <p>Plan events, navigate the world calendar and track this party's independent date.</p>
           </div>
-          <button type="button" className="btn-secondary" onClick={applyTiaKarta} disabled={applyingTiaKarta}>{applyingTiaKarta ? 'Restoring…' : 'Restore Tia-Karta months'}</button>
+
         </header>
 
         <section className="rqk-calendar-panel rqk-calendar-current">
           <h3 style={{ color: '#ffffff', fontSize: 34, margin: '0 0 6px' }}>{calendar?.current_day || 1} {calendar?.custom_months?.[(calendar?.current_month || 1) - 1]?.name || 'Month'}, {calendar?.current_year || 1}{calendar?.calendar_type === 'custom' ? ' PC' : ''}</h3>
+          {calendar.seasonal_forecast && <p>
+            Today’s weather: <strong>{calendar.seasonal_forecast.current_weather}</strong>
+            {calendar.seasonal_forecast.overridden && ` · GM override (seasonal forecast: ${calendar.seasonal_forecast.weather})`}
+          </p>}
           {calendar?.custom_months?.[(calendar?.current_month || 1) - 1]?.season &&
             <p style={{ color: '#C8BDA8', margin: '0 0 8px' }}>
               {calendar.custom_months[calendar.current_month - 1].season} · {daysPerWeek}-day week · {calendar?.custom_months?.length || 12}-month year
@@ -310,12 +278,12 @@ export default function CalendarTab({ campaignId }) {
               <ChevronRight size={16} aria-hidden="true" /> {advancingTime ? 'Updating…' : 'Advance time'}
             </button>
           </div>
-          <small className="rqk-calendar-clock-note">Advances only this campaign's clock. The other party's date will not change.</small>
+          <small className="rqk-calendar-clock-note">Advances only this campaign's clock. Other campaigns are not changed.</small>
         </section>
 
         <section className="rqk-calendar-panel rqk-calendar-settings-panel">
           <h3>Set the in-game date</h3>
-          <p>Each party has its own date. Setting Wednesday's date will never move Eldritch Heralds.</p>
+          <p>Each campaign has its own date. Updating it never changes another campaign.</p>
           <form className="rqk-calendar-date-controls" onSubmit={setCurrentDate}>
             <label>Day
               <input type="number" min="1" max={calendar.custom_months?.[dateDraft.month - 1]?.days || 31}
@@ -342,7 +310,8 @@ export default function CalendarTab({ campaignId }) {
           {showCalendarEditor && structureDraft && (
             <form className="rqk-calendar-structure-form" onSubmit={saveCalendarSettings}>
               <p>Edit month names, lengths and seasons, or the number of days in a week.
-                This affects only this campaign. The 12-month Tia-Karta standard is available with the Restore button above.</p>
+                This affects only this campaign. Create a custom calendar for any world or game system.</p>
+              {calendar.weather_patterns?.length > 0 && <p>Choose a weather pattern for each month that should generate a daily forecast. You can override today’s weather in GM Environment.</p>}
               <label>Days per week
                 <input data-testid="calendar-week-length" type="number" min="1" max="10"
                   value={structureDraft.days_per_week}
@@ -378,6 +347,16 @@ export default function CalendarTab({ campaignId }) {
                             i === index ? { ...item, season: event.target.value } : item),
                         }))}/>
                     </label>
+                    {calendar.weather_patterns?.length > 0 && <label>Weather pattern
+                      <select aria-label={`Month ${index + 1} weather pattern`} value={month.weather_pattern || ''}
+                        onChange={event => setStructureDraft(previous => ({
+                          ...previous, custom_months: previous.custom_months.map((item, i) =>
+                            i === index ? { ...item, weather_pattern: event.target.value } : item),
+                        }))}>
+                        <option value="">Manual weather</option>
+                        {calendar.weather_patterns.map(pattern => <option value={pattern} key={pattern}>{pattern[0].toUpperCase() + pattern.slice(1)}</option>)}
+                      </select>
+                    </label>}
                   </div>
                 ))}
               </div>
@@ -400,7 +379,7 @@ export default function CalendarTab({ campaignId }) {
           <div className="rqk-calendar-month-scroller" style={{ overflowX: 'auto' }}>
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${daysPerWeek}, minmax(48px, 1fr))`, gap: 5, minWidth: daysPerWeek * 48 }}>
               {Array.from({ length: daysPerWeek }, (_, index) => (
-                <strong key={index} style={{ color: '#ffb066', textAlign: 'center', fontSize: 12 }}>Day {index + 1}</strong>
+                <strong key={index} style={{ color: 'var(--guild-hi)', textAlign: 'center', fontSize: 12 }}>Day {index + 1}</strong>
               ))}
               {Array.from({ length: monthStartOffset }, (_, index) => (
                 <span key={`weekday-offset-${index}`} className="rqk-calendar-day-placeholder" aria-hidden="true" />
@@ -523,7 +502,7 @@ export default function CalendarTab({ campaignId }) {
       <aside className="rqk-calendar-panel rqk-calendar-upcoming">
         <h3 style={{ color: '#ffffff', marginTop: 0 }}>Upcoming 30 Days</h3>
         {upcomingEvents.length === 0 ? <p style={{ color: '#ffffff' }}>No upcoming events.</p> : upcomingEvents.map(event => (
-          <div key={event.id} style={{ border: '1px solid rgba(242, 137, 47,0.24)', background: '#0a2342', padding: 10, marginBottom: 8 }}>
+          <div key={event.id} style={{ border: '1px solid rgba(var(--guild-c1-rgb), 0.24)', background: 'var(--guild-bg)', padding: 10, marginBottom: 8 }}>
             <strong style={{ color: '#ffffff' }}>{event.name}</strong>
             <p style={{ color: '#ffffff', margin: '4px 0 0' }}>{event.daysUntil === 0 ? 'Today' : `${event.daysUntil} day(s)`}</p>
           </div>

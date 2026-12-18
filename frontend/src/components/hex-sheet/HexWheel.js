@@ -5,30 +5,25 @@ import {
   OUTER_RADIUS,
   READING_ORDER,
   RING_OUTER,
-  edgeTextRotation,
   fitFontSize,
-  hexVertices,
+  CASE_RADIUS, circlePoints, hexVertices,
   pointsAttribute,
   polarPoint,
   slotAngle,
   slotSegment,
   wheelViewBox,
 } from './hexGeometry';
+import WheelNotches from './WheelNotches';
 import GlowPolygon, { GlowFilter, useSvgId } from './GlowPolygon';
 import D20Glyph from '@/components/guild-motif/D20Glyph';
 import { angleStep, pointerAngle } from '@/components/guild-motif/choiceWheel';
 import { GLIDE_EASING, addSpinSample, glideDuration, releaseVelocity, spinTarget, startSpinSamples } from '@/components/guild-motif/wheelSpin';
 
 const CENTRE_RADIUS = INNER_RADIUS - 4;
+
+const RING_INNER_EDGE = 42;
 const DRAG_THRESHOLD = 6;
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-
-function labelArc(slot) {
-  const radius = RING_OUTER - 7;
-  const [x1, y1] = polarPoint(slot * 60 + 3, radius);
-  const [x2, y2] = polarPoint(slot * 60 + 57, radius);
-  return `M ${x1} ${y1} A ${radius} ${radius} 0 0 1 ${x2} ${y2}`;
-}
 
 /**
  * Changing view deals the new wedges out one at a time, clockwise from the
@@ -50,20 +45,19 @@ function activate(event, handler) {
  * a hexagon button in the middle (the approved wheel, docs/DESIGN_SYSTEM.md
  * §6a). Each wedge faces one of the hexagon's sides.
  *
- * `variant="menu"` writes each wedge's label across the wedge, following
- * its edge. `variant="stat"` writes a small name along the outer edge and a
- * large upright value in the middle of the wedge -- the Core Abilities
- * layout, where the modifier is what matters.
+ * Every label stays upright (it is counter-turned when the wheel turns), so
+ * no text is ever upside down. `variant="menu"` shows an optional icon over
+ * the wedge's name. `variant="stat"` shows a small name over a large value
+ * -- the Core Abilities layout, where the modifier is what matters.
  *
  * Wedges are real buttons for assistive tech and the keyboard: Tab reaches
  * them, Enter or Space selects, and the arrow keys move round the wheel.
  * Changing `viewKey` deals the wedges out again, so the player sees the
  * wheel transform rather than jump.
  */
-export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKey = 'main', label = 'Character wheel', glowingFrame = false, turnable = false }) {
+export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKey = 'main', label = 'Character wheel', glowingFrame = false, turnable = false, onPreview }) {
   const wedgeRefs = useRef({});
   const filterId = useSvgId('hex-glow');
-  const labelPathId = useSvgId('hex-label');
   const svgRef = useRef(null);
   const dragRef = useRef(null);
   const suppressClick = useRef(false);
@@ -71,6 +65,20 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
   const [rotation, setRotation] = useState(0);
   const [glideMs, setGlideMs] = useState(0);
   const bySlot = new Map(wedges.map((wedge) => [wedge.slot, wedge]));
+  // Optional: tell the parent which wedge is being looked at (hovered,
+  // focused, or turned to 12 o'clock) without opening it.
+  const previewRef = useRef(onPreview);
+  previewRef.current = onPreview;
+  const bySlotRef = useRef(bySlot);
+  bySlotRef.current = bySlot;
+  useEffect(() => {
+    if (!turnable || !previewRef.current) return;
+    const offset = (((rotation - 30) % 60) + 60) % 60;
+    if (offset > 0.01 && offset < 59.99) return; // still between wedges
+    const slot = ((Math.round((-rotation - 30) / 60) % 6) + 6) % 6;
+    const wedge = bySlotRef.current.get(slot);
+    if (wedge && rotation !== 0) previewRef.current(wedge.id);
+  }, [rotation, turnable]);
 
   const turnTo = useCallback((next, duration = 0) => {
     rotationRef.current = next;
@@ -194,9 +202,9 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
   return (
     <svg
       ref={svgRef}
-      className={`hex-wheel hex-wheel--${variant}`}
+      className={`hex-wheel hex-wheel--${variant} is-dividers`}
       viewBox={wheelViewBox()}
-      data-hex-radius={OUTER_RADIUS + 2}
+      data-hex-radius={CASE_RADIUS}
       role="group"
       aria-label={turnable ? `${label}. Drag or scroll to turn; use arrow keys when focused on a section.` : label}
       data-testid="hex-wheel"
@@ -210,19 +218,22 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
       }}
     >
       <GlowFilter id={filterId} />
-      {turnable && <defs>{READING_ORDER.map(slot => <path key={slot} id={`${labelPathId}-${slot}`} d={labelArc(slot)} />)}</defs>}
       {glowingFrame ? (
         <g aria-hidden="true">
-          <GlowPolygon className="hex-wheel__frame hex-wheel__frame--glowing" points={pointsAttribute(hexVertices(OUTER_RADIUS + 2))} filterId={filterId} />
+          <GlowPolygon className="hex-wheel__frame hex-wheel__frame--glowing" points={pointsAttribute(circlePoints(CASE_RADIUS))} filterId={filterId} />
         </g>
       ) : (
-        <polygon className="hex-wheel__frame" points={pointsAttribute(hexVertices(OUTER_RADIUS + 2))} aria-hidden="true" />
+        <polygon className="hex-wheel__frame" points={pointsAttribute(circlePoints(CASE_RADIUS))} aria-hidden="true" />
       )}
+      <WheelNotches />
+      <circle className="hex-wheel__inner-rim" r={RING_INNER_EDGE} aria-hidden="true" />
       <g className="hex-wheel__view" key={viewKey} style={turnable ? { transform: `rotate(${rotation}deg)`, transitionDuration: `${glideMs}ms`, transitionTimingFunction: GLIDE_EASING } : undefined}>
         {READING_ORDER.map((slot, order) => {
           const deal = { animationDelay: `${order * DEAL_STAGGER_MS}ms`, animationDuration: `${DEAL_DURATION_MS}ms` };
           const wedge = bySlot.get(slot);
-          const polygon = pointsAttribute(slotSegment(slot));
+          // Line-only wheel: the wedges are invisible tap areas that meet exactly,
+          // and a glowing line marks each join (owner decision, 18 Nov 2026).
+          const polygon = pointsAttribute(slotSegment(slot, { gap: 0 }));
           if (!wedge) {
             return (
               <g key={slot} className="hex-wheel__deal hex-wheel__slot--empty" style={deal} data-deal-order={order} aria-hidden="true">
@@ -231,8 +242,17 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
             );
           }
           const [cx, cy] = polarPoint(slotAngle(slot), 63);
-          // Short labels (a die size) read faster upright; names follow the edge.
-          const rotation = wedge.upright ? 0 : edgeTextRotation(slot);
+          // Labels stay upright: on a turning wheel they turn back by the
+          // same amount, on the same glide, so they never tip over.
+          const upright = turnable ? {
+            transform: `rotate(${-rotation}deg)`,
+            transformOrigin: `${cx}px ${cy}px`,
+            transformBox: 'view-box',
+            transitionProperty: 'transform',
+            transitionDuration: `${glideMs}ms`,
+            transitionTimingFunction: GLIDE_EASING,
+          } : undefined;
+          const Icon = wedge.icon;
           return (
             <g
               key={slot}
@@ -249,63 +269,60 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
               data-testid={`hex-wedge-${wedge.id}`}
               onClick={() => { if (!wedge.disabled) wedge.onSelect?.(); }}
               onKeyDown={(event) => onWedgeKey(event, wedge)}
+              onFocus={onPreview ? () => onPreview(wedge.id) : undefined}
+              onPointerEnter={onPreview ? (event) => { if (event.pointerType === 'mouse' && !dragRef.current) onPreview(wedge.id); } : undefined}
             >
               <GlowPolygon className="hex-wheel__wedge" points={polygon} filterId={filterId} />
-              {variant === 'menu' && (
-                <text
-                  className="hex-wheel__label"
-                  x={cx}
-                  y={cy}
-                  transform={`rotate(${rotation} ${cx} ${cy})`}
-                  fontSize={fitFontSize(wedge.label, 60, 10.5)}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  aria-hidden="true"
-                >
-                  {wedge.label}
-                </text>
-              )}
-              {variant === 'stat' && (() => {
-                const [ex, ey] = polarPoint(slotAngle(slot), RING_OUTER - 8.5);
-                // The value sits towards the inside of the ring, clear of the
-                // name printed along its outer edge.
-                const [vx, vy] = polarPoint(slotAngle(slot), 55);
-                return (
+              <g className="hex-wheel__content" style={upright} aria-hidden="true">
+                {variant === 'menu' && (
                   <>
-                    {turnable ? (
-                    <text className="hex-wheel__edge-label" fontSize={Math.min(6.6, 62 / (Math.max(1, String(wedge.edgeLabel || wedge.label).length) * 0.72))} textAnchor="middle" aria-hidden="true">
-                      <textPath href={`#${labelPathId}-${slot}`} startOffset="50%">{String(wedge.edgeLabel || wedge.label).toUpperCase()}</textPath>
-                    </text>
-                    ) : <text
-                      className="hex-wheel__edge-label"
-                      x={ex}
-                      y={ey}
-                      transform={`rotate(${rotation} ${ex} ${ey})`}
-                      fontSize={fitFontSize(wedge.edgeLabel || wedge.label, 70, 6.6)}
+                    {Icon && <Icon className="hex-wheel__icon" x={cx - 6} y={cy - 17} width={12} height={12} />}
+                    <text
+                      className="hex-wheel__label"
+                      x={cx}
+                      y={Icon ? cy + 5 : cy}
+                      fontSize={fitFontSize(wedge.label, 54, 7.4)}
                       textAnchor="middle"
                       dominantBaseline="central"
-                      aria-hidden="true"
                     >
+                      {wedge.label}
+                    </text>
+                  </>
+                )}
+                {variant === 'stat' && (
+                  <>
+                    <text className="hex-wheel__edge-label" x={cx} y={cy - 13} fontSize={fitFontSize(wedge.edgeLabel || wedge.label, 36, 5.2, 4.4)} textAnchor="middle" dominantBaseline="central">
                       {String(wedge.edgeLabel || wedge.label).toUpperCase()}
-                    </text>}
-                    <text className="hex-wheel__value" x={vx} y={vy} fontSize={21} textAnchor="middle" dominantBaseline="central" aria-hidden="true" transform={turnable ? `rotate(${slotAngle(slot)} ${vx} ${vy})` : undefined}>
+                    </text>
+                    <text className="hex-wheel__value" x={cx} y={wedge.sublabel ? cy + 1 : cy + 3} fontSize={17} textAnchor="middle" dominantBaseline="central">
                       {wedge.value}
                     </text>
                     {wedge.sublabel && (
-                      <text className="hex-wheel__sublabel" x={vx} y={vy + 12} fontSize={6} textAnchor="middle" dominantBaseline="central" aria-hidden="true">
+                      <text className="hex-wheel__sublabel" x={cx} y={cy + 14} fontSize={5.4} textAnchor="middle" dominantBaseline="central">
                         {wedge.sublabel}
                       </text>
                     )}
                   </>
-                );
-              })()}
+                )}
+              </g>
             </g>
           );
         })}
+        {(
+          <g className="hex-wheel__dividers" aria-hidden="true">
+            {[0, 1, 2, 3, 4, 5].map((index) => {
+              const [ax, ay] = polarPoint(index * 60, RING_INNER_EDGE);
+              const [bx, by] = polarPoint(index * 60, RING_OUTER);
+              return (
+                <line key={index} className="hex-wheel__divider" x1={ax} y1={ay} x2={bx} y2={by} />
+              );
+            })}
+          </g>
+        )}
       </g>
       {centre && (
         <g
-          className="hex-wheel__centre"
+          className={`hex-wheel__centre${centre.icon === 'd20' ? ' is-d20' : ''}`}
           role="button"
           tabIndex={0}
           aria-label={centre.ariaLabel || centre.label}
@@ -315,7 +332,7 @@ export default function HexWheel({ wedges = [], centre, variant = 'menu', viewKe
         >
           <GlowPolygon className="hex-wheel__centre-shape" points={pointsAttribute(hexVertices(CENTRE_RADIUS))} filterId={filterId} />
           {centre.icon === 'd20' ? (
-            <D20Glyph radius={21} />
+            <D20Glyph radius={CENTRE_RADIUS - 1} />
           ) : (
             <text className="hex-wheel__centre-label" x={0} y={centre.sublabel ? -4 : 0} fontSize={fitFontSize(centre.label, 52, 15)} textAnchor="middle" dominantBaseline="central" aria-hidden="true">
               {centre.label}

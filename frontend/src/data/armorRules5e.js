@@ -28,13 +28,36 @@ export function findArmorRule(itemOrName) {
   const rawName = typeof itemOrName === 'string'
     ? itemOrName
     : itemOrName?.name || itemOrName?.item_name || itemOrName?.label || itemOrName?.title || '';
-  const normalised = normaliseArmorName(rawName);
   const entries = Object.entries(ARMOR_RULES);
+  const found = ([key, value]) => ({ key, ...value, name: value.name || key });
+  // Homebrew armour states its own type and AC instead of an SRD name.
+  if (typeof itemOrName === 'object' && itemOrName) {
+    const category = String(itemOrName.armor_category || itemOrName.armorCategory || '').toLowerCase();
+    if (['light', 'medium', 'heavy'].includes(category) && Number(itemOrName.base_ac) > 0) {
+      return { key: 'custom', name: rawName || 'Armour', category, baseAc: Number(itemOrName.base_ac), dex: { light: 'full', medium: 'max2', heavy: 'none' }[category], custom: true };
+    }
+    if (category === 'shield' && itemOrName.shield_ac !== undefined) {
+      return { key: 'custom', name: rawName || 'Shield', category: 'shield', acBonus: Number(itemOrName.shield_ac) || 0, custom: true };
+    }
+  }
+  // An explicit identity on the item wins over its display name.
+  const explicit = typeof itemOrName === 'object' && itemOrName
+    ? normaliseArmorName(itemOrName.armor_key || itemOrName.armorKey || itemOrName.armor_type || itemOrName.armorType || itemOrName.base_armor || itemOrName.baseArmor || '')
+    : '';
+  if (explicit) {
+    const byIdentity = entries.find(([key, value]) => normaliseArmorName(key) === explicit || normaliseArmorName(value.name || key) === explicit);
+    if (byIdentity) return found(byIdentity);
+  }
+  const normalised = normaliseArmorName(rawName);
+  if (!normalised) return null;
   const exact = entries.find(([key, value]) => normaliseArmorName(value.name || key) === normalised);
-  if (exact) return { key: exact[0], ...exact[1], name: exact[1].name || exact[0] };
-  const fuzzy = entries.find(([key, value]) => normalised.includes(normaliseArmorName(value.name || key)));
-  if (fuzzy) return { key: fuzzy[0], ...fuzzy[1], name: fuzzy[1].name || fuzzy[0] };
-  return null;
+  if (exact) return found(exact);
+  // Otherwise the most specific armour named in it: "Studded Leather Armor +1"
+  // contains both "leather" and "studdedleather"; the longer name is the armour.
+  const contained = entries
+    .filter(([key, value]) => normalised.includes(normaliseArmorName(value.name || key)))
+    .sort(([keyA, a], [keyB, b]) => normaliseArmorName(b.name || keyB).length - normaliseArmorName(a.name || keyA).length);
+  return contained.length ? found(contained[0]) : null;
 }
 
 function namedEnhancementBonus(item) {
@@ -79,11 +102,16 @@ export function calculateArmorAc({ armor, shield, dexMod = 0, unarmoredAc = 10 }
   else if (armorRule?.category === 'medium') ac = armorRule.baseAc + Math.min(2, dexMod);
   else if (armorRule?.category === 'heavy') ac = armorRule.baseAc;
 
-  if (shieldRule?.category === 'shield') ac += shieldRule.acBonus || 2;
-
   // Add only enhancement/magic bonuses beyond the armour rule itself.
   ac += extraAcBonus(armor, armorRule);
-  ac += extraAcBonus(shield, shieldRule);
+  if (shieldRule?.category === 'shield') {
+    // A homebrew shield gives exactly its own bonus; a standard one +2.
+    ac += (shieldRule.custom ? shieldRule.acBonus : (shieldRule.acBonus || 2)) + extraAcBonus(shield, shieldRule);
+  } else if (shield) {
+    // A shield known by its slot or type but not by name ("Aegis"): its
+    // inherent +2, or its own stored total if higher -- the same as with no armour.
+    ac += Math.max(Number(shield?.ac_bonus ?? shield?.acBonus ?? 0) || 0, 2);
+  }
 
   return ac;
 }

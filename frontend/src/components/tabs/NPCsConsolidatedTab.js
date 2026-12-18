@@ -75,11 +75,9 @@ export default function NPCsConsolidatedTab({ campaignId }) {
     <section className="rqk-npc-hub" data-testid="npcs-consolidated-tab">
       <header className="rqk-npc-hub__header">
         <div className="rqk-npc-hub__heading">
-          <p className="rqk-npc-hub__eyebrow">Guild Ledger / People & stories</p>
           <h2>NPC Workspace</h2>
           <p>Every character, connection and secret for this campaign, in one place.</p>
         </div>
-        <span className="rqk-npc-hub__privacy"><span aria-hidden="true" /> GM workspace</span>
       </header>
 
       <div role="tablist" aria-label="NPC workspace tools" className="rqk-npc-hub__tabs">

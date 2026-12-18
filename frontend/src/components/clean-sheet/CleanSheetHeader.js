@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Edit3, Moon, Settings, Sun, TrendingUp } from 'lucide-react';
+import { Edit3, FileDown, Moon, Settings, Sun, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
-import { canStartRest, getCharacterEdition } from '@/data/characterRestRules';
+import { restBlockReason } from '@/data/characterRestRules';
 import './CleanSheetHeaderCompact.css';
 import './CleanSheetFinalHammer.css';
 
@@ -57,17 +57,17 @@ export function compactSubtitleParts(character, fallbackSubtitle) {
   return formatSubtitleParts(directParts);
 }
 
-export default function CleanSheetHeader({ character, subtitle, onEdit, onLevelUp, onShortRest, onLongRest, resting, levelUpReady = false }) {
+export default function CleanSheetHeader({ character, subtitle, onEdit, onLevelUp, onShortRest, onLongRest, onExportPdf, resting, levelUpReady = false }) {
   const [showOptions, setShowOptions] = useState(false);
   const subtitleParts = compactSubtitleParts(character, subtitle);
   const primaryLine = subtitleParts.slice(0, 2).join(' • ');
   const secondaryLine = subtitleParts[2] || '';
   const levelLabel = `Level ${character?.level || 1}`;
-  const restBlocked = getCharacterEdition(character) === '2024' && !canStartRest(character);
 
   const confirmRest = (type) => {
-    if (restBlocked) {
-      toast.error('2024 rules require at least 1 HP to start a rest.');
+    const blocked = restBlockReason(character, type === 'long' ? 'long' : 'short');
+    if (blocked) {
+      toast.error(blocked);
       return;
     }
     const isLongRest = type === 'long';
@@ -111,6 +111,11 @@ export default function CleanSheetHeader({ character, subtitle, onEdit, onLevelU
               <button type="button" role="menuitem" onClick={() => handleHeroAction(onEdit)}>
                 <Edit3 size={16} /> Edit Character
               </button>
+              {onExportPdf && (
+                <button type="button" role="menuitem" data-testid="clean-sheet-export-pdf" onClick={() => handleHeroAction(onExportPdf)}>
+                  <FileDown size={16} /> Export PDF
+                </button>
+              )}
               <button type="button" role="menuitem" onClick={() => setShowOptions(false)}>Cancel</button>
             </div>
           )}

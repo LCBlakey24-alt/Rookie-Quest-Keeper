@@ -1,0 +1,8 @@
+/* Folded optional Chaos & Fate tracker on the Encounters tab. */
+#root .rqk-chaos-fold > summary::-webkit-details-marker { display: none; }
+#root .rqk-chaos-fold > summary > svg { transition: transform 160ms ease; }
+#root .rqk-chaos-fold[open] > summary > svg { transform: rotate(180deg); }
+#root .rqk-chaos-fold > summary:focus-visible { outline: 3px solid var(--rq-secondary, var(--guild-h3)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  #root .rqk-chaos-fold > summary > svg { transition: none; }
+}

@@ -1,26 +1,33 @@
 """Authentication routes: register, login, password reset, account management."""
 from fastapi import APIRouter, HTTPException, Depends, status
-from config import db, RESEND_API_KEY, SENDER_EMAIL, APP_URL, logger
+from config import (
+    db, RESEND_API_KEY, SENDER_EMAIL, APP_URL, logger,
+    AI_CONSENT_POLICY_VERSION,
+)
 from utils.account_profile import public_account_profile
 from utils.admin_identity import USERNAME_UNAVAILABLE, username_is_available
 from utils.site_settings import require_signups_enabled
 from utils.registration_age import require_public_adult_attestation, adult_attestation_record
 from utils.auth import (
-    get_current_user, hash_password, verify_password, create_token, session_version,
+    get_current_user, hash_password, verify_password, create_token, create_user_token, session_version,
+    get_ai_consent_status, validate_new_password,
 )
 from models import (
     UserRegister, UserLogin, TokenResponse, ForgotPasswordRequest,
-    ResetPasswordRequest, ChangePasswordRequest, UpdateAccountRequest
+    ResetPasswordRequest, ChangePasswordRequest, UpdateAccountRequest,
+    RookAiConsentUpdate,
 )
 import uuid
 import secrets
 import re
 from pymongo.errors import DuplicateKeyError
+from starlette.concurrency import run_in_threadpool
 from datetime import datetime, timezone, timedelta
 import resend
 from utils.ws_session import end_live_sessions
 from utils.campaign_cleanup_scope import (
     CAMPAIGN_SWEEP_EXCLUSIONS,
+    PERSONAL_CAMPAIGN_REFERENCES,
     USER_HOMEBREW_CAMPAIGN_REFERENCES,
     USER_PLAYTEST_CAMPAIGN_REFERENCES,
 )
@@ -45,6 +52,33 @@ router = APIRouter()
 
 SAFE_USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,24}$")
 
+
+@router.get("/auth/ai-consent")
+async def get_rook_ai_consent(username: str = Depends(get_current_user)):
+    """Read only the signed-in account's current Rook AI choice."""
+    return await get_ai_consent_status(username)
+
+
+@router.put("/auth/ai-consent")
+async def update_rook_ai_consent(
+    request: RookAiConsentUpdate,
+    username: str = Depends(get_current_user),
+):
+    """Grant or withdraw optional Rook AI permission for this account."""
+    now = datetime.now(timezone.utc).isoformat()
+    consent = {
+        'granted': request.granted,
+        'policy_version': AI_CONSENT_POLICY_VERSION,
+        'updated_at': now,
+    }
+    result = await db.users.update_one(
+        {'username': username},
+        {'$set': {'rook_ai_consent': consent}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    return await get_ai_consent_status(username)
+
 # These collections can reference an owned campaign but contain records that
 # belong to another person. Keep them, then unlink them explicitly below.
 # Personal records that should be removed when the account itself is deleted,
@@ -52,6 +86,8 @@ SAFE_USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,24}$")
 USER_OWNED_COLLECTIONS = [
     'player_characters',
     'player_journal',
+    # Character journals are written here (routes/characters.py), not to player_journal.
+    'journal_entries',
     'player_notes',
     'player_handouts',
     'session_recaps',
@@ -187,7 +223,7 @@ async def cleanup_user_account(username: str) -> dict:
         # Personal player notes and journals remain personal; only their live
         # campaign link is removed so they cannot point at a deleted campaign id.
         now = datetime.now(timezone.utc).isoformat()
-        for collection_name in ('player_notes', 'player_journal'):
+        for collection_name in PERSONAL_CAMPAIGN_REFERENCES:
             await db[collection_name].update_many(
                 {'campaign_id': {'$in': campaign_ids}},
                 {'$set': {'campaign_id': None, 'updated_at': now}}
@@ -231,10 +267,12 @@ async def register(user_data: UserRegister):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
 
     stem = requested_username or username_stem_from_email(normalized_email)
+    # bcrypt takes ~100ms by design; keep it off the event loop.
+    password_hash = await run_in_threadpool(hash_password, user_data.password)
     user_doc = {
         'id': str(uuid.uuid4()),
         'email': normalized_email,
-        'password_hash': hash_password(user_data.password),
+        'password_hash': password_hash,
         'password_login_enabled': True,
         'created_at': datetime.now(timezone.utc).isoformat(),
         **adult_attestation_record(),
@@ -286,10 +324,13 @@ async def login(user_data: UserLogin):
         if user:
             break
 
-    if not user or not verify_password(user_data.password, user['password_hash']):
+    password_matches = bool(user) and await run_in_threadpool(
+        verify_password, user_data.password, user['password_hash']
+    )
+    if not password_matches:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     
-    token = create_token(user['username'], session_version(user))
+    token = create_user_token(user)
     return TokenResponse(token=token, username=user['username'], email=user.get('email'))
 
 
@@ -391,6 +432,8 @@ async def forgot_password(request: ForgotPasswordRequest):
 @router.post("/auth/reset-password")
 async def reset_password(request: ResetPasswordRequest):
     """Reset password using token"""
+    # A password outside bcrypt's byte limit must leave the recovery link usable.
+    validate_new_password(request.new_password)
     # Consume the token atomically: overlapping requests cannot both reset it.
     reset_record = await db.password_resets.find_one_and_delete({'token': request.token})
     
@@ -401,7 +444,7 @@ async def reset_password(request: ResetPasswordRequest):
     if datetime.now(timezone.utc) > expires_at:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired")
     
-    password_hash = hash_password(request.new_password)
+    password_hash = await run_in_threadpool(hash_password, request.new_password)
     # Bumping token_version signs out every existing session for this account.
     # Older accounts may store it as a string (or omit it). Convert and bump
     # in one atomic update so concurrent password changes cannot reuse a
@@ -440,10 +483,13 @@ async def reset_password(request: ResetPasswordRequest):
 async def change_password(request: ChangePasswordRequest, current_username: str = Depends(get_current_user)):
     """Change password for authenticated user"""
     user = await db.users.find_one({'username': current_username})
-    if not user or not verify_password(request.current_password, user['password_hash']):
+    password_ok = bool(user) and await run_in_threadpool(
+        verify_password, request.current_password, user['password_hash']
+    )
+    if not password_ok:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Current password is incorrect")
-    
-    new_hash = hash_password(request.new_password)
+
+    new_hash = await run_in_threadpool(hash_password, request.new_password)
     # Sign out every other session (stolen or forgotten devices) by bumping the
     # session version, and hand this device a fresh token so it stays signed in.
     new_version = session_version(user) + 1
@@ -464,7 +510,7 @@ async def change_password(request: ChangePasswordRequest, current_username: str 
 
     return {
         "message": "Password changed successfully",
-        "token": create_token(current_username, new_version),
+        "token": create_user_token(user, new_version),
     }
 
 

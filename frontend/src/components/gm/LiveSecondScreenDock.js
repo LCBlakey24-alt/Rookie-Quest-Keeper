@@ -5,7 +5,8 @@ import apiClient from '@/lib/apiClient';
 import { getLiveBootstrapExtras } from '@/data/livePlayLoaders';
 import { createDisplayState, loadDisplayState, subscribeDisplayState, subscribeRemoteDisplayState } from '@/lib/liveDisplayBus';
 import { publishCampaignDisplayStateWithStatus } from '@/lib/liveDisplayPublishStatus';
-import tiaKartaSecondScreenPresets from '@/data/tiaKartaSecondScreenPresets';
+import genericSecondScreenPresets from '@/data/genericSecondScreenPresets';
+import { openDisplayAndReport } from '@/lib/openDisplayWindow';
 
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 const theme = {
@@ -185,8 +186,7 @@ export default function LiveSecondScreenDock({ campaignId }) {
 
   const openDisplay = () => {
     const url = `${window.location.origin}/player-display/${campaignId}?target=${encodeURIComponent(currentTarget)}`;
-    const opened = window.open(url, '_blank', 'noopener,noreferrer');
-    if (!opened) toast.error('Pop-up blocked. Copy the display link instead.');
+    openDisplayAndReport(url, toast);
   };
 
   const copyDisplayLink = async () => {
@@ -232,7 +232,9 @@ export default function LiveSecondScreenDock({ campaignId }) {
 
       <section style={buttonGroupStyle}>
         <p style={sectionLabelStyle}>Quick reveals</p>
-        {tiaKartaSecondScreenPresets.slice(0, 10).map(preset => <button key={preset.id} type="button" onClick={() => sendPreset(preset)} disabled={busy === preset.id} style={revealButtonStyle}><Send size={13} /> {preset.title}</button>)}
+        <div style={revealGridStyle} data-testid="quick-reveal-grid">
+          {genericSecondScreenPresets.slice(0, 10).map(preset => <button key={preset.id} type="button" onClick={() => sendPreset(preset)} disabled={busy === preset.id} style={presetButtonStyle}><Send size={13} aria-hidden="true" style={{ flexShrink: 0 }} /> {preset.title}</button>)}
+        </div>
       </section>
 
       <section style={buttonGroupStyle}>
@@ -268,7 +270,9 @@ export default function LiveSecondScreenDock({ campaignId }) {
   );
 }
 
-const dockStyle = { width: 320, minWidth: 280, maxHeight: 'calc(100dvh - 106px)', position: 'sticky', top: 86, alignSelf: 'start', overflowY: 'auto', display: 'grid', gap: 8, background: theme.panel, border: `1px solid ${theme.line}`, borderLeft: `1px solid ${theme.pink}`, padding: 9, color: theme.text, fontFamily: fontStack };
+// The extra bottom padding lets the last row scroll clear of the fixed
+// Feedback button in the bottom-right corner.
+const dockStyle = { width: 320, minWidth: 280, maxHeight: 'calc(100dvh - 106px)', position: 'sticky', top: 86, alignSelf: 'start', overflowY: 'auto', display: 'grid', gap: 8, background: theme.panel, border: `1px solid ${theme.line}`, borderLeft: `1px solid ${theme.pink}`, padding: '9px 9px 64px', color: theme.text, fontFamily: fontStack };
 const dockHeaderStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 };
 const eyebrowStyle = { margin: '0 0 3px', color: theme.muted, fontSize: 10, fontWeight: 950, letterSpacing: '0.1em', textTransform: 'uppercase' };
 const titleStyle = { margin: 0, color: theme.text, fontSize: 16, fontWeight: 950, display: 'flex', alignItems: 'center', gap: 6 };
@@ -287,7 +291,10 @@ const smallButtonStyle = { minHeight: 30, border: 0, background: theme.card, col
 const warningStyle = { display: 'flex', alignItems: 'flex-start', gap: 6, padding: 7, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.45)', color: theme.soft, fontSize: 10, lineHeight: 1.4 };
 const buttonGroupStyle = { display: 'grid', gap: 6, borderTop: `1px solid ${theme.line}`, paddingTop: 8 };
 const sectionLabelStyle = { margin: 0, color: theme.muted, fontSize: 10, fontWeight: 950, letterSpacing: '0.1em', textTransform: 'uppercase' };
+// Quick reveals sit two to a row: seven full-width bars took ~350px of the dock.
+const revealGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 5 };
 const revealButtonStyle = { minHeight: 34, border: `1px solid ${theme.pink}`, background: theme.card, color: theme.text, padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: 6, textAlign: 'left', justifyContent: 'flex-start', fontSize: 12, fontWeight: 900, cursor: 'pointer' };
+const presetButtonStyle = { ...revealButtonStyle, minHeight: 44, minWidth: 0, lineHeight: 1.2, padding: '4px 8px', whiteSpace: 'normal', overflowWrap: 'anywhere' };
 const mediaButtonStyle = { minHeight: 32, border: 0, background: theme.card, color: theme.text, padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: 6, textAlign: 'left', justifyContent: 'flex-start', fontSize: 12, fontWeight: 850, cursor: 'pointer', overflow: 'hidden' };
 const mutedStyle = { margin: 0, color: theme.muted, fontSize: 12, lineHeight: 1.35 };
 const npcSearchStyle = { boxSizing: 'border-box', width: '100%', minHeight: 46, fontSize: 16, background: theme.bg, color: theme.text, border: `1px solid ${theme.line}`, borderRadius: 5, padding: '0 10px' };

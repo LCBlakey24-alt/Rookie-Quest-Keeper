@@ -267,7 +267,7 @@ export default function NPCRelationshipWeb({ campaignId }) {
       <div>
         <p className="rqk-rel-eyebrow"><Network size={16} /> GM network</p>
         <h2>NPC relationships</h2>
-        <p>Every connection belongs to this campaign. Shared Tia-Karta people can have different stories in each party.</p>
+        <p>Every connection belongs to this campaign. The same NPC can have a different story in each party.</p>
       </div>
       <div className="rqk-rel-heading-actions">
         <span className="rqk-rel-count">{npcs.length} saved NPCs</span>
@@ -312,7 +312,7 @@ export default function NPCRelationshipWeb({ campaignId }) {
           <defs>
             <marker id="rqk-npc-directed-arrow" viewBox="0 0 10 10" refX="8" refY="5"
               markerWidth="8" markerHeight="8" orient="auto">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#ffb066"/>
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--guild-hi)"/>
             </marker>
           </defs>
           {visibleLines.map(link => {

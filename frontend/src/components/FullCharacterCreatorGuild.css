@@ -4,8 +4,8 @@
    The creator already takes every colour from its --rqk-creator-* variables,
    so the palette change is just new values for those. Buttons need more:
    the app-wide control layer fixes their border colour and removes
-   box-shadows with layered !important rules, so each button's edge and glow
-   are drawn on ::after and its fill comes through --rq-control-blue. */
+   box-shadows with layered !important rules, so each button's inner glow is
+   drawn on ::after and its fill comes through --rq-control-blue. */
 .full-creator-page.full-creator-page {
   --gl-bg: var(--guild-bg); --gl-brass: var(--guild-accent); --gl-hi: var(--guild-hi); --gl-text: var(--guild-text); --gl-muted: var(--guild-muted);
   --gl-line: var(--guild-line); --gl-glass: var(--guild-bg); --gl-soft: var(--guild-select);
@@ -30,12 +30,31 @@
 /* Progress: the motif shows the step number and fills with the journey. */
 .full-creator-page .full-creator-progress-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
 .full-creator-page .full-creator-progress-card .full-creator-progress-motif { grid-row: 1 / span 3; }
+/* Cards without a motif (starting level, starting-level choices, uploaded
+   options, protected progression) have nothing for the first column: stack
+   their contents so each one keeps the full width at every size. */
+.full-creator-page .full-creator-progress-card:not(:has(> .full-creator-progress-motif)) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+.full-creator-page .full-creator-level-card > .full-creator-form-grid { max-width: 640px; }
+/* Starting level: the dropdown and the Wheel button share one row; the wheel
+   itself and any higher-level choices open full width underneath. */
+.full-creator-page .full-creator-level-card.full-creator-level-card { grid-template-columns: minmax(0, 300px) auto; justify-content: start; column-gap: 10px; align-items: end; }
+.full-creator-page .full-creator-level-card > * { grid-column: 1 / -1; }
+.full-creator-page .full-creator-level-card > .full-creator-form-grid { grid-column: 1; }
+.full-creator-page .full-creator-level-card > .starting-level-wheel { display: contents; }
+.full-creator-page .full-creator-level-card .starting-level-wheel__toggle { grid-column: 2; grid-row: 1; align-self: end; }
+.full-creator-page .full-creator-level-card > p + .full-creator-form-grid + .starting-level-wheel .starting-level-wheel__toggle { grid-row: 2; }
+.full-creator-page .full-creator-level-card .starting-level-wheel__stage { grid-column: 1 / -1; }
+/* Phones: the top bar already has a back arrow, so the card's own
+   "Characters" button is left out. */
+@media (max-width: 719px) {
+  .full-creator-page .full-creator-header > button { display: none; }
+}
 .full-creator-page .full-creator-progress-heading { margin-bottom: 0; }
 .full-creator-page .full-creator-progress-heading span { color: var(--gl-brass); }
 .full-creator-page .full-creator-progress-track { border-color: var(--gl-line); }
 .full-creator-page .full-creator-progress-track span { background: linear-gradient(90deg, var(--gl-brass), var(--gl-hi)); }
 
-/* Buttons: edge and glow on ::after. */
+/* Buttons: the pseudo-element keeps a fine edge and glow inside the control. */
 .full-creator-page button { position: relative; border-width: 0 !important; border-radius: 10px; }
 .full-creator-page button::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
@@ -47,16 +66,17 @@
 .full-creator-page button:is(.active, .is-active, [aria-pressed='true'], [aria-checked='true'], [aria-current='step'])::after {
   border-color: var(--gl-hi); box-shadow: var(--guild-box-glow-hot);
 }
+.full-creator-page button:focus-visible { outline: 2px solid var(--guild-focus-ring); outline-offset: 2px; }
 .full-creator-page button:is(.active, .is-active, [aria-checked='true']) { --rq-control-blue: var(--gl-soft); }
 .full-creator-page button:is(.active, .is-active, [aria-pressed='true'], [aria-checked='true']) strong { color: var(--gl-hi); }
 
-/* Step tabs: the current step is filled with soft brass under a bright edge.
+/* Step tabs: the current step is filled with soft blue under a warm glow.
    (Its label keeps the light text colour, which other creator rules pin.) */
 .full-creator-page .full-creator-steps button[aria-current='step'] { --rq-control-blue: var(--guild-select); }
-.full-creator-page .full-creator-steps button[aria-current='step']::after { border-width: 2px; }
+.full-creator-page .full-creator-steps button[aria-current='step']::after { border-width: 1px; }
 .full-creator-page .full-creator-steps button.is-complete:not([aria-current='step']) small { color: var(--gl-hi); }
 
-/* Primary actions: the warm Neon Coast glow (peach, pink, gold) inside a bright edge. */
+/* Primary actions: the warm Neon Coast glow (peach, pink, gold) inside. */
 .full-creator-page button:is(.full-creator-primary, .is-primary):not(:disabled) { --rq-control-blue: var(--gl-bg); --rq-text-primary: var(--gl-text); --rq-fill-color: rgba(var(--guild-h2-rgb), 0.16); font-weight: 900; }
 .full-creator-page button:is(.full-creator-primary, .is-primary):not(:disabled)::after { border-color: var(--gl-hi); box-shadow: var(--guild-box-glow-hot); }
 .full-creator-page button:is(.full-creator-primary, .is-primary):not(:disabled) svg { color: var(--gl-hi); }
@@ -64,7 +84,8 @@
 
 /* Fields. */
 .full-creator-page :is(input, select, textarea) { border-radius: 10px; }
-.full-creator-page :is(input, select, textarea):focus-visible { outline: 2px solid var(--gl-hi); outline-offset: 2px; }
+.full-creator-page :is(input, select, textarea) { border-color: var(--guild-field-line); }
+.full-creator-page :is(input, select, textarea):focus-visible { border-color: var(--guild-field-line-focus); outline: 2px solid var(--guild-focus-ring); outline-offset: 2px; }
 
 /* Race and class wheel. */
 .full-creator-page .full-creator-choice-picker { display: grid; justify-items: center; gap: 8px; }
@@ -72,6 +93,8 @@
 .full-creator-page .full-creator-choice-picker .full-creator-option-grid { width: 100%; }
 .full-creator-page .full-creator-choice-view { min-height: 44px; padding: 0 16px; font-size: 0.85rem; font-weight: 800; justify-self: center; }
 .full-creator-page .full-creator-choice-summary { margin: 0; text-align: center; font-size: 0.95rem; }
+
+/* Race and class wheel: the shared clean wheel style (GuildChoiceWheel.css). */
 
 /* Phone: let the wheel use the panel's full width. */
 @media (max-width: 719px) {
@@ -116,4 +139,27 @@
 [data-rq-device='mobile'] .full-creator-page .full-creator-workspace .full-creator-steps::-webkit-scrollbar { display: none; }
 [data-rq-device='mobile'] .full-creator-page .full-creator-workspace .full-creator-steps button {
   border-radius: 12px !important;
+}
+
+/* Choice chips (languages, skills, traits): quiet pills. The chosen chip
+   takes the ember edge and tint; the rest stay graphite. */
+.full-creator-page .full-creator-choice-block.is-interactive > div { gap: 8px; }
+.full-creator-page .full-creator-choice-block.is-interactive > div > button { min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 0.9rem; font-weight: 600; letter-spacing: 0; color: var(--guild-text); }
+.full-creator-page .full-creator-choice-block.is-interactive > div > button::after { border-radius: 999px; }
+.full-creator-page .full-creator-choice-block.is-interactive > div > button.active { color: var(--guild-hi); background: rgba(var(--guild-accent-rgb, 242, 153, 74), 0.1); }
+.full-creator-page .full-creator-choice-block.is-interactive > div > button.active::after { border-color: var(--guild-accent); }
+
+/* Hub wheel: the creator opens on a wheel of the character's parts; each
+   part opens its own page and returns here when done. The live preview sits
+   beside the wheel on wider screens and under it on phones. */
+.full-creator-page .full-creator-hub-layout { display: grid; gap: 14px; align-items: start; }
+.full-creator-page .full-creator-hub-stage {
+  display: grid; justify-items: center; gap: 12px; padding: 18px 12px 16px;
+  border-radius: 16px; background: var(--guild-panel); border: 1px solid var(--guild-line);
+  overflow: hidden; /* the wedges spread open inside the card */
+}
+.full-creator-page .full-creator-hub-review { min-height: 44px; padding: 0 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 650; }
+@media (min-width: 900px) {
+  .full-creator-page .full-creator-hub-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); }
+  .full-creator-page .full-creator-hub-layout .full-creator-preview { position: sticky; top: 16px; }
 }

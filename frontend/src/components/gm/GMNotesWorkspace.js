@@ -1,7 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Check, FileText, RefreshCw, Send, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, Copy, FileText, RefreshCw, Send, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
+import { MENTION_KINDS, buildMentionIndex, splitMentions } from '@/lib/mentions';
+import { requestPrepFocus } from '@/lib/prepFocus';
+import MentionTextarea from '@/components/gm/MentionTextarea';
+import { groupNotesByDay, recapText } from '@/lib/noteDays';
 
 const rq = {
   bg: 'var(--rq-bg-main)', panel: 'var(--rq-bg-panel)', card: 'var(--rq-card)',
@@ -10,7 +14,7 @@ const rq = {
 };
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 
-export default function GMNotesWorkspace({ campaignId }) {
+export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
   const [notes, setNotes] = useState([]);
   const [draft, setDraft] = useState('');
   const [suggestions, setSuggestions] = useState([]);
@@ -32,6 +36,45 @@ export default function GMNotesWorkspace({ campaignId }) {
   }, [campaignId]);
 
   useEffect(() => { load(); }, [load]);
+
+  // NPCs, places and quests for @mentions. A section that fails to load just
+  // has no suggestions; notes still work.
+  const [library, setLibrary] = useState({ npcs: [], locations: [], quests: [] });
+  useEffect(() => {
+    if (!campaignId) return undefined;
+    let live = true;
+    const read = (path) => apiClient.get(`/campaigns/${campaignId}/${path}`)
+      .then((response) => (Array.isArray(response.data) ? response.data : []))
+      .catch(() => []);
+    Promise.all([read('npcs'), read('locations'), read('quests')]).then(([npcs, locations, quests]) => {
+      if (live) setLibrary({ npcs, locations, quests });
+    });
+    return () => { live = false; };
+  }, [campaignId]);
+  const mentionIndex = useMemo(() => buildMentionIndex(library), [library]);
+
+  const days = useMemo(() => groupNotesByDay(notes), [notes]);
+  const [copiedDay, setCopiedDay] = useState('');
+  const copyRecap = async (day) => {
+    try {
+      await navigator.clipboard.writeText(recapText(day, mentionIndex));
+      setCopiedDay(day.key);
+      window.setTimeout(() => setCopiedDay((current) => (current === day.key ? '' : current)), 2500);
+    } catch {
+      toast.error('Copy was blocked by the browser.');
+    }
+  };
+
+  const renderNoteText = (content) => splitMentions(content, mentionIndex).map((part, position) => {
+    if (!part.mention) return <React.Fragment key={position}>{part.text}</React.Fragment>;
+    const kind = MENTION_KINDS[part.mention.kind];
+    if (typeof onOpenTab !== 'function') return <strong key={position} className="rq-mention-link" title={kind.label}>{part.text}</strong>;
+    return (
+      <button key={position} type="button" className="rq-mention-link" onClick={() => { requestPrepFocus(campaignId, part.mention); onOpenTab(kind.tab); }} aria-label={`Open ${kind.label}: ${part.mention.name}`}>
+        {part.text}
+      </button>
+    );
+  });
 
   const checkSuggestions = async content => {
     try {
@@ -94,20 +137,23 @@ export default function GMNotesWorkspace({ campaignId }) {
   return (
     <section data-testid="gm-notes-workspace" style={shellStyle}>
       <div style={composerStyle}>
-        <textarea
+        <MentionTextarea
           value={draft}
-          onChange={event => setDraft(event.target.value)}
+          onChange={setDraft}
+          index={mentionIndex}
+          aria-label="New note"
+          data-testid="gm-note-input"
           onKeyDown={event => {
             if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
               event.preventDefault();
               saveNote();
             }
           }}
-          placeholder="What happened? Decisions, clues, NPC changes, rulings, loose ideas…"
+          placeholder="What happened? Decisions, clues, NPC changes, rulings, loose ideas… Type @ to link an NPC, place or quest."
           style={textareaStyle}
         />
         <div style={composerFooterStyle}>
-          <span style={hintStyle}>Ctrl/Cmd + Enter to save</span>
+          <span style={hintStyle}>Type @ to link · Ctrl/Cmd + Enter to save</span>
           <button type="button" onClick={saveNote} disabled={saving || !draft.trim()} style={primaryButtonStyle}><Send size={14} /> {saving ? 'Saving…' : 'Save Note'}</button>
         </div>
       </div>
@@ -142,15 +188,25 @@ export default function GMNotesWorkspace({ campaignId }) {
       ) : notes.length === 0 ? (
         <div style={emptyStyle}>No notes yet.</div>
       ) : (
-        <div style={notesStyle}>
-          {notes.map(note => (
-            <article key={note.id} style={noteStyle}>
-              <span style={{ minWidth: 0, flex: 1 }}>
-                <small style={dateStyle}>{note.created_at ? new Date(note.created_at).toLocaleString() : ''}</small>
-                <p style={noteTextStyle}>{note.content}</p>
-              </span>
-              <button type="button" onClick={() => removeNote(note.id)} style={deleteButtonStyle} title="Delete note"><Trash2 size={13} /></button>
-            </article>
+        <div style={notesStyle} data-testid="gm-notes-days">
+          {days.map(day => (
+            <section key={day.key} style={dayStyle} aria-label={`Notes from ${day.label}`} data-testid={`gm-notes-day-${day.key}`}>
+              <div style={dayHeaderStyle}>
+                <h3 style={dayTitleStyle}>{day.label} <small style={dayCountStyle}>{day.notes.length} note{day.notes.length === 1 ? '' : 's'}</small></h3>
+                <button type="button" onClick={() => copyRecap(day)} style={copyButtonStyle} aria-label={`Copy recap for ${day.label}`}>
+                  {copiedDay === day.key ? <Check size={14} /> : <Copy size={14} />} {copiedDay === day.key ? 'Copied' : 'Copy recap'}
+                </button>
+              </div>
+              {day.notes.map(note => (
+                <article key={note.id} style={noteStyle}>
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <small style={dateStyle}>{note.created_at ? new Date(note.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</small>
+                    <p style={noteTextStyle}>{renderNoteText(note.content)}</p>
+                  </span>
+                  <button type="button" onClick={() => removeNote(note.id)} style={deleteButtonStyle} title="Delete note"><Trash2 size={13} /></button>
+                </article>
+              ))}
+            </section>
           ))}
         </div>
       )}
@@ -174,7 +230,12 @@ const iconButtonStyle = { width: 30, height: 30, border: `1px solid ${rq.line}`,
 const listHeaderStyle = { minHeight: 40, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, background: rq.panel, border: `1px solid ${rq.line}`, padding: '0 8px' };
 const listTitleStyle = { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 950 };
 const smallButtonStyle = { minHeight: 28, border: `1px solid ${rq.line}`, background: rq.card, color: rq.soft, padding: '0 7px', display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 9, fontWeight: 850 };
-const notesStyle = { display: 'grid', gap: 4 };
+const notesStyle = { display: 'grid', gap: 10 };
+const dayStyle = { display: 'grid', gap: 4, minWidth: 0 };
+const dayHeaderStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' };
+const dayTitleStyle = { margin: 0, fontSize: 13, fontWeight: 800, color: rq.text };
+const dayCountStyle = { color: rq.muted, fontSize: 11, fontWeight: 600, marginLeft: 4 };
+const copyButtonStyle = { minHeight: 44, border: `1px solid ${rq.line}`, background: rq.card, color: rq.soft, padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, fontWeight: 800 };
 const noteStyle = { display: 'flex', alignItems: 'flex-start', gap: 7, background: rq.card, border: `1px solid ${rq.line}`, padding: 8 };
 const dateStyle = { display: 'block', color: rq.muted, fontSize: 8, marginBottom: 3 };
 const noteTextStyle = { margin: 0, color: rq.soft, fontSize: 11, lineHeight: 1.4, whiteSpace: 'pre-wrap' };

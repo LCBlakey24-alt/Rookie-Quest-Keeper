@@ -67,17 +67,17 @@ describe('Campaign Dashboard presentation ownership', () => {
     expect(css).toContain("[data-rq-device='tablet']");
     expect(css).toContain("[data-rq-device='desktop']");
     expect(css).toContain('var(--rq-bg-deep, #06111f)');
-    expect(css).toContain('var(--rq-primary, #f2892f)');
+    expect(css).toContain('var(--rq-primary, var(--guild-c1))');
     expect(css).not.toMatch(/#7357ff|#d84df1|#ff4f81|#ff9542/i);
     expect(css).not.toMatch(/#FF2DAA|rgba\(255,45,170|#7CCBFF/i);
     expect(css).toContain('Guild Ledger campaign workspace');
-    expect(css).toContain('--rqk-campaign-brass: #f2892f;');
+    expect(css).toContain('--rqk-campaign-brass: var(--guild-c1);');
     expect(css).toContain('.campaign-home-overview');
   });
 
   test('home overview uses data-backed counts and reports partial loading failures', () => {
     const source = read('../components/CampaignDashboard.js');
-    expect(source).toContain('className="campaign-home-overview"');
+    expect(source).toContain('className="campaign-home-overview campaign-home-overview--strip"');
     expect(source).toContain('Promise.allSettled');
     expect(source).toContain('unavailableSections.includes(item.key)');
     expect(source).toContain('Some campaign records could not be loaded');
@@ -99,7 +99,7 @@ describe('GM Home table-ready session UX', () => {
   test('puts table tools before overview cards without duplicating prep shortcuts', () => {
     const source = read('../components/CampaignDashboard.js');
     const toolsStart = source.indexOf('className="campaign-home-session-rail"');
-    const overviewStart = source.indexOf('className="campaign-home-overview"');
+    const overviewStart = source.indexOf('className="campaign-home-overview campaign-home-overview--strip"');
     expect(toolsStart).toBeGreaterThan(0);
     expect(overviewStart).toBeGreaterThan(toolsStart);
     expect(source).toContain('aria-label="Quick tools for a live session"');
@@ -122,5 +122,22 @@ describe('GM Home table-ready session UX', () => {
     expect(source).toContain('nextCampaignEvent(data.events, data.calendar)');
     expect(source).toContain('eventCountdownLabel(nextEvent.daysUntil)');
     expect(source).not.toContain('function daysUntilEvent(');
+  });
+});
+
+describe('GM Home occasional tools', () => {
+  test('document import, export and the join code share one closed section', () => {
+    const source = read('../components/CampaignDashboard.js');
+    const drawerStart = source.indexOf('data-testid="campaign-home-tools-drawer"');
+    const drawerEnd = source.indexOf('</details>', drawerStart);
+    expect(drawerStart).toBeGreaterThan(0);
+    const drawer = source.slice(drawerStart, drawerEnd);
+    expect(drawer).toContain('documentCard(false)');
+    expect(drawer).toContain('<CampaignExportCard');
+    expect(drawer).toContain('<CampaignJoinCodeCard');
+    // Nothing else renders these cards open on the page, apart from the
+    // prominent document card that leads an empty campaign.
+    expect(source.split('<CampaignExportCard').length).toBe(2);
+    expect(source).toContain('{campaignIsEmpty && documentCard(true)}');
   });
 });

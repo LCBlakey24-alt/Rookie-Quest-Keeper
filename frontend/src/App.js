@@ -9,7 +9,11 @@ import '@/App.css';
 // family moves into its isolated desktop/tablet/mobile presentation layer.
 import '@/styles/designSystem.css';
 import '@/styles/featurePresentationStack.css';
+// Shared by the hex and classic sheet chunks; imported once here so the CSS
+// extractor sees a single order.
+import '@/components/hex-sheet/HexPdfExport.css';
 import { installRollBurstPersistence } from '@/utils/persistRollBurst';
+import { loadWithChunkRetry } from '@/utils/staleAssetRecovery';
 import { Toaster } from '@/components/ui/sonner';
 import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import AppShell from '@/components/app/AppShell';
@@ -20,36 +24,13 @@ import GlobalActionFillEffects from '@/components/ui/GlobalActionFillEffects';
 import GlobalScrollRecovery from '@/components/ui/GlobalScrollRecovery';
 import { ThemeProvider, useTheme, THEMES } from '@/contexts/ThemeContext';
 import apiClient from '@/lib/apiClient';
-import { getAuthToken, getStoredAuthUsername, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
+import { getAuthToken, getStoredAuthUsername, sessionSubject, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
 import { isLocalPreview, PREVIEW_USER } from '@/preview/previewMode';
 
-const CHUNK_RELOAD_KEY = 'rqk.chunk-reload-attempted';
 const PUBLIC_BRAND_PATHS = new Set(['/', '/keeper']);
 
-function isChunkLoadError(error) {
-  const message = String(error?.message || error || '');
-  return /Loading chunk \d+ failed|ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed/i.test(message);
-}
-
 function lazyWithChunkRetry(importer) {
-  return React.lazy(async () => {
-    try {
-      const mod = await importer();
-      try { sessionStorage.removeItem(CHUNK_RELOAD_KEY); } catch {}
-      return mod;
-    } catch (error) {
-      if (isChunkLoadError(error)) {
-        try {
-          const alreadyTried = sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1';
-          if (!alreadyTried) {
-            sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
-            window.location.reload();
-          }
-        } catch {}
-      }
-      throw error;
-    }
-  });
+  return React.lazy(() => loadWithChunkRetry(importer));
 }
 
 const AuthPage = lazyWithChunkRetry(() => import('@/components/AuthPage'));
@@ -60,6 +41,7 @@ const MyCampaignsPage = lazyWithChunkRetry(() => import('@/components/MyCampaign
 const CampaignDashboard = lazyWithChunkRetry(() => import('@/components/CampaignDashboard'));
 const LiveSessionWithSecondScreenPage = lazyWithChunkRetry(() => import('@/components/gm/LiveSessionWithSecondScreenPage'));
 const PlayerDisplayPage = lazyWithChunkRetry(() => import('@/components/gm/PlayerDisplayPage'));
+const TvCodeEntry = lazyWithChunkRetry(() => import('@/components/gm/TvCodeEntry'));
 const SecondScreenRemotePage = lazyWithChunkRetry(() => import('@/components/gm/SecondScreenRemotePage'));
 const PlayerCampaignPage = lazyWithChunkRetry(() => import('@/components/player/PlayerCampaignPage'));
 const CombatPage = lazyWithChunkRetry(() => import('@/components/CombatPage'));
@@ -110,6 +92,11 @@ function CampaignDashboardRoute() {
   return <AppShell><CampaignDashboard /></AppShell>;
 }
 
+function TvDisplayRoute() {
+  const { tvCode } = useParams();
+  return <PlayerDisplayPage tvCode={tvCode} />;
+}
+
 function ThemeRouter() {
   const location = useLocation();
   const { setTheme } = useTheme();
@@ -117,7 +104,7 @@ function ThemeRouter() {
   useEffect(() => {
     const path = location.pathname;
     if (PUBLIC_BRAND_PATHS.has(path) || path.startsWith('/auth') || path === '/reset-password') setTheme(THEMES.LANDING);
-    else if (path.startsWith('/gm-screen') || path.startsWith('/gm-second-screen') || path.startsWith('/combat') || path.includes('/live') || path.includes('/player-display')) setTheme(THEMES.GM);
+    else if (path.startsWith('/gm-screen') || path.startsWith('/gm-second-screen') || path.startsWith('/combat') || path.includes('/live') || path.includes('/player-display') || path === '/tv' || path.startsWith('/tv/')) setTheme(THEMES.GM);
     else setTheme(THEMES.PLAYER);
   }, [location.pathname, setTheme]);
 
@@ -127,22 +114,20 @@ function ThemeRouter() {
 export function AppRoutes() {
   const preview = isLocalPreview();
   const location = useLocation();
-  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(getAuthToken()));
-  const [username, setUsername] = useState(() => preview ? PREVIEW_USER : getStoredAuthUsername());
+  const sessionRef = useRef(getAuthToken());
+  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(sessionRef.current));
+  const [username, setUsername] = useState(() => preview ? PREVIEW_USER : sessionSubject(sessionRef.current) || getStoredAuthUsername());
+  const [workspaceVersion, setWorkspaceVersion] = useState(0);
+  const [replacedLocation, setReplacedLocation] = useState(null);
   const skipNextAuthProbeRef = useRef(false);
   const isPublicBrandRoute = PUBLIC_BRAND_PATHS.has(location.pathname) || location.pathname.startsWith('/auth') || location.pathname === '/reset-password';
+  // The player display is shown to the whole table on a TV: no Rook, dice or
+  // feedback buttons over the scene.
+  const isPlayerDisplay = /\/player-display(?:\/|$)/.test(location.pathname) || /^\/tv(?:\/|$)/.test(location.pathname);
 
-  const handleAuthLogin = useCallback((token, nextUsername, nextIsAdmin) => {
+  const handleAuthLogin = useCallback((token, nextUsername) => {
     if (!preview) {
       setStoredAuthUsername(nextUsername || '');
-      if (typeof nextIsAdmin === 'boolean') {
-        try {
-          sessionStorage.setItem(
-            `rqk.admin-check:${nextUsername || 'unknown'}`,
-            JSON.stringify({ isAdmin: nextIsAdmin, checkedAt: Date.now() }),
-          );
-        } catch {}
-      }
     }
     skipNextAuthProbeRef.current = true;
     setAuthToken(token);
@@ -160,8 +145,23 @@ export function AppRoutes() {
   useEffect(() => {
     if (preview) return undefined;
     const syncSession = () => {
-      setIsAuthenticated(Boolean(getAuthToken()));
-      setUsername(getStoredAuthUsername());
+      const previous = sessionRef.current;
+      const token = getAuthToken();
+      const subject = sessionSubject(token);
+      sessionRef.current = token;
+      // A second sign-in can replace the account without going through a
+      // signed-out render. Drop mounted drafts and the old route's state
+      // before the new account can use it. Never key React with a raw token.
+      if (previous && token && previous !== token && (!subject || subject !== sessionSubject(previous))) {
+        setWorkspaceVersion(version => version + 1);
+        // A projected display must never navigate to a private dashboard.
+        // Remount it on its own route to recheck access for the new owner.
+        if (!isPublicBrandRoute && !isPlayerDisplay) {
+          setReplacedLocation(location.key);
+        }
+      }
+      setIsAuthenticated(Boolean(token));
+      setUsername(subject || getStoredAuthUsername());
     };
     window.addEventListener('rqk:auth-scope-changed', syncSession);
     window.addEventListener('storage', syncSession);
@@ -169,7 +169,7 @@ export function AppRoutes() {
       window.removeEventListener('rqk:auth-scope-changed', syncSession);
       window.removeEventListener('storage', syncSession);
     };
-  }, [preview]);
+  }, [isPlayerDisplay, isPublicBrandRoute, location.key, preview]);
 
   useEffect(() => {
     if (!isAuthenticated || preview) return;
@@ -185,10 +185,12 @@ export function AppRoutes() {
       if (active && error?.response?.status === 401 && getAuthToken() === checkedToken) handleLogout();
     });
     return () => { active = false; };
-  }, [isAuthenticated, handleLogout, preview]);
+  }, [isAuthenticated, handleLogout, preview, workspaceVersion]);
+
+  if (replacedLocation === location.key && isAuthenticated) return <Navigate to="/home" replace />;
 
   return (
-    <>
+    <React.Fragment key={isPublicBrandRoute || /^\/tv(?:\/|$)/.test(location.pathname) ? 'public' : workspaceVersion}>
       <ThemeRouter />
       {!preview && <ImpersonationBanner />}
       <GlobalActionFillEffects />
@@ -203,7 +205,7 @@ export function AppRoutes() {
         <Route path="/auth" element={isAuthenticated ? <PostSignInRedirect /> : <AuthPage onLogin={handleAuthLogin} />} />
         {/* Recovery links are public even when this browser still has an older session. */}
         <Route path="/reset-password" element={<AuthPage onLogin={handleAuthLogin} onPasswordReset={handleLogout} />} />
-        <Route path="/home" element={isAuthenticated ? <AppShell><UnifiedDashboard username={username} onLogout={preview ? undefined : handleLogout} /></AppShell> : <SignInRedirect />} />
+        <Route path="/home" element={isAuthenticated ? <AppShell><UnifiedDashboard username={username} /></AppShell> : <SignInRedirect />} />
         <Route path="/community" element={isAuthenticated ? <AppShell><CommunityCreationsPreview /></AppShell> : <SignInRedirect />} />
         <Route path="/characters" element={isAuthenticated ? <AppShell><MyCharactersPage /></AppShell> : <SignInRedirect />} />
         <Route path="/player" element={<Navigate to="/campaigns" replace />} />
@@ -213,6 +215,9 @@ export function AppRoutes() {
         <Route path="/gm-screen/:campaignId" element={isAuthenticated ? <LiveSessionWithSecondScreenPage /> : <SignInRedirect />} />
         <Route path="/gm-second-screen/:campaignId" element={isAuthenticated ? <SecondScreenRemotePage /> : <SignInRedirect />} />
         <Route path="/player-display/:campaignId" element={isAuthenticated ? <PlayerDisplayPage /> : <SignInRedirect />} />
+        {/* TV link: any browser, no sign-in, read-only player display. */}
+        <Route path="/tv" element={<TvCodeEntry />} />
+        <Route path="/tv/:tvCode" element={<TvDisplayRoute />} />
         <Route path="/campaign/:campaignId/player-display" element={isAuthenticated ? <PlayerDisplayPage /> : <SignInRedirect />} />
         <Route path="/player/campaign/:campaignId" element={isAuthenticated ? <AppShell><PlayerCampaignPage /></AppShell> : <SignInRedirect />} />
         <Route path="/mobile/:campaignId" element={isAuthenticated ? <AppShell><PlayerCampaignPage /></AppShell> : <SignInRedirect />} />
@@ -246,14 +251,14 @@ export function AppRoutes() {
         <Route path="/characters/:characterId" element={isAuthenticated ? <HexCharacterSheet /> : <SignInRedirect />} />
         <Route path="*" element={<Navigate to={isAuthenticated ? '/home' : '/'} replace />} />
       </Routes>
-      {isAuthenticated && !isPublicBrandRoute && (
-        <Suspense fallback={null}>
-          {!preview && <RookGlobalAssistant />}
-          <FloatingDiceRoller />
-          {!preview && <GlobalFeedbackButton isAuthenticated={isAuthenticated} />}
-        </Suspense>
+      {isAuthenticated && !isPublicBrandRoute && !isPlayerDisplay && (
+        <>
+          {!preview && <Suspense fallback={null}><RookGlobalAssistant /></Suspense>}
+          <Suspense fallback={null}><FloatingDiceRoller /></Suspense>
+          {!preview && <Suspense fallback={null}><GlobalFeedbackButton isAuthenticated={isAuthenticated} /></Suspense>}
+        </>
       )}
-    </>
+    </React.Fragment>
   );
 }
 

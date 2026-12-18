@@ -107,7 +107,7 @@ def test_google_new_signup_missing_declaration_is_blocked_before_hashing():
     users = SimpleNamespace(
         find_one=AsyncMock(side_effect=[None, None]), insert_one=AsyncMock()
     )
-    claims = {'sub': 'google-new', 'email': 'new@gmail.com', 'email_verified': True}
+    claims = {'sub': 'google-new', 'email': 'new@example.invalid', 'email_verified': True}
     threaded = AsyncMock(return_value=claims)
     with patch.object(google, 'db', SimpleNamespace(users=users)), \
          patch.object(google, 'require_signups_enabled', AsyncMock()), \
@@ -123,13 +123,13 @@ def test_google_new_signup_missing_declaration_is_blocked_before_hashing():
 
 
 def test_google_existing_account_can_sign_in_without_new_age_declaration():
-    existing = {'username': 'ExistingMember', 'google_sub': 'g-123', 'email': 'existing@gmail.com'}
+    existing = {'username': 'ExistingMember', 'google_sub': 'g-123', 'email': 'existing@example.invalid'}
     users = SimpleNamespace(find_one=AsyncMock(return_value=existing))
-    claims = {'sub': 'g-123', 'email': 'existing@gmail.com', 'email_verified': True}
+    claims = {'sub': 'g-123', 'email': 'existing@example.invalid', 'email_verified': True}
     with patch.object(google, 'db', SimpleNamespace(users=users)), \
          patch.object(google, 'run_in_threadpool', AsyncMock(return_value=claims)), \
          patch.object(google, 'GOOGLE_CLIENT_ID', 'client'), \
-         patch.object(google, 'create_token', return_value='token'):
+         patch.object(google, 'create_user_token', return_value='token'):
         result = asyncio.run(google.login_google(
             google.GoogleLoginRequest(credential='g1')
         ))

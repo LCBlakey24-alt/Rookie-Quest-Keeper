@@ -445,12 +445,12 @@
 .rook-assistant-fab,
 .rook-assistant-pill,
 .rook-assistant-panel {
-  border-color: rgba(255, 45, 170, 0.28) !important;
+  border-color: rgba(224, 126, 46, 0.28) !important;
 }
 
 .rook-assistant-fab,
 .rook-assistant-pill {
-  background: #0C2234 !important;
+  background: var(--guild-bg) !important;
   color: #FFFFFF !important;
 }
 
@@ -463,22 +463,22 @@
 }
 
 .rook-assistant-panel {
-  background: #071522 !important;
+  background: var(--guild-bg-deep) !important;
   border-radius: 9px !important;
   backdrop-filter: none !important;
 }
 
 .rook-assistant-header,
 .rook-assistant-compose {
-  background: #0C2234 !important;
-  border-color: rgba(255, 45, 170, 0.18) !important;
+  background: var(--guild-bg) !important;
+  border-color: rgba(224, 126, 46, 0.18) !important;
 }
 
 .rook-assistant-orb,
 .rook-assistant-compose button {
   background: #102B40 !important;
-  color: #7CCBFF !important;
-  border: 1px solid #FF2DAA !important;
+  color: var(--guild-h3) !important;
+  border: 1px solid #f2994a !important;
   border-radius: 5px !important;
 }
 
@@ -491,14 +491,14 @@
 .rook-assistant-empty__icon,
 .rook-assistant-empty .rook-assistant-context-note {
   background: #102B40 !important;
-  border-color: rgba(255, 45, 170, 0.18) !important;
+  border-color: rgba(224, 126, 46, 0.18) !important;
   color: #FFFFFF !important;
   border-radius: 5px !important;
 }
 
 .rook-assistant-message.is-user .rook-assistant-message__bubble {
-  background: rgba(124, 203, 255, 0.10) !important;
-  border-color: #FF2DAA !important;
+  background: rgba(var(--guild-h3-rgb), 0.10) !important;
+  border-color: #f2994a !important;
   color: #FFFFFF !important;
 }
 
@@ -523,7 +523,7 @@
 .rook-assistant-empty__icon,
 .rook-assistant-orb svg,
 .rook-assistant-compose button svg {
-  color: #7CCBFF !important;
+  color: var(--guild-h3) !important;
 }
 
 .rook-assistant-compose textarea:focus,
@@ -531,8 +531,31 @@
 .rook-assistant-copy:focus-visible,
 .rook-assistant-chip-row button:focus-visible,
 .rook-assistant-starters button:focus-visible {
-  border-color: #FF2DAA !important;
-  outline: 1px solid #FF2DAA !important;
+  border-color: #f2994a !important;
+  outline: 1px solid #f2994a !important;
   outline-offset: 2px !important;
   box-shadow: none !important;
+}
+
+/* The global `#root button { position: relative }` rule outranked the plain
+   class above, dropping the Rook button to the bottom of the page and half off
+   the left edge. Keep it floating. */
+#root .rook-assistant-fab,
+#root .rook-assistant-pill {
+  position: fixed;
+}
+
+/* Inside the app frame the side menu already has Ask Rook (and phones use
+   More), so the floating button would only repeat it over the content. The
+   minimised pill stays: it is how a paused conversation comes back. */
+@media (min-width: 720px) {
+  #root .rqk-app-shell ~ .rook-assistant-fab {
+    display: none;
+  }
+}
+
+/* Live Play has its own Ask Rook button in the header; a floating one would
+   sit over the second-screen dock and the tool rail. */
+#root .live-session-with-second-screen ~ .rook-assistant-fab {
+  display: none;
 }

@@ -5,9 +5,18 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
+import { takePrepFocus } from '@/lib/prepFocus';
+import RookFormFillPanel from '@/components/RookFormFillPanel';
 
 const STATUS_OPTIONS = ['draft', 'available', 'active', 'completed', 'failed', 'archived'];
 const OPEN_STATUSES = new Set(['draft', 'available', 'active']);
+// The quest boxes Rook may draft. Status, objectives and links stay the GM's call.
+export const QUEST_ROOK_FIELDS = [
+  { name: 'title', label: 'Quest title', type: 'text' },
+  { name: 'summary', label: 'Short GM summary', type: 'text' },
+  { name: 'hook', label: 'Hook / how players find it', type: 'text' },
+  { name: 'gm_notes', label: 'GM notes', type: 'textarea' },
+];
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 const rq = {
   bg: 'var(--rq-bg-main)', panel: 'var(--rq-bg-panel)', card: 'var(--rq-card)', hover: 'var(--rq-card-hover)',
@@ -45,7 +54,7 @@ function safeArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
-export default function QuestManagerV3({ campaignId, onOpenTab }) {
+export default function QuestManagerV3({ campaignId, onOpenTab, onQuestsChange }) {
   const [quests, setQuests] = useState([]);
   const [resources, setResources] = useState({ npcs: [], locations: [], encounters: [], maps: [], handouts: [], rewards: [] });
   const [loading, setLoading] = useState(true);
@@ -56,6 +65,13 @@ export default function QuestManagerV3({ campaignId, onOpenTab }) {
   const [filter, setFilter] = useState('open');
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
+  const [scrollToId, setScrollToId] = useState('');
+
+  useEffect(() => {
+    if (!scrollToId || loading) return;
+    document.querySelector(`[data-testid="quest-${scrollToId}"]`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    setScrollToId('');
+  }, [scrollToId, loading]);
 
   const load = async () => {
     if (!campaignId) return;
@@ -70,7 +86,18 @@ export default function QuestManagerV3({ campaignId, onOpenTab }) {
         apiClient.get(`/campaigns/${campaignId}/handouts`).catch(() => ({ data: [] })),
         apiClient.get(`/campaigns/${campaignId}/inventory`).catch(() => ({ data: [] })),
       ]);
-      setQuests(safeArray(questRes.data));
+      const loadedQuests = safeArray(questRes.data);
+      setQuests(loadedQuests);
+      // A quest picked in the campaign finder or an @mention: open it, and
+      // show every status if it is not an open one.
+      const focusId = takePrepFocus(campaignId, 'quest');
+      const focusQuest = focusId ? loadedQuests.find(quest => quest.id === focusId) : null;
+      if (focusQuest) {
+        setSearch('');
+        if (!OPEN_STATUSES.has(focusQuest.status)) setFilter('all');
+        setExpanded(prev => ({ ...prev, [focusId]: true }));
+        setScrollToId(focusId);
+      }
       setResources({
         npcs: safeArray(npcRes.data), locations: safeArray(locationRes.data), encounters: safeArray(encounterRes.data),
         maps: safeArray(mapRes.data), handouts: safeArray(handoutRes.data), rewards: safeArray(rewardRes.data),
@@ -103,6 +130,7 @@ export default function QuestManagerV3({ campaignId, onOpenTab }) {
       setExpanded(prev => ({ ...prev, [response.data.id]: true }));
       setDraft(EMPTY_QUEST);
       setShowCreate(false);
+      onQuestsChange?.();
       toast.success('Quest created');
     } catch (error) {
       toast.error(error?.response?.data?.detail || 'Could not create quest');
@@ -128,6 +156,7 @@ export default function QuestManagerV3({ campaignId, onOpenTab }) {
     try {
       await apiClient.delete(`/campaigns/${campaignId}/quests/${quest.id}`);
       setQuests(prev => prev.filter(item => item.id !== quest.id));
+      onQuestsChange?.();
       toast.success('Quest deleted');
     } catch (error) {
       toast.error(error?.response?.data?.detail || 'Could not delete quest');
@@ -204,8 +233,8 @@ export default function QuestManagerV3({ campaignId, onOpenTab }) {
       </header>
 
       <div style={toolbarStyle}>
-        <label style={searchStyle}><Search size={15} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search quests" style={searchInputStyle} /></label>
-        <select value={filter} onChange={event => setFilter(event.target.value)} style={selectStyle}>
+        <label style={searchStyle}><Search size={15} /><input aria-label="Search quests" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search quests" style={searchInputStyle} /></label>
+        <select aria-label="Show quests" value={filter} onChange={event => setFilter(event.target.value)} style={selectStyle}>
           <option value="open">Open</option><option value="all">All</option>
           {STATUS_OPTIONS.map(status => <option key={status} value={status}>{nice(status)}</option>)}
         </select>
@@ -214,11 +243,25 @@ export default function QuestManagerV3({ campaignId, onOpenTab }) {
       {showCreate && (
         <section style={createStyle}>
           <div style={twoColumnStyle}>
-            <input value={draft.title} onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))} placeholder="Quest title" style={inputStyle} />
-            <select value={draft.status} onChange={event => setDraft(prev => ({ ...prev, status: event.target.value }))} style={selectStyle}>{STATUS_OPTIONS.map(status => <option key={status} value={status}>{nice(status)}</option>)}</select>
+            <input aria-label="New quest title" value={draft.title} onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))} placeholder="Quest title" style={inputStyle} />
+            <select aria-label="New quest status" value={draft.status} onChange={event => setDraft(prev => ({ ...prev, status: event.target.value }))} style={selectStyle}>{STATUS_OPTIONS.map(status => <option key={status} value={status}>{nice(status)}</option>)}</select>
           </div>
-          <input value={draft.summary} onChange={event => setDraft(prev => ({ ...prev, summary: event.target.value }))} placeholder="Short GM summary" style={inputStyle} />
-          <input value={draft.hook} onChange={event => setDraft(prev => ({ ...prev, hook: event.target.value }))} placeholder="Hook / how players find it" style={inputStyle} />
+          <input aria-label="New quest summary" value={draft.summary} onChange={event => setDraft(prev => ({ ...prev, summary: event.target.value }))} placeholder="Short GM summary" style={inputStyle} />
+          <input aria-label="New quest hook" value={draft.hook} onChange={event => setDraft(prev => ({ ...prev, hook: event.target.value }))} placeholder="Hook / how players find it" style={inputStyle} />
+          <textarea aria-label="New quest GM notes" value={draft.gm_notes} onChange={event => setDraft(prev => ({ ...prev, gm_notes: event.target.value }))} placeholder="GM notes (optional)" style={{ ...inputStyle, minHeight: 72, resize: 'vertical' }} />
+          <details data-testid="quest-rook-help">
+            <summary style={{ cursor: 'pointer', padding: '12px 0', fontWeight: 700, fontSize: 13 }}>Ask Rook to help</summary>
+            <RookFormFillPanel
+              title="Ask Rook for a quest draft"
+              helperText="Rook drafts only the boxes you choose. Nothing is created until you press Create."
+              section="gm_quest"
+              campaignId={campaignId}
+              fields={QUEST_ROOK_FIELDS}
+              currentValues={draft}
+              onApply={patch => setDraft(prev => ({ ...prev, ...patch }))}
+              placeholder="Example: A missing caravan, a rival guild covering it up, and a clue that points to the old mill…"
+            />
+          </details>
           <div style={buttonRowStyle}><button type="button" onClick={() => setShowCreate(false)} style={secondaryButtonStyle}>Cancel</button><button type="button" disabled={saving || !draft.title.trim()} onClick={createQuest} style={primaryButtonStyle}>Create</button></div>
         </section>
       )}
@@ -244,7 +287,7 @@ export default function QuestManagerV3({ campaignId, onOpenTab }) {
               {isOpen && (
                 <div style={questBodyStyle}>
                   <div style={compactActionsStyle}>
-                    <select value={quest.status || 'draft'} onChange={event => updateQuest(quest.id, { status: event.target.value })} style={smallSelectStyle}>{STATUS_OPTIONS.map(status => <option key={status} value={status}>{nice(status)}</option>)}</select>
+                    <select aria-label={`Status of ${quest.title || 'quest'}`} value={quest.status || 'draft'} onChange={event => updateQuest(quest.id, { status: event.target.value })} style={smallSelectStyle}>{STATUS_OPTIONS.map(status => <option key={status} value={status}>{nice(status)}</option>)}</select>
                     <button type="button" onClick={() => updateQuest(quest.id, { is_pinned: !quest.is_pinned })} style={compactButtonStyle}><Pin size={13} /> {quest.is_pinned ? 'Unpin' : 'Pin'}</button>
                     <button type="button" onClick={() => deleteQuest(quest)} style={dangerButtonStyle}><Trash2 size={13} /> Delete</button>
                   </div>
@@ -308,7 +351,7 @@ function QuestLinks({ quest, resources, onPatch, onOpen }) {
                 {!linked.length && <span style={emptyChipStyle}>None</span>}
               </div>
               <div style={linkAddRowStyle}>
-                <select defaultValue="" onChange={event => { const value = event.target.value; if (value) { onPatch(quest, type, value, true); event.target.value = ''; } }} style={linkSelectStyle} disabled={!available.length}>
+                <select aria-label={`Link ${String(type.label || 'item').toLowerCase()} to ${quest.title || 'this quest'}`} defaultValue="" onChange={event => { const value = event.target.value; if (value) { onPatch(quest, type, value, true); event.target.value = ''; } }} style={linkSelectStyle} disabled={!available.length}>
                   <option value="">{available.length ? `+ Link ${type.label}` : `No more ${type.label}`}</option>
                   {available.map(item => <option key={item.id} value={item.id}>{type.name(item) || 'Untitled'}</option>)}
                 </select>

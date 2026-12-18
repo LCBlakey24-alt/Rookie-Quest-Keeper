@@ -3,14 +3,18 @@ from routes.auth import router as auth_router
 from routes.auth_login_fast import router as auth_login_fast_router, remove_legacy_auth_login_route
 from routes.admin_feedback import router as admin_feedback_router
 from routes.admin import router as admin_router
+from routes.privacy_rights import router as privacy_rights_router
 from routes.custom_creatures import router as custom_creatures_router, remove_legacy_custom_creature_routes
 from routes.site_updates import router as site_updates_router
 from routes.admin_audit import router as admin_audit_router
 from routes.admin_metrics import router as admin_metrics_router
 from routes.layout_settings import router as layout_settings_router
 from routes.campaign_invites import router as campaign_invites_router
+from routes.tv_display import router as tv_display_router
+from routes.prepared_characters import router as prepared_characters_router
 from routes.campaign_display import router as campaign_display_router
 from routes.campaign_setup import router as campaign_setup_router
+from routes.campaign_workbook_import import router as campaign_workbook_import_router
 from routes.campaigns import router as campaigns_router
 from routes.campaign_content import router as campaign_content_router
 from routes.world import router as world_router
@@ -66,6 +70,7 @@ from routes.player_handout_summary import router as player_handout_summary_route
 from routes.handouts import router as handouts_router
 from routes.story_arcs import router as story_arcs_router
 from routes.quests import router as quests_router
+from routes.player_world import router as player_world_router
 from routes.world_document import router as world_document_router
 from routes.roll_events import router as roll_events_router
 
@@ -92,6 +97,8 @@ all_routers = [
     # other account endpoint unchanged.
     auth_login_fast_router,
     auth_router,
+    # Authenticated privacy request intake and strictly admin-only review.
+    privacy_rights_router,
     # Register focused admin feedback reads before the legacy admin router so
     # separated feedback/testing list and export endpoints take precedence.
     admin_feedback_router,
@@ -104,10 +111,13 @@ all_routers = [
     admin_metrics_router,
     layout_settings_router,
     campaign_invites_router,
+    tv_display_router,
+    prepared_characters_router,
     campaign_display_router,
     # Register the setup router before the legacy campaigns router so the
     # modern campaign creation/list/detail routes keep their richer setup data.
     campaign_setup_router,
+    campaign_workbook_import_router,
     campaigns_router,
     campaign_content_router,
     # Core world-prep record updates keep both the write and response read
@@ -185,6 +195,8 @@ all_routers = [
     handouts_router,
     story_arcs_router,
     quests_router,
+    # Known NPCs and places, reduced to player-safe fields.
+    player_world_router,
     world_document_router,
     roll_events_router,
 ]

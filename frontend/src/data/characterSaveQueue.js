@@ -13,7 +13,15 @@
 // local queue cannot guarantee write order across reopenings.
 const characterWriteTails = new Map();
 
-export function createCharacterSaveQueue({ publish, patchRequest, onSuccess = () => {}, onError = () => {} }) {
+/** The latest server copy carried by a 409 conflict response, if any. */
+function conflictCharacter(error) {
+  const detail = error?.response?.data?.detail;
+  if (error?.response?.status !== 409 || !detail || typeof detail !== 'object') return null;
+  const character = detail.character;
+  return character && typeof character === 'object' && !Array.isArray(character) ? character : null;
+}
+
+export function createCharacterSaveQueue({ publish, patchRequest, onSuccess = () => {}, onError = () => {}, onConflict = null }) {
   let activeSession = null;
 
   const snapshot = (session = activeSession) => {
@@ -79,14 +87,31 @@ export function createCharacterSaveQueue({ publish, patchRequest, onSuccess = ()
       try {
         // This operation was already accepted on the original character.
         // A route change must not silently skip it while an earlier save runs.
-        const response = await patchRequest(session.id, entry.updates);
+        // expected_updated_at makes the server refuse (409) rather than
+        // overwrite a copy saved elsewhere since this sheet last loaded.
+        const expected = typeof session.confirmed?.updated_at === 'string' && session.confirmed.updated_at
+          ? { expected_updated_at: session.confirmed.updated_at }
+          : null;
+        const response = await patchRequest(session.id, expected ? { ...entry.updates, ...expected } : entry.updates);
         commit(session, response, entry.updates);
         remove(session, entry);
         emit(session);
         if (session === activeSession && options.success) onSuccess(options.success);
         return true;
       } catch (error) {
+        const latest = conflictCharacter(error);
         remove(session, entry);
+        if (latest) {
+          // Another device or the GM saved first. Show their copy rather
+          // than silently overwriting it; the caller tells the player.
+          session.confirmed = latest;
+          emit(session);
+          if (session === activeSession) {
+            if (onConflict) onConflict(latest, options);
+            else onError(error, options);
+          }
+          return false;
+        }
         emit(session);
         if (session === activeSession) onError(error, options);
         return false;

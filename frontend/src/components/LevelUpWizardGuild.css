@@ -15,11 +15,11 @@ section.rq-lu.rq-lu.rq-lu {
   --rq-text-primary: var(--lu-text); --rq-border-default: var(--lu-line); --rq-border-strong: var(--lu-brass);
   --rq-control-blue: var(--lu-glass); --rq-control-wax: var(--lu-soft); --rq-fill-color: rgba(var(--guild-accent-rgb), 0.14);
   --cs-bg: var(--lu-bg) !important; --cs-panel: var(--lu-bg) !important; --cs-input: var(--guild-bg-deep) !important;
-  --cs-border: var(--lu-line) !important; --cs-border-strong: var(--lu-brass) !important;
+  --cs-border: var(--guild-field-line) !important; --cs-border-strong: var(--guild-field-line-focus) !important;
   --cs-accent: var(--lu-brass) !important; --cs-blue: var(--lu-hi) !important; --cs-blue-soft: var(--lu-soft) !important;
   --cs-text: var(--lu-text) !important; --cs-text-soft: var(--lu-muted) !important;
   border-radius: 14px !important;
-  box-shadow: 0 0 0 1px var(--guild-line), var(--guild-box-glow), 0 18px 60px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: var(--guild-box-glow), 0 18px 60px rgba(0, 0, 0, 0.6) !important;
 }
 
 /* Header: motif badge, then the title in the display face. */
@@ -36,7 +36,7 @@ section.rq-lu.rq-lu.rq-lu h3 { font-family: var(--rq-font-display, 'Cinzel', Geo
 section.rq-lu.rq-lu.rq-lu > nav span { border-radius: 999px !important; padding: 6px 10px !important; color: var(--lu-muted) !important; }
 section.rq-lu.rq-lu.rq-lu > nav span[aria-current='step'] { color: var(--guild-ink) !important; outline: 0 !important; background: var(--lu-brass) !important; }
 
-/* Glass buttons: border and inner glow drawn on ::after. */
+/* Glass buttons: fine edge and inner glow drawn on ::after. */
 section.rq-lu.rq-lu.rq-lu button { position: relative; border-width: 0 !important; border-radius: 10px !important; }
 section.rq-lu.rq-lu.rq-lu button::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
@@ -46,6 +46,7 @@ section.rq-lu.rq-lu.rq-lu button::after {
 section.rq-lu.rq-lu.rq-lu button:hover:not(:disabled)::after,
 section.rq-lu.rq-lu.rq-lu button:focus-visible::after { border-color: var(--lu-hi); box-shadow: var(--guild-box-glow-hot); }
 section.rq-lu.rq-lu.rq-lu button[aria-pressed='true']::after { border-color: var(--lu-hi); box-shadow: var(--guild-box-glow-hot); }
+section.rq-lu.rq-lu.rq-lu button:focus-visible { outline: 2px solid var(--guild-focus-ring); outline-offset: 2px; }
 section.rq-lu.rq-lu.rq-lu button[aria-pressed='true'] strong { color: var(--lu-hi) !important; }
 section.rq-lu.rq-lu.rq-lu button span { color: var(--lu-muted); }
 

@@ -45,6 +45,37 @@ function dispatchPlayerQuestPreview({ method, url, previewRequest }) {
   };
 }
 
+const PLAYER_WORLD_VIEWS = {
+  npcs: npc => ({
+    id: npc.id || '',
+    name: npc.name || 'Unnamed NPC',
+    portrait_url: npc.portrait_url || npc.image_url || '',
+    player_summary: npc.player_summary || '',
+  }),
+  locations: location => ({
+    id: location.id || '',
+    name: location.name || 'Unnamed place',
+    location_type: location.location_type || '',
+    player_summary: location.player_summary || '',
+  }),
+};
+
+// Mirrors the server: only GM-revealed records, reduced to player-safe fields.
+function dispatchPlayerWorldPreview({ method, url, previewRequest }) {
+  if (method !== 'get') return { handled: false, data: null };
+  const match = previewPath(url).match(/^\/player\/campaign\/([^/]+)\/(npcs|locations)$/);
+  if (!match) return { handled: false, data: null };
+  const [, rawCampaignId, resource] = match;
+  const records = previewRequest('get', `/campaigns/${decodeURIComponent(rawCampaignId)}/${resource}`);
+  return {
+    handled: true,
+    data: (Array.isArray(records) ? records : [])
+      .filter(record => record && record.player_discovery_status === 'known')
+      .map(PLAYER_WORLD_VIEWS[resource])
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
 async function dispatchCharacterProgressionPreview({ method, url, params, body, previewRequest }) {
   const path = previewPath(url);
   const match = path.match(/^\/characters\/([^/]+)\/(level-up-options|level-up|multiclass)$/);
@@ -119,6 +150,11 @@ export async function previewAdapter(config) {
     const playerQuests = dispatchPlayerQuestPreview({ method, url: config.url, previewRequest });
     if (playerQuests.handled) {
       return { data: playerQuests.data, status: 200, statusText: 'OK', headers: {}, config };
+    }
+
+    const playerWorld = dispatchPlayerWorldPreview({ method, url: config.url, previewRequest });
+    if (playerWorld.handled) {
+      return { data: playerWorld.data, status: 200, statusText: 'OK', headers: {}, config };
     }
 
     const safeEdit = await dispatchStateSafeBuilderEdit({ method, url: config.url, body, previewRequest });

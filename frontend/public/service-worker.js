@@ -5,15 +5,16 @@
  * media uses a separate account-scoped Cache Storage name supplied by the app.
  */
 
-const SHELL_CACHE = 'rqk-shell-v5';
-const STATIC_CACHE = 'rqk-static-v5';
+const SHELL_CACHE = 'rqk-shell-v8';
+const STATIC_CACHE = 'rqk-static-v8';
 const APP_SHELL = [
   '/',
   '/asset-manifest.json',
   '/site.webmanifest',
-  '/brand/rookie-quest-keeper-main-logo.svg',
-  '/brand/rqk-hex-logo-360.png',
-  '/brand/rookie-quest-keeper-app-icon.svg',
+  '/brand/rqk-symbol.svg',
+  '/brand/rqk-symbol-small.svg',
+  '/brand/rqk-favicon.svg',
+  '/brand/rqk-icon-360.png',
   '/icons/keeper-192.png',
   '/icons/keeper-512.png',
   '/icons/keeper-maskable-512.png',

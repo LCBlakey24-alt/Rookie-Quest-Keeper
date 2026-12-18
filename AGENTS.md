@@ -15,7 +15,43 @@ Core user goals:
 - Players can open and use character sheets at the table.
 - GMs can build a campaign library, prepare encounters, and run Live Play.
 - The app should feel polished, compact, clear, and beginner-friendly.
-- The visual direction is **Neon Coast on a Dusk sky** (owner-approved 12 November 2026; see `docs/DESIGN_SYSTEM.md` §3): a deep blue page fading to dusk purple, shapes told apart by a thin edge with a subtle glow inside them (pink → violet → blue for ordinary shapes, peach → pink → gold for chosen and primary ones), white text, Cinzel headings and Inter text. The signature control is the wheel (§6a).
+- The visual direction is **Neon Coast on a Dusk sky** (owner-approved 12 November 2026 and production-reviewed 15 November 2026; see `docs/DESIGN_SYSTEM.md` §3): a deep blue page fading to dusk purple, shapes told apart by a restrained 1px edge (sub-pixel on SVG wheels) and subtle inner glow (pink → violet → blue for ordinary shapes, peach → pink → gold for chosen and primary ones), white text, Cinzel headings and Inter text. The signature control is the wheel (§6a).
+
+### Current look — Slate and Ember (4 December 2026)
+
+The owner replaced Midnight Magenta with **Slate and Ember**: graphite
+surfaces, off-white text, one ember accent (`#F2994A`) for the primary action
+and the chosen item, no glow on ordinary boxes, and Inter headings (Cinzel only
+for the wordmark). This supersedes the colour, glow and heading-font wording
+in the notes below; layout and wheel rules are unchanged. See the top section
+of `docs/DESIGN_SYSTEM.md`.
+
+### Newer colour pilot — 16 November 2026
+
+The owner has now selected a **Midnight Magenta** direction (#932):
+blackened navy/plum, crimson/magenta, violet and subtle **inset** glows.
+PR #934 implements it on **My Campaigns** and the per-campaign
+**Creation/Live Play mode chooser only**. This is a newer explicit colour
+decision than Neon Coast for those routes, **not** authority to recolour all
+pages or to change the Guild Command layout. See the newest heading in
+`docs/DESIGN_SYSTEM.md` and the opt-in `--rqk-midnight-*` tokens.
+Keep phone/tablet/desktop grids, 44px controls, focus, reduced motion,
+semantic statuses, data access and live play states untouched.
+
+**17 November 2026 — site-wide.** The owner then asked for the whole app
+(animated background, sidebar, every inner-glow box) and a new RQK logo to
+use Midnight Magenta. The shared `--guild-*` tokens now carry those colours,
+so "Neon Coast" colour wording below means the current `--guild-*` tokens.
+Layout, shape, typography and wheel rules are unchanged. See "Phase 2" in
+`docs/DESIGN_SYSTEM.md`.
+
+### Logo — the flying-pennant K (17 December 2026)
+
+The owner replaced the campaign book with the **flying-pennant K**: a K
+whose upper arm is an ember flag. Before placing, describing or changing any
+logo or icon, read the Logo section of `docs/BRAND_PROFILE.md` and use its
+files unchanged. Do not redraw or regenerate the logo, and do not bring the
+campaign book or the hexagon badge back.
 
 ## Product principles
 
@@ -99,7 +135,7 @@ Use the current Rookie Quest direction:
 
 - Deep blue `#0A2342` page fading to dusk purple at the bottom (`--guild-sky`); shapes filled with the deep blue.
 - White primary text with a clear muted hierarchy; Cinzel for headings, Inter for text.
-- A thin edge with a subtle glow inside each shape: pink → violet → blue for ordinary shapes, peach → pink → gold for chosen, primary and centre shapes. Glow never spills outside a shape and never takes over the box.
+- A restrained 1px resting edge on boxes, tabs and buttons, and the Home wheel's fine sub-pixel edge on SVG wheels and hexagons. A subtle inner glow supports each shape: pink → violet → blue for ordinary shapes, peach → pink → gold for chosen, primary and centre shapes. The edge must never become thick or dominate the glow. Glow never spills outside a shape and never takes over the box. Editable fields, semantic warnings/errors and keyboard focus retain clear accessible boundaries.
 - Status colours (success, warning, danger) stay semantic.
 - Tokens live in `frontend/src/styles/guildTokens.css`; use them rather than hard-coded colours.
 - Compact information density without tiny touch targets.

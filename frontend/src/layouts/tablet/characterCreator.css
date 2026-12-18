@@ -5,7 +5,8 @@
 }
 
 [data-rq-device='tablet'] .full-creator-workspace {
-  grid-template-columns: 86px minmax(0, 1fr);
+  /* 96px, as on desktop: at 86px "Background" broke mid-word. */
+  grid-template-columns: 96px minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -35,4 +36,32 @@
 [data-rq-device='tablet'] .full-creator-header button,
 [data-rq-device='tablet'] .full-creator-footer button {
   min-height: 44px;
+}
+
+/* Wheel beside its details on wide tablet panels (iPad landscape).
+   The wheel floats left; each following block sits beside it while the
+   wheel is level with it, then returns to full width below the wheel.
+   Portrait tablets (panel under 760px) keep the stacked layout. */
+[data-rq-device='tablet'] .full-creator-workspace .full-creator-layout {
+  container: rqk-creator-layout / inline-size;
+}
+
+@container rqk-creator-layout (min-width: 760px) {
+  [data-rq-device='tablet'] .full-creator-panel:has(> .full-creator-choice-picker:not([data-view='list'])) {
+    display: flow-root;
+  }
+
+  [data-rq-device='tablet'] .full-creator-panel > .full-creator-choice-picker:not([data-view='list']) {
+    float: left;
+    width: min(48%, 470px);
+    margin: 0 18px 10px 0;
+  }
+
+  [data-rq-device='tablet'] .full-creator-panel:has(> .full-creator-choice-picker:not([data-view='list'])) > .full-creator-choice-picker ~ * {
+    contain: layout;
+  }
+
+  [data-rq-device='tablet'] .full-creator-panel:has(> .full-creator-choice-picker:not([data-view='list'])) > .full-creator-choice-summary {
+    text-align: left;
+  }
 }

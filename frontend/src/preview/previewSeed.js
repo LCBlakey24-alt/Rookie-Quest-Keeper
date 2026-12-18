@@ -35,6 +35,13 @@ export function createPreviewSeed({ user = 'Preview player' } = {}) {
           ],
           created_at: now, updated_at: now,
         }],
+        npcs: [
+          { id: 'preview-known-npc', campaign_id: PREVIEW_CAMPAIGN_ID, name: 'Innkeeper Marla Brightwell', role: 'Smuggler contact', player_discovery_status: 'known', player_summary: 'Runs the Lantern & Ladle. She saw the courier leave by the old forest road.', notes: 'Secret preview NPC note: Marla hid the courier\'s satchel.', description: 'Secret preview NPC description.', created_at: now },
+          { id: 'preview-hidden-npc', campaign_id: PREVIEW_CAMPAIGN_ID, name: 'The Grey Stranger', player_discovery_status: 'unknown', player_summary: '', notes: 'Secret preview villain.', created_at: now },
+        ],
+        locations: [
+          { id: 'preview-known-location', campaign_id: PREVIEW_CAMPAIGN_ID, name: 'Old forest road', location_type: 'wilderness', player_discovery_status: 'known', player_summary: 'A rutted track through the woods. Few travellers use it since the bridge washed out.', notes: 'Secret preview location note: bandit camp past the bridge.', created_at: now },
+        ],
         'ingame-notes': [{ id: 'preview-gm-note', campaign_id: PREVIEW_CAMPAIGN_ID, content: 'A sample GM note. Edit it or create another to try session preparation.', created_at: now }],
       },
     },

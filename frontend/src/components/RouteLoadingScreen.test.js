@@ -14,7 +14,7 @@ describe('RouteLoadingScreen', () => {
     expect(html).toContain('KEEPER');
     expect(html).toContain('Preparing your workspace');
     expect(html).toContain('rq-hex-loader');
-    expect(html).toContain('/brand/rqk-hex-logo-360.png');
+    expect(html).toContain('/brand/rqk-symbol-small.svg');
     expect(html).not.toContain('rqk-route-orbit');
     expect(html).not.toContain('Loading checklist');
     expect(html).not.toContain('rqk-route-card');
@@ -33,7 +33,7 @@ describe('RouteLoadingScreen', () => {
     const { container } = render(<RouteLoadingScreen />);
     // The Rookie mark sits in the centre of the turning loader, which is
     // decorative (aria-hidden); the live status carries the meaning.
-    const logo = container.querySelector('image[href="/brand/rqk-hex-logo-360.png"]');
+    const logo = container.querySelector('image[href="/brand/rqk-symbol-small.svg"]');
     expect(logo).toBeInTheDocument();
     expect(logo.closest('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
@@ -41,7 +41,7 @@ describe('RouteLoadingScreen', () => {
     expect(screen.getByText('Every great story begins at the table.')).toBeInTheDocument();
   });
 
-  test('sits on the dusk sky in the approved look, with a reduced-motion fallback', () => {
+  test('uses the shared Slate and Ember backdrop, with a reduced-motion fallback', () => {
     const styles = readFileSync(join(__dirname, 'RouteLoadingScreen.css'), 'utf8');
     expect(styles).toContain('background: transparent !important');
     expect(styles).toContain('--guild-text');

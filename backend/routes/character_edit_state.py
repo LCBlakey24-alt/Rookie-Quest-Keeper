@@ -139,6 +139,16 @@ async def patch_character_state_safe(
     payload: Dict[str, Any],
     username: str = Depends(get_current_user),
 ):
+    # Optional compare-and-set: a client that sends the updated_at its copy
+    # was edited from gets a 409 (with the latest record) instead of silently
+    # overwriting a newer save from another device or the GM. Clients that
+    # send nothing keep today's last-write-wins behaviour.
+    expected_updated_at = None
+    if isinstance(payload, dict):
+        expected_updated_at = payload.pop("expected_updated_at", None)
+    if expected_updated_at is not None and not isinstance(expected_updated_at, str):
+        expected_updated_at = None
+
     existing = await db.player_characters.find_one({"id": character_id})
     if not existing:
         raise HTTPException(status_code=404, detail="Character not found")
@@ -172,5 +182,18 @@ async def patch_character_state_safe(
     if not update_data:
         raise HTTPException(status_code=400, detail="No valid fields to update")
 
-    await db.player_characters.update_one({"id": character_id}, {"$set": update_data})
+    guard: Dict[str, Any] = {"id": character_id}
+    if expected_updated_at:
+        # Atomic: the write lands only if nothing has saved since the copy
+        # this edit was made from. A record that predates updated_at stamps
+        # cannot match a guarded write; the client refetches and retries.
+        guard["updated_at"] = expected_updated_at
+
+    result = await db.player_characters.update_one(guard, {"$set": update_data})
+    if expected_updated_at and not getattr(result, "matched_count", 0):
+        latest = await db.player_characters.find_one({"id": character_id}, {"_id": 0}) or {}
+        raise HTTPException(
+            status_code=409,
+            detail={"message": "Character changed elsewhere", "character": latest},
+        )
     return await db.player_characters.find_one({"id": character_id}, {"_id": 0})

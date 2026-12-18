@@ -6,9 +6,12 @@ from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
-from config import db, JWT_SECRET, JWT_ALGORITHM, JWT_EXPIRATION_HOURS, security, AI_MONTHLY_LIMIT
+from config import (
+    db, JWT_SECRET, JWT_ALGORITHM, JWT_EXPIRATION_HOURS, security,
+    AI_MONTHLY_LIMIT, AI_CONSENT_ENFORCEMENT, AI_CONSENT_POLICY_VERSION,
+)
 from utils.admin_identity import is_admin_username
-from utils.child_access import ACCOUNT_TYPE_CLAIM, ADULT_ACCOUNT_TYPE
+from utils.child_access import ACCOUNT_TYPE_CLAIM, ACCOUNT_TYPE_FIELD, ADULT_ACCOUNT_TYPE
 
 
 def session_version(user: Optional[dict]) -> int:
@@ -36,6 +39,19 @@ def create_token(username: str, token_version: int = 0, account_type: Optional[s
     if account_type and account_type != ADULT_ACCOUNT_TYPE:
         payload[ACCOUNT_TYPE_CLAIM] = account_type
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def create_user_token(user: Optional[dict], token_version: Optional[int] = None) -> str:
+    """Mint a session token for a stored user record.
+
+    Every sign-in path goes through this, so the account-type claim is
+    copied from the record each time. Minting from a bare username (as the
+    sign-in routes used to) silently dropped it, and a child account would
+    then have been treated as an adult by the access gate.
+    """
+    user = user or {}
+    version = session_version(user) if token_version is None else token_version
+    return create_token(user['username'], version, user.get(ACCOUNT_TYPE_FIELD))
 
 
 def verify_token(token: str) -> str:
@@ -86,12 +102,32 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     return payload['sub']
 
 
+BCRYPT_MAX_BYTES = 72
+
+
+def validate_new_password(password: str) -> None:
+    if len(password.encode('utf-8')) > BCRYPT_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Choose a shorter password. The limit is 72 bytes and some characters use more than one byte.',
+        )
+
+
 def hash_password(password: str) -> str:
+    validate_new_password(password)
     return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
 
 def verify_password(password: str, hashed: str) -> bool:
-    return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
+    # bcrypt 4 stored only the first 72 bytes, even inside a multibyte
+    # character. Preserve that behaviour for verification only. bcrypt 5
+    # raises on longer input, which would lock existing players out.
+    if not isinstance(hashed, str) or not hashed:
+        return False
+    try:
+        return bcrypt.checkpw(password.encode('utf-8')[:BCRYPT_MAX_BYTES], hashed.encode('utf-8'))
+    except ValueError:
+        return False
 
 
 async def verify_campaign_ownership(campaign_id: str, username: str) -> None:
@@ -144,12 +180,50 @@ async def is_admin(username: str) -> bool:
     return await is_admin_username(username)
 
 
-async def check_ai_access(username: str, feature: str = 'ai') -> bool:
-    """Return whether this user is under their monthly AI request cap.
+async def get_ai_consent_status(username: str) -> Dict[str, Any]:
+    """Return the current authenticated account's versioned Rook AI choice."""
+    user = await db.users.find_one(
+        {'username': username},
+        {'_id': 0, 'rook_ai_consent': 1},
+    )
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
-    Admins are always allowed. If AI_MONTHLY_LIMIT is 0 the cap is disabled.
-    The counter is stored in the `ai_usage` collection, one document per request.
+    stored = user.get('rook_ai_consent') or {}
+    is_current = stored.get('policy_version') == AI_CONSENT_POLICY_VERSION
+    return {
+        'granted': bool(stored.get('granted')) and is_current,
+        'required': AI_CONSENT_ENFORCEMENT,
+        'policy_version': AI_CONSENT_POLICY_VERSION,
+        'updated_at': stored.get('updated_at') if is_current else None,
+    }
+
+
+async def require_ai_consent(username: str) -> None:
+    """Refuse provider use before any data leaves Keeper when enabled."""
+    if not AI_CONSENT_ENFORCEMENT:
+        return
+    consent = await get_ai_consent_status(username)
+    if consent['granted']:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            'code': 'rook_ai_consent_required',
+            'message': 'Rook AI permission is required before campaign data can be sent to the AI provider.',
+            'policy_version': AI_CONSENT_POLICY_VERSION,
+        },
+    )
+
+
+async def check_ai_access(username: str, feature: str = 'ai') -> bool:
+    """Require AI consent, then return whether the user is under their cap.
+
+    Consent is never bypassed for admins. Admins only bypass the monthly cap.
+    If AI_MONTHLY_LIMIT is 0 the cap is disabled. The counter is stored in the
+    `ai_usage` collection, one document per successful provider request.
     """
+    await require_ai_consent(username)
     if AI_MONTHLY_LIMIT == 0:
         return True
     if await is_admin(username):

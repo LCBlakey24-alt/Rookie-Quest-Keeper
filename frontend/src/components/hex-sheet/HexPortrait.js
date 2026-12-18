@@ -7,19 +7,19 @@ import React, { useState } from 'react';
  * character's initials stand in.
  */
 export default function HexPortrait({ url, name, onOpen, size = 'small' }) {
-  const [failed, setFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState(null);
   const initials = String(name || '?')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((word) => word[0].toUpperCase())
     .join('') || '?';
-  const showImage = url && !failed;
+  const showImage = url && url !== failedUrl;
   const content = (
     <span className="hex-portrait__frame">
       <span className="hex-portrait__inner">
         {showImage
-          ? <img src={url} alt="" onError={() => setFailed(true)} />
+          ? <img key={url} src={url} alt="" onError={() => setFailedUrl(url)} />
           : <span className="hex-portrait__initials" aria-hidden="true">{initials}</span>}
       </span>
     </span>

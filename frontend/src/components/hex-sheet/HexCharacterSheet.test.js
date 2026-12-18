@@ -197,6 +197,22 @@ describe('Back works like history', () => {
 });
 
 describe('the D20 centre and dice wheel', () => {
+  test('keeps the dice wheel in the shared anchor and Back above its interaction layer', async () => {
+    await openSheet();
+    expect(screen.getByTestId('hex-wheel-anchor')).toContainElement(screen.getByTestId('hex-wheel'));
+
+    fireEvent.click(screen.getByTestId('hex-centre'));
+    const diceAnchor = screen.getByTestId('hex-wheel-anchor');
+    const back = screen.getByTestId('hex-back');
+    expect(screen.getByTestId('hex-sheet')).toHaveAttribute('data-view', 'dice');
+    expect(diceAnchor).toContainElement(screen.getByTestId('guild-choice-wheel'));
+    expect(diceAnchor).not.toContainElement(back);
+
+    fireEvent.click(back);
+    expect(screen.getByTestId('hex-sheet')).toHaveAttribute('data-view', 'main');
+    expect(screen.getByTestId('hex-wheel-anchor')).toContainElement(screen.getByTestId('hex-wheel'));
+  });
+
   test('the centre opens a wheel of dice; turn the die you want to the top and the centre rolls it', async () => {
     await openSheet();
     fireEvent.click(screen.getByTestId('hex-centre'));
@@ -444,11 +460,11 @@ describe('the Combat wheel', () => {
 describe('colour themes', () => {
   afterEach(() => window.localStorage.removeItem('rqk.hexSheet.theme'));
 
-  test('Keeper Blue is the default', async () => {
+  test('Slate and Ember, the app theme, is the default', async () => {
     window.localStorage.removeItem('rqk.hexSheet.theme');
     await openSheet({ ...PUNCH, id: 'char-theme-1' });
     expect(screen.getByTestId('hex-sheet')).toHaveAttribute('data-theme', 'keeper');
-    expect(screen.getByTestId('hex-sheet').style.getPropertyValue('--hex-orange')).toBe('#ff5fa0');
+    expect(screen.getByTestId('hex-sheet').style.getPropertyValue('--hex-orange')).toBe('#f2994a');
   });
 
   test('choosing a theme recolours the sheet and is remembered on this device', async () => {
@@ -466,6 +482,29 @@ describe('colour themes', () => {
     await openSheet({ ...PUNCH, id: 'char-theme-3' });
     expect(screen.getByTestId('hex-sheet')).toHaveAttribute('data-theme', 'keeper');
   });
+});
+
+test('Send feedback in the settings menu opens the site feedback form and closes the menu', async () => {
+  await openSheet({ ...PUNCH, id: 'char-menu-feedback' });
+  const opened = jest.fn();
+  window.addEventListener('rook-feedback-open', opened);
+  fireEvent.click(screen.getByTestId('hex-settings'));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Send feedback' }));
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('menu', { name: 'Character settings' })).toBeNull();
+  window.removeEventListener('rook-feedback-open', opened);
+});
+
+test('How this sheet works opens the spotlight guide only when asked', async () => {
+  await openSheet({ ...PUNCH, id: 'char-menu-help' });
+  expect(screen.queryByTestId('page-help-tour')).toBeNull();
+  fireEvent.click(screen.getByTestId('hex-settings'));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'How this sheet works' }));
+  expect(screen.queryByRole('menu', { name: 'Character settings' })).toBeNull();
+  const guide = screen.getByRole('dialog', { name: /Hit points, initiative, AC|The wheel|Level up|Settings|Find your way/ });
+  expect(guide).toHaveTextContent('Character Sheet');
+  fireEvent.click(screen.getByRole('button', { name: 'Close help' }));
+  expect(screen.queryByTestId('page-help-tour')).toBeNull();
 });
 
 test('the settings menu closes on a tap elsewhere or Escape, but stays open while choosing a theme', async () => {
@@ -605,6 +644,15 @@ describe('rest and recovery under the hit-point dial', () => {
     expect(apiClient.post).toHaveBeenCalledWith('/characters/char-long-rest/long-rest');
   });
 
+  test('a long rest at 0 HP is refused with the reason, and nothing is sent', async () => {
+    const hero = { ...PUNCH, id: 'char-down', current_hit_points: 0, death_saves_failures: 1 };
+    await openHp(hero);
+    await act(async () => { fireEvent.click(screen.getByTestId('hex-long-rest')); });
+    await act(async () => { fireEvent.click(screen.getByTestId('hex-long-rest')); });
+    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/at least 1 HP at the start of a Long Rest/));
+  });
+
   test('a short rest uses the server rest route straight away', async () => {
     const hero = { ...PUNCH, id: 'char-short-rest' };
     apiClient.post.mockResolvedValue({ data: hero });
@@ -635,5 +683,23 @@ describe('Combat keeps the concentration warning', () => {
     await act(async () => { fireEvent.click(within(list).getAllByText('Hold Person')[0].closest('button')); });
     expect(toast.warning).toHaveBeenCalledWith('Already concentrating on Bless', expect.objectContaining({ description: expect.stringContaining('Hold Person') }));
     expect(apiClient.patch).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ concentrating_on: 'Hold Person' }));
+  });
+});
+
+describe('notes', () => {
+  test('the Notes button opens the shared notes editor with the saved notes, and Close returns to the sheet', async () => {
+    await openSheet({ ...PUNCH, notes: 'The innkeeper is called Mara.' });
+    expect(screen.queryByTestId('hex-notes-panel')).toBeNull();
+    fireEvent.click(screen.getByTestId('hex-notes-button'));
+    const panel = screen.getByTestId('hex-notes-panel');
+    expect(within(panel).getByPlaceholderText('Write live character notes here...')).toHaveValue('The innkeeper is called Mara.');
+    fireEvent.click(screen.getByTestId('hex-notes-close'));
+    expect(screen.queryByTestId('hex-notes-panel')).toBeNull();
+    expect(screen.getByTestId('hex-wheel')).toBeInTheDocument();
+  });
+
+  test('the button shows when there are notes to read', async () => {
+    await openSheet({ ...PUNCH, notes: 'Owes us 5 gold.' });
+    expect(screen.getByTestId('hex-notes-button').className).toContain('has-notes');
   });
 });

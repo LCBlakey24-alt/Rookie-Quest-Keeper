@@ -1,11 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Dices } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
 import { recordRemoteRoll } from '@/lib/sessionRollStats';
 import FlatDiceResultOverlay from '@/components/FlatDiceResultOverlay';
 import { currentCharacterId } from '@/lib/characterRoute';
+import { loadDiceTray3D } from '@/components/dice3d/loadDiceTray3D';
+import { loadDiceStyle, loadTowerCamera, loadTowerSkinId, resolveTowerSkinId, subscribeDiceStyle, towerIntroMsFor } from '@/lib/diceStylePreference';
+import './DiceRollFlicker.css';
 
 const characterCache = new Map();
+// The last tower "Surprise me" picked, so the next roll gets a different one.
+let lastSurpriseSkin = '';
 const REVEAL_DELAY = 360;
 // With the 3D tray the dice decide when the roll is over: the tray calls
 // onRevealNow the moment they stop. The 360ms used for the flat card would
@@ -15,6 +21,9 @@ const REVEAL_DELAY = 360;
 // The longest replay is MAX_STEPS at TIME_SCALE (dice3d/diceTrayScene.js
 // longestReplayMs, 12.5 s) plus the pause before the total: wait for that.
 const TRAY_REVEAL_CEILING = 13500;
+// The tower's drop is longer: its longest replay (longestReplayMs('tower'),
+// 20 s) plus the camera coming down to the dice and the pause.
+const TOWER_REVEAL_CEILING = 28000; // includes the wide shot, which also covers planning the throw
 const REDUCED_MOTION_REVEAL_DELAY = 90;
 const HOLD_AFTER_REVEAL = 6000;
 
@@ -78,6 +87,7 @@ export default function DiceRollFlicker({
   show,
   onClose,
   onComplete,
+  onReveal,
   rolls = [],
   label,
   modifier = 0,
@@ -100,6 +110,8 @@ export default function DiceRollFlicker({
 }) {
   const visible = Boolean(isOpen ?? show);
   const onCloseRef = useRef(onClose || onComplete);
+  const onRevealRef = useRef(onReveal);
+  const revealedKeyRef = useRef('');
   const recordedKeyRef = useRef('');
   const numericTotal = Number(total);
   const numericAnimationValue = Number(animationValue);
@@ -139,25 +151,36 @@ export default function DiceRollFlicker({
     });
   }, [diceFingerprint, isFixedDamage, hasRawDice]);
   const [showTotal, setShowTotal] = useState(false);
+  const [revealedKey, setRevealedKey] = useState('');
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(getPrefersReducedMotion);
+  const [trayLoadFailed, setTrayLoadFailed] = useState(false);
 
   // three.js and cannon-es are a large chunk, so they are only fetched once
   // a roll is actually shown, and never for a viewer on reduced motion.
-  // A failed fetch is not an error worth surfacing mid-turn: the flat
-  // overlay already shows the same result, so the roll simply stays flat.
+  // While the chunk is loading, show a neutral "Preparing" status instead
+  // of flashing the retired flat result before the physical throw appears.
+  // A genuine load failure still falls back so a table never loses a roll.
+  // The viewer's roller style (Settings): the tray or the tower.
+  const [diceStyle, setDiceStyle] = useState(() => ({ style: loadDiceStyle(), towerSkin: loadTowerSkinId(), towerCamera: loadTowerCamera() }));
+  useEffect(() => subscribeDiceStyle(setDiceStyle), []);
+  const flatOnly = prefersReducedMotion;
+  const rig = diceStyle.style === 'tower' ? 'tower' : 'tray';
+
   const [TrayOverlay, setTrayOverlay] = useState(null);
   useEffect(() => {
-    if (prefersReducedMotion || !visible || TrayOverlay || isFixedDamage) return undefined;
+    if (flatOnly || !visible || TrayOverlay || isFixedDamage) return undefined;
 
     let cancelled = false;
-    import('@/components/DiceTray3DOverlay')
-      .then((module) => { if (!cancelled) setTrayOverlay(() => module.default); })
-      .catch(() => {});
+    setTrayLoadFailed(false);
+    loadDiceTray3D()
+      .then((Overlay) => { if (!cancelled) setTrayOverlay(() => Overlay); })
+      .catch(() => { if (!cancelled) setTrayLoadFailed(true); });
 
     return () => { cancelled = true; };
-  }, [prefersReducedMotion, visible, TrayOverlay, isFixedDamage]);
+  }, [flatOnly, visible, TrayOverlay, isFixedDamage, rollId]);
 
   useEffect(() => { onCloseRef.current = onClose || onComplete; }, [onClose, onComplete]);
+  useEffect(() => { onRevealRef.current = onReveal; }, [onReveal]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
@@ -193,9 +216,31 @@ export default function DiceRollFlicker({
   const natural1 = keptPositiveD20s.length === 1 && keptPositiveD20s[0].result === 1;
   const finalCrit = Boolean(isCrit || natural20);
   const finalFumble = Boolean(!finalCrit && (isFumble || natural1));
+  const revealKey = rollId || `${label}-${finalTotal}-${modifier}-${diceFingerprint}`;
+
+  // The tower for this roll. "Surprise me" picks one design per roll (not per
+  // render) and never the same one twice running.
+  const towerSkinForRoll = useMemo(() => {
+    const chosen = resolveTowerSkinId(diceStyle.towerSkin, lastSurpriseSkin);
+    lastSurpriseSkin = chosen;
+    return chosen;
+    // revealKey is listed only to identify the roll: a new roll, a new pick.
+  }, [diceStyle.towerSkin, revealKey]);
+  const isResultRevealed = showTotal && revealedKey === revealKey;
+  const revealNow = useCallback(() => {
+    setShowTotal(true);
+    setRevealedKey(revealKey);
+    if (revealedKeyRef.current === revealKey) return;
+    revealedKeyRef.current = revealKey;
+    onRevealRef.current?.({
+      total: finalTotal,
+      isCrit: finalCrit,
+      isFumble: finalFumble,
+    });
+  }, [revealKey, finalTotal, finalCrit, finalFumble]);
 
   useEffect(() => {
-    if (!visible || theme !== 'player') return undefined;
+    if (!visible || !isResultRevealed || theme !== 'player') return undefined;
     const characterId = getCharacterIdFromPath();
     if (!characterId) return undefined;
     const rollKey = rollId ? `${characterId}-${rollId}` : `${characterId}-${label}-${finalTotal}-${modifier}-${diceFingerprint}`;
@@ -225,27 +270,37 @@ export default function DiceRollFlicker({
       });
     });
     return () => { cancelled = true; };
-  }, [visible, theme, label, finalTotal, modifier, reportableDice, isFixedDamage, finalCrit, finalFumble, rollId, diceFingerprint]);
+  }, [visible, isResultRevealed, theme, label, finalTotal, modifier, reportableDice, isFixedDamage, finalCrit, finalFumble, rollId, diceFingerprint]);
 
   useEffect(() => {
-    if (!visible || typeof window === 'undefined') return undefined;
+    if (!visible || typeof window === 'undefined') {
+      setShowTotal(false);
+      setRevealedKey('');
+      revealedKeyRef.current = '';
+      return undefined;
+    }
     // Fixed damage has no dice to animate: reveal the result immediately.
-    setShowTotal(isFixedDamage);
-    if (isFixedDamage) return undefined;
-    const usingTray = !prefersReducedMotion && Boolean(TrayOverlay);
+    setShowTotal(false);
+    if (isFixedDamage) {
+      revealNow();
+      return undefined;
+    }
+    const waitingForTray = !flatOnly && !TrayOverlay && !trayLoadFailed;
+    if (waitingForTray) return undefined;
+    const usingTray = !flatOnly && Boolean(TrayOverlay);
     const delay = prefersReducedMotion
       ? REDUCED_MOTION_REVEAL_DELAY
-      : usingTray ? TRAY_REVEAL_CEILING : REVEAL_DELAY;
+      : usingTray ? (rig === 'tower' ? TOWER_REVEAL_CEILING : TRAY_REVEAL_CEILING) : REVEAL_DELAY;
 
-    const revealTimer = window.setTimeout(() => setShowTotal(true), delay);
+    const revealTimer = window.setTimeout(revealNow, delay);
     return () => window.clearTimeout(revealTimer);
-  }, [visible, diceFingerprint, finalTotal, prefersReducedMotion, TrayOverlay, rollId, isFixedDamage]);
+  }, [visible, diceFingerprint, finalTotal, prefersReducedMotion, flatOnly, rig, TrayOverlay, trayLoadFailed, rollId, isFixedDamage, revealNow]);
 
   useEffect(() => {
-    if (!visible || !showTotal || typeof window === 'undefined') return undefined;
+    if (!visible || !isResultRevealed || typeof window === 'undefined') return undefined;
     const closeTimer = window.setTimeout(() => { onCloseRef.current?.(); }, HOLD_AFTER_REVEAL);
     return () => window.clearTimeout(closeTimer);
-  }, [visible, showTotal, finalTotal, rollId]);
+  }, [visible, isResultRevealed, finalTotal, rollId]);
 
   useEffect(() => {
     if (!visible || typeof window === 'undefined') return undefined;
@@ -256,14 +311,25 @@ export default function DiceRollFlicker({
       }
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        setShowTotal(true);
+        revealNow();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [visible]);
+  }, [visible, revealNow]);
 
   if (!visible || typeof document === 'undefined') return null;
+
+  const waitingForTray = !isFixedDamage && !flatOnly && !TrayOverlay && !trayLoadFailed;
+  if (waitingForTray) {
+    return createPortal(
+      <div className="rq-dice-preparing" role="status" aria-live="polite" data-testid="dice-3d-preparing">
+        <Dices size={18} aria-hidden="true" />
+        <span>Preparing 3D dice…</span>
+      </div>,
+      document.body,
+    );
+  }
 
   const formulaText = resultCaption || (isFixedDamage
     ? `Fixed damage: ${fixedBase}${formatModifier(modifier)} = ${finalTotal}`
@@ -272,9 +338,9 @@ export default function DiceRollFlicker({
   // Physical tumbling dice by default; the flat overlay stays the
   // presentation for viewers who ask for reduced motion
   // (docs/UI_DESIGN_SYSTEM.md requires honouring prefers-reduced-motion),
-  // and remains the fallback until the 3D chunk has loaded, or for good if
-  // it cannot load. Both take the same props.
-  const Overlay = (!isFixedDamage && !prefersReducedMotion && TrayOverlay) || FlatDiceResultOverlay;
+  // and remains the honest fallback if the 3D chunk or WebGL cannot load.
+  // Both take the same props.
+  const Overlay = (!isFixedDamage && !flatOnly && TrayOverlay) || FlatDiceResultOverlay;
 
   return createPortal(
     <Overlay
@@ -285,15 +351,18 @@ export default function DiceRollFlicker({
       rollDetail={rollDetail}
       formulaText={formulaText}
       rolls={dice}
-      isRevealed={showTotal}
+      isRevealed={isResultRevealed}
       isCrit={finalCrit}
       isFumble={finalFumble}
       isFixedDamage={isFixedDamage}
       resultTone={resultTone}
-      onRevealNow={() => setShowTotal(true)}
+      onRevealNow={revealNow}
       onClose={() => onCloseRef.current?.()}
       shape={shape}
       anchorSelector={anchorSelector}
+      rig={rig}
+      towerSkin={towerSkinForRoll}
+      towerIntroMs={towerIntroMsFor(diceStyle.towerCamera)}
     />,
     document.body,
   );

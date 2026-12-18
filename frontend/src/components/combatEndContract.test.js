@@ -132,6 +132,71 @@ describe('End Combat has a name of its own', () => {
   });
 });
 
+describe('recovery stays inside the combat page', () => {
+  test('a failed character save leaves the header and checkpoint usable for a confirmed retry', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    apiClient.patch.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'Character changed' } } })
+      .mockResolvedValueOnce({ data: {} });
+    saveFight();
+    open();
+    const end = await screen.findByRole('button', { name: 'End combat' });
+    fireEvent.click(end);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Character changed');
+    expect(screen.getByTestId('combat-table-page')).toContainElement(alert);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(apiClient.delete).not.toHaveBeenCalled();
+    expect(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).not.toBeNull();
+
+    window.confirm.mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry ending combat' }));
+    expect(apiClient.patch).toHaveBeenCalledTimes(1);
+    expect(alert).toBeInTheDocument();
+    fireEvent.click(end);
+    expect(await screen.findByRole('heading', { name: 'Live Play' })).toBeInTheDocument();
+    expect(apiClient.patch).toHaveBeenCalledTimes(2);
+    expect(apiClient.delete).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).toBeNull();
+  });
+
+  test('a partial loot failure retries only the outstanding item with its original operation ID', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    apiClient.post.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Disconnected')).mockResolvedValueOnce({});
+    saveFight({ collectedLoot: [
+      { name: 'Lantern', offlineOperationId: 'op-1' },
+      { name: 'Rope', offlineOperationId: 'op-2' },
+    ] });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'End combat' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 loot item saved');
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(apiClient.delete).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).collectedLoot.map(item => item.name)).toEqual(['Rope']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry ending combat' }));
+    expect(await screen.findByRole('heading', { name: 'Live Play' })).toBeInTheDocument();
+    expect(apiClient.post.mock.calls.map(([, data]) => data.operation_id)).toEqual(['op-1', 'op-2', 'op-2']);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  test('an unavailable queue offers a way back to combat without saving or discarding it', async () => {
+    mockQueueOfflineCombatEnd.mockRejectedValueOnce(new Error('Storage unavailable'));
+    saveFight();
+    open();
+    const end = await screen.findByRole('button', { name: 'End combat' });
+    fireEvent.click(end);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Storage unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Keep playing' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(end).toHaveFocus();
+    expect(mockQueueOfflineCombatEnd).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).not.toBeNull();
+  });
+});
+
 describe('the offline ending still happens, through the component', () => {
   test('ending offline queues the player state and leaves Live Play', async () => {
     saveFight();
@@ -157,9 +222,7 @@ describe('the offline ending still happens, through the component', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'End combat' }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      expect.stringContaining('missing its safe pre-combat baseline'),
-    ));
+    expect(await screen.findByRole('alert')).toHaveTextContent('missing its safe pre-combat baseline');
     expect(mockQueueOfflineCombatEnd).not.toHaveBeenCalled();
     // The fight is kept, not abandoned.
     expect(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).not.toBeNull();
@@ -173,9 +236,7 @@ describe('the offline ending still happens, through the component', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'End combat' }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      expect.stringContaining('could not store the offline combat ending safely'),
-    ));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not store the offline combat ending safely');
     expect(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).not.toBeNull();
   });
 
@@ -234,9 +295,7 @@ describe('offline ending is queued once, with its loot', () => {
     await screen.findByTestId('combat-table-page');
     fireEvent.click(screen.getByRole('button', { name: 'End combat' }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      expect.stringContaining('could not store the offline combat ending safely'),
-    ));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not store the offline combat ending safely');
     // Still on the fight, and the checkpoint still describes it so the GM can
     // resume. The component re-persists its own normalised copy as it runs, so
     // this is about the fight surviving, not about identical bytes.
@@ -246,5 +305,15 @@ describe('offline ending is queued once, with its loot', () => {
     expect(kept.ownerId).toBe(ACCOUNT);
     expect(kept.collectedLoot.map(item => item.name)).toEqual(['Rusty dagger']);
     expect(kept.initialPlayerStates['char-1'].current_hit_points).toBe(54);
+  });
+});
+
+describe('a fight returns to where it was started', () => {
+  test('Live Play fights go back to Live Play; prep fights go back to the Encounters tool', () => {
+    const { endOfCombatRoute } = require('./CombatPageTable');
+    expect(endOfCombatRoute('live-play', 'camp-1')).toBe('/gm-screen/camp-1');
+    // Not the bare mode chooser: the GM lands back in Creation Mode's Encounters.
+    expect(endOfCombatRoute('campaign-prep', 'camp-1')).toBe('/campaign/camp-1?mode=creation#tab-combat');
+    expect(endOfCombatRoute(undefined, 'camp-1')).toBe('/campaign/camp-1?mode=creation#tab-combat');
   });
 });

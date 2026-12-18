@@ -31,7 +31,7 @@ jest.mock('@/lib/liveDisplayPublishStatus', () => ({
   publishCampaignDisplayStateWithStatus: jest.fn(async (_campaignId, state) => ({ state, remoteSynced: true })),
 }));
 
-jest.mock('@/data/tiaKartaSecondScreenPresets', () => [{
+jest.mock('@/data/genericSecondScreenPresets', () => [{
   id: 'test-screen',
   title: 'Test Screen',
   eyebrow: 'Test',
@@ -46,6 +46,18 @@ describe('LiveSecondScreenDock reliability', () => {
     liveDisplayBus.subscribeDisplayState.mockImplementation(() => () => {});
     liveDisplayBus.subscribeRemoteDisplayState.mockImplementation(() => () => {});
     liveDisplayPublishStatus.publishCampaignDisplayStateWithStatus.mockImplementation(async (_campaignId, state) => ({ state, remoteSynced: true }));
+  });
+
+  test('quick reveals sit in a two-column grid of full-size buttons and still publish', async () => {
+    apiClient.get.mockResolvedValue({ data: [] });
+    render(<LiveSecondScreenDock campaignId="campaign-1" />);
+    const grid = screen.getByTestId('quick-reveal-grid');
+    expect(grid.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
+    const reveal = screen.getByRole('button', { name: /Test Screen/i });
+    expect(grid).toContainElement(reveal);
+    expect(reveal.style.minHeight).toBe('44px');
+    fireEvent.click(reveal);
+    await waitFor(() => expect(liveDisplayPublishStatus.publishCampaignDisplayStateWithStatus).toHaveBeenCalled());
   });
 
   test('keeps last known map and NPC assets when a manual refresh fails', async () => {

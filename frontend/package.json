@@ -5,7 +5,7 @@
   "dependencies": {
     "@fontsource/cinzel": "^5.2.8",
     "@fontsource/manrope": "^5.2.8",
-    "@hookform/resolvers": "^5.0.1",
+    "@pdf-lib/fontkit": "1.1.1",
     "@radix-ui/react-accordion": "^1.2.8",
     "@radix-ui/react-alert-dialog": "^1.1.11",
     "@radix-ui/react-aspect-ratio": "^1.1.4",
@@ -40,9 +40,10 @@
     "cmdk": "^1.1.1",
     "cra-template": "1.2.0",
     "date-fns": "^3.0.0",
-    "lucide-react": "^0.468.0",
+    "lucide-react": "^1.89.0",
     "motion": "^12.11.0",
     "next-themes": "^0.4.6",
+    "pdf-lib": "1.17.1",
     "react": "^19.0.0",
     "react-day-picker": "8.10.1",
     "react-dom": "^19.0.0",
@@ -54,8 +55,7 @@
     "tailwind-merge": "^3.2.0",
     "tailwindcss-animate": "^1.0.7",
     "three": "0.169.0",
-    "vaul": "^1.1.2",
-    "zod": "^3.24.4"
+    "vaul": "^1.1.2"
   },
   "resolutions": {
     "date-fns": "^3.0.0"
@@ -65,7 +65,7 @@
     "build": "craco build",
     "test": "craco test",
     "test:auth": "craco test --watchAll=false --runTestsByPath src/components/AuthPage.test.js",
-    "test:character-audit": "craco test --watchAll=false --runTestsByPath src/data/characterAuditReport.test.js src/data/demoCharacterFixtures.test.js src/data/deriveCharacterSnapshot.test.js src/data/creatorSpellSelectionAudit.test.js src/data/creatorSpellSelectionFlow.test.js src/data/campaignCharacterBridge.test.js src/data/startingLevelChoiceEngine.test.js src/data/classSpecificChoiceEngine.test.js src/data/characterDraftResolvers.test.js",
+    "test:character-audit": "craco test --watchAll=false --runTestsByPath src/data/characterAuditReport.test.js src/data/demoCharacterFixtures.test.js src/data/deriveCharacterSnapshot.test.js src/data/creatorSpellSelectionAudit.test.js src/data/creatorSpellSelectionFlow.test.js src/data/campaignCharacterBridge.test.js src/data/startingLevelChoiceEngine.test.js src/data/classSpecificChoiceEngine.test.js src/data/characterDraftResolvers.test.js src/data/characterPdfCoreMapper.test.js src/data/characterPdfExtendedMapper.test.js src/data/characterPdfFormWriter.test.js",
     "test:homebrew": "craco test --watchAll=false --runTestsByPath src/data/homebrewContent.test.js src/data/classResourceRules.test.js src/components/clean-sheet/CleanSheetFeaturesTab.test.js src/components/CharacterRulesBridgeV2.test.js"
   },
   "browserslist": {

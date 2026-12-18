@@ -1,4 +1,4 @@
-import { QUICK_STEPS, REST_HOLD_STEPS, longestReplayMs, centreRadiusFor, planThrow, simulateThrow, specForDie, throwAttemptsFor } from './diceTrayScene';
+import { QUICK_STEPS, REST_HOLD_STEPS, longestReplayMs, centreRadiusFor, planThrow, rollingInkFor, settledAccentFor, simulateThrow, specForDie, throwAttemptsFor } from './diceTrayScene';
 import { seedFromKey, settledFaceIndex } from './diceFaceReading';
 
 const spec = (sides, result, dropped = false) => specForDie({ sides, result, dropped });
@@ -25,6 +25,20 @@ describe('specForDie', () => {
 
   test('carries the dropped flag through for advantage and keep/drop', () => {
     expect(spec(20, 4, true).dropped).toBe(true);
+  });
+
+  test('keeps natural 20 and 1 numerals normal in flight, then exposes a settled accent', () => {
+    const palette = {
+      ink: '#ffffff', inkMuted: '#888888', crit: '#ffd27a', fumble: '#ff9b7a',
+    };
+    const natural20 = spec(20, 20);
+    const natural1 = spec(20, 1);
+
+    expect(rollingInkFor(natural20, palette)).toBe(palette.ink);
+    expect(rollingInkFor(natural1, palette)).toBe(palette.ink);
+    expect(settledAccentFor(natural20, palette)).toBe(palette.crit);
+    expect(settledAccentFor(natural1, palette)).toBe(palette.fumble);
+    expect(settledAccentFor(spec(20, 20, true), palette)).toBeNull();
   });
 });
 
@@ -200,12 +214,49 @@ describe('the logo on the tray floor', () => {
   test('sits centred under each throw, just below the shadow floor', () => {
     const placement = floorLogoPlacement({ target: [1.2, 0, -0.8] });
     expect(placement.position).toEqual([1.2, -0.01, -0.8]);
-    expect(placement.width / placement.height).toBeCloseTo(613 / 720, 5);
+    expect(placement.width / placement.height).toBeCloseTo(48 / 56, 5);
   });
 
-  test('is faint and uses the hexagon Rookie mark', () => {
+  test('is faint and uses the Keeper mark', () => {
     expect(FLOOR_LOGO_OPACITY).toBeGreaterThan(0);
     expect(FLOOR_LOGO_OPACITY).toBeLessThanOrEqual(0.25);
-    expect(FLOOR_LOGO_URL).toBe('/brand/rqk-hex-logo.png');
+    expect(FLOOR_LOGO_URL).toBe('/brand/rqk-symbol.png');
+  });
+});
+
+describe('the dice tower follow camera', () => {
+  test('rides down the tube with the dice and keeps them in front of it', () => {
+    const { towerFollowShot } = jest.requireActual('./diceTrayScene');
+    const high = towerFollowShot(14, 35, 0.87);
+    const low = towerFollowShot(5, 35, 0.87);
+    expect(high.target[1]).toBeGreaterThan(low.target[1]);
+    expect(high.position[1] - high.target[1]).toBeCloseTo(low.position[1] - low.target[1], 5);
+    // The camera stays in front of the tube (the tray side), looking back at it.
+    expect(low.position[2]).toBeGreaterThan(low.target[2]);
+  });
+});
+
+describe('the dice tower wide shot', () => {
+  test('opens further back than the close shot, so the whole tower is in view', () => {
+    const { towerWideShot, towerFollowShot } = jest.requireActual('./diceTrayScene');
+    const dist = (shot) => Math.hypot(...shot.position.map((value, index) => value - shot.target[index]));
+    const wide = towerWideShot(35, 0.87);
+    const close = towerFollowShot(14, 35, 0.87);
+    expect(dist(wide)).toBeGreaterThan(dist(close) * 1.5);
+    expect(wide.position[2]).toBeGreaterThan(wide.target[2]);
+  });
+});
+
+describe('the dice tower intro sweep', () => {
+  test('starts off to one side, ends on the wide shot pushed in, and keeps looking at the tower', () => {
+    const { towerWideShot, towerIntroShot } = jest.requireActual('./diceTrayScene');
+    const wide = towerWideShot(35, 0.87);
+    const dist = (shot) => Math.hypot(...shot.position.map((value, index) => value - shot.target[index]));
+    const start = towerIntroShot(wide, 0);
+    const end = towerIntroShot(wide, 1);
+    expect(start.position[0]).not.toBeCloseTo(end.position[0], 1);
+    expect(dist(start)).toBeCloseTo(dist(wide), 5);
+    expect(dist(end)).toBeLessThan(dist(wide));
+    expect(end.target).toEqual(wide.target);
   });
 });

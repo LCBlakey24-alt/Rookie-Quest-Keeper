@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { BookOpen, ChevronRight, FileText, Link2, Mail, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import CreateCampaignDialog from '@/components/dashboard/home/CreateCampaignDialog';
+import CampaignWorkbookImportDialog from '@/components/campaign/CampaignWorkbookImportDialog';
 import {
   buildCampaignFeel,
   buildWorldSettingNotes,
@@ -39,11 +40,11 @@ function campaignMeta(campaign) {
 }
 
 function campaignTypeLabel(campaign) {
-  return campaignTypes[campaign?.campaign_type] || campaignTypes[campaign?.world_genre] || 'Campaign';
+  return campaignTypes[campaign?.campaign_type] || campaignTypes[campaign?.world_genre] || '';
 }
 
-function campaignDescription(campaign) {
-  return campaign?.description || campaign?.world_name || campaign?.world_setting_notes || 'Campaign workspace ready for prep.';
+function campaignDescription(campaign, fallback = '') {
+  return campaign?.description || campaign?.world_name || campaign?.world_setting_notes || fallback;
 }
 
 function formatDate(value) {
@@ -69,6 +70,14 @@ async function fetchCampaignLibrary() {
   }
 }
 
+/** "3 campaigns · 1 run by you, 2 joined": every campaign the user is part of. */
+export function campaignCountLabel(owned = 0, joined = 0) {
+  const total = owned + joined;
+  const base = `${total} campaign${total === 1 ? '' : 's'}`;
+  if (!owned || !joined) return joined ? `${base} joined as a player` : `${total} saved campaign${total === 1 ? '' : 's'}`;
+  return `${base} · ${owned} run by you, ${joined} joined`;
+}
+
 export default function MyCampaignsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -77,6 +86,7 @@ export default function MyCampaignsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [showCreateCampaign, setShowCreateCampaign] = useState(false);
+  const [showWordImport, setShowWordImport] = useState(false);
   const [campaignForm, setCampaignForm] = useState(initialCampaignForm);
   const [creatingCampaign, setCreatingCampaign] = useState(false);
   const [deletingId, setDeletingId] = useState('');
@@ -155,8 +165,7 @@ export default function MyCampaignsPage() {
 
   useEffect(() => {
     if (joinCharactersLoaded && searchParams.get('join') === '1') {
-      if (joinCharacters.length > 0) setJoinOpen(true);
-      else toast.info('Create a character before joining a campaign');
+      setJoinOpen(true);
       const next = new URLSearchParams(searchParams);
       next.delete('join');
       setSearchParams(next, { replace: true });
@@ -168,11 +177,7 @@ export default function MyCampaignsPage() {
       toast.error('Your character list has not loaded. Try refreshing player tools before joining.');
       return;
     }
-    if (!joinCharacters.length) {
-      toast.info('Create a character before joining a campaign');
-      navigate('/characters/new');
-      return;
-    }
+    // No characters yet is fine: the GM may have one waiting to claim.
     setJoinOpen(true);
   };
 
@@ -251,7 +256,7 @@ export default function MyCampaignsPage() {
       setCampaignForm(initialCampaignForm);
       setShowCreateCampaign(false);
       await loadCampaigns();
-      if (campaignId) navigate(`/campaign/${campaignId}#tab-campaign-rules`);
+      if (campaignId) navigate(`/campaign/${campaignId}`);
     } catch (error) {
       toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Failed to create campaign');
     } finally {
@@ -289,19 +294,47 @@ export default function MyCampaignsPage() {
     );
   }
 
+  // A player who runs no campaigns sees the campaign they joined first; the
+  // prompt to run one as GM follows it instead of sitting on top of it.
+  const joinedFirst = sortedCampaigns.length === 0 && playerOnlyCampaigns.length > 0;
+  const joinedSection = playerOnlyCampaigns.length > 0 ? (
+<section className="campaigns-joined-section" aria-labelledby="campaigns-joined-title">
+          <h2 id="campaigns-joined-title"><BookOpen size={20} aria-hidden="true" /> Joined as a Player</h2>
+          <div className="library-page-grid campaigns-card-grid">
+            {playerOnlyCampaigns.map((campaign) => {
+              const id = recordId(campaign);
+              if (!id) return null;
+              return (
+                <article className="library-page-card campaign-library-card campaign-library-card--simple" key={id}>
+                  <div className="campaign-card-main">
+                    <h3>{campaignTitle(campaign)}</h3>
+                    {campaignDescription(campaign) && <p className="campaign-card-description">{campaignDescription(campaign)}</p>}
+                  </div>
+                  <button type="button" className="campaign-card-open" onClick={() => navigate(`/player/campaign/${id}`)}>
+                    Open Player Campaign <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+  ) : null;
+
   return (
     <main className="library-page campaigns-library-page campaigns-library-page--simple">
       <section className="library-page-hero campaigns-library-hero">
         <div>
-          <p className="library-page-eyebrow">Campaigns</p>
           <h1>My Campaigns</h1>
-          <p>{sortedCampaigns.length} saved campaign{sortedCampaigns.length === 1 ? '' : 's'}</p>
+          <p data-testid="campaigns-count">{campaignCountLabel(sortedCampaigns.length, playerOnlyCampaigns.length)}</p>
         </div>
 
         <div className="campaigns-library-actions" aria-label="Campaign actions">
           <button type="button" onClick={() => setShowCreateCampaign(true)} className="library-page-button library-page-button-primary">
             <Plus size={16} />
             Create
+          </button>
+          <button type="button" className="library-page-button-secondary" onClick={() => setShowWordImport(true)}>
+            <FileText size={16} aria-hidden="true" /> Import Word
           </button>
           <button type="button" className="library-page-button-secondary" onClick={openJoinCampaign} disabled={!joinCharactersLoaded}>
             <Link2 size={16} /> Join by Code
@@ -372,6 +405,8 @@ export default function MyCampaignsPage() {
         </section>
       )}
 
+      {joinedFirst && joinedSection}
+
       {loadError && sortedCampaigns.length === 0 ? (
         <section className="library-page-empty" role="alert" aria-live="polite">
           <h2>Couldn’t load campaigns</h2>
@@ -388,7 +423,7 @@ export default function MyCampaignsPage() {
           {playerOnlyCampaigns.length > 0 ? (
             <>
               <h2>No campaigns you're managing</h2>
-              <p>Your joined campaigns are listed below. You can also create a campaign to run as GM.</p>
+              <p>Want to run a game of your own? Create a campaign and invite your players.</p>
             </>
           ) : !joinedCampaignsLoaded ? (
             <>
@@ -416,11 +451,11 @@ export default function MyCampaignsPage() {
                 <div className="campaign-card-main">
                   <div className="campaign-card-title-row">
                     <h2>{campaignTitle(campaign)}</h2>
-                    <span className="campaign-card-type">{campaignTypeLabel(campaign)}</span>
+                    {campaignTypeLabel(campaign) && <span className="campaign-card-type">{campaignTypeLabel(campaign)}</span>}
                   </div>
                   <p className="campaign-card-primary-line">{campaignMeta(campaign)}</p>
-                  <p className="campaign-card-description">{campaignDescription(campaign)}</p>
-                  <p className="campaign-card-meta-line">Updated {formatDate(campaign?.updated_at || campaign?.created_at)}</p>
+                  {campaignDescription(campaign) && <p className="campaign-card-description">{campaignDescription(campaign)}</p>}
+                  {(campaign?.updated_at || campaign?.created_at) && <p className="campaign-card-meta-line">Updated {formatDate(campaign?.updated_at || campaign?.created_at)}</p>}
                 </div>
 
                 <div className="campaign-card-actions campaign-card-actions--simple">
@@ -445,33 +480,24 @@ export default function MyCampaignsPage() {
         </section>
       )}
 
-      {playerOnlyCampaigns.length > 0 && (
-        <section className="campaigns-joined-section" aria-labelledby="campaigns-joined-title">
-          <h2 id="campaigns-joined-title"><BookOpen size={20} aria-hidden="true" /> Joined as a Player</h2>
-          <div className="library-page-grid campaigns-card-grid">
-            {playerOnlyCampaigns.map((campaign) => {
-              const id = recordId(campaign);
-              if (!id) return null;
-              return (
-                <article className="library-page-card campaign-library-card campaign-library-card--simple" key={id}>
-                  <div className="campaign-card-main">
-                    <h3>{campaignTitle(campaign)}</h3>
-                    <p className="campaign-card-description">{campaignDescription(campaign)}</p>
-                  </div>
-                  <button type="button" className="campaign-card-open" onClick={() => navigate(`/player/campaign/${id}`)}>
-                    Open Player Campaign <ChevronRight size={16} aria-hidden="true" />
-                  </button>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
+      {!joinedFirst && joinedSection}
       <JoinCampaignModal
         characterId={recordId(selectedCharacter)} characterName={selectedCharacter?.name || 'Selected character'}
+        characters={joinCharacters.map((character) => ({ id: recordId(character), name: character.name }))}
         open={joinOpen} onOpenChange={setJoinOpen}
         onSuccess={() => { loadCampaigns(); loadPlayerCampaignTools(); }}
       />
+      {showWordImport && (
+        <CampaignWorkbookImportDialog
+          campaigns={sortedCampaigns}
+          onClose={() => setShowWordImport(false)}
+          onImported={async (outcome) => {
+            setShowWordImport(false);
+            await loadCampaigns();
+            if (outcome?.campaign_id) navigate(`/campaign/${outcome.campaign_id}`);
+          }}
+        />
+      )}
       {showCreateCampaign && (
         <CreateCampaignDialog
           form={campaignForm}

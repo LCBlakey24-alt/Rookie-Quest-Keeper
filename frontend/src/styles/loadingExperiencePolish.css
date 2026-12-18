@@ -21,7 +21,7 @@
   border-radius: var(--rq-radius, 10px) !important;
   background:
     linear-gradient(var(--rq-card, #1b0b2d), var(--rq-card, #1b0b2d)) padding-box,
-    var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542)) border-box !important;
+    var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542)) border-box !important;
   box-shadow: 0 24px 70px rgba(0,0,0,0.42) !important;
 }
 
@@ -40,7 +40,7 @@
   position: absolute !important;
   inset: 0 0 auto !important;
   height: 3px !important;
-  background: var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542)) !important;
+  background: var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542)) !important;
 }
 
 #root .loading-brand-mark {
@@ -53,14 +53,14 @@
   border-radius: var(--rq-radius, 10px) !important;
   background:
     linear-gradient(rgba(27,11,45,0.96), rgba(27,11,45,0.96)) padding-box,
-    var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542)) border-box !important;
+    var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542)) border-box !important;
   box-shadow: 0 0 34px rgba(235,63,233,0.12) !important;
 }
 
 #root .loading-screen .loading-spinner::before,
 #root .clean-sheet-loading::after,
 #root .full-creator-loading::before {
-  background-image: conic-gradient(from 0deg, #7357ff, #d84df1, #ff4f81, #ff9542, #7357ff) !important;
+  background-image: conic-gradient(from 0deg, #8a8b94, #e07e2e, #ff4f81, #ff9542, #8a8b94) !important;
 }
 
 #root .loading-kicker {
@@ -77,7 +77,7 @@
 #root .loading-screen .loading-title::after,
 #root .clean-sheet-loading p:first-of-type::after,
 #root .full-creator-loading::after {
-  background: var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542)) !important;
+  background: var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542)) !important;
 }
 
 #root .loading-screen .loading-tip,
@@ -122,7 +122,7 @@
   border-radius: var(--rq-radius, 10px) !important;
   background:
     linear-gradient(var(--rq-card, #1b0b2d), var(--rq-card, #1b0b2d)) padding-box,
-    var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542)) border-box !important;
+    var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542)) border-box !important;
   color: var(--rq-sunset-cream, #fff8ef) !important;
   box-shadow: 0 20px 56px rgba(0,0,0,0.28) !important;
 }
@@ -181,15 +181,15 @@
 
 #root .loading-screen,
 #root .clean-sheet-loading {
-  background: #071522 !important;
+  background: var(--guild-bg-deep) !important;
   color: #FFFFFF !important;
 }
 
 #root .loading-screen::before,
 #root .clean-sheet-loading::before,
 #root .full-creator-loading {
-  background: #0C2234 !important;
-  border: 1px solid rgba(255,45,170,.22) !important;
+  background: var(--guild-bg) !important;
+  border: 1px solid rgba(224, 126, 46,.22) !important;
   border-radius: 7px !important;
 }
 
@@ -197,26 +197,26 @@
 #root .loading-screen .loading-title::after,
 #root .clean-sheet-loading p:first-of-type::after,
 #root .full-creator-loading::after {
-  background: #FF2DAA !important;
+  background: #f2994a !important;
   background-image: none !important;
 }
 
 #root .loading-screen .loading-spinner {
   background: #102B40 !important;
-  border: 1px solid #FF2DAA !important;
+  border: 1px solid #f2994a !important;
   border-radius: 5px !important;
 }
 
 #root .loading-screen .loading-spinner::before,
 #root .clean-sheet-loading::after,
 #root .full-creator-loading::before {
-  background: #7CCBFF !important;
+  background: var(--guild-h3) !important;
   background-image: none !important;
 }
 
 #root .route-loading-steps li {
   background: #102B40 !important;
-  border: 1px solid rgba(255,45,170,.18) !important;
+  border: 1px solid rgba(224, 126, 46,.18) !important;
   border-radius: 5px !important;
   color: #FFFFFF !important;
 }

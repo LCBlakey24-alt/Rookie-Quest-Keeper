@@ -7,26 +7,29 @@ import { AUTH_TOKEN_KEY } from '@/lib/auth';
 import { normalizeCampaignCharacter } from '@/data/campaignCharacterBridge';
 import GroupCheckDisplay from '@/components/gm/GroupCheckDisplay';
 import DisplayHexPortrait from '@/components/gm/DisplayHexPortrait';
+import HexBackdrop from '@/components/guild-motif/HexBackdrop';
 import { getContainedMapRect } from '@/data/containedMapGeometry';
 import { getPlayerDisplayTarget } from '@/data/playerDisplayTarget';
 import { rollActorDisplayName } from '@/lib/rollActorLabels';
 import { clampMapPercent, getCombatTokenMapPosition, isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
+import { GENERIC_COMBAT_TERRAINS, genericCombatBackdropStyle } from '@/data/genericCombatTerrain';
+import PaintedTerrainBackdrop, { readPaintedTerrainGrid } from '@/components/gm/PaintedTerrainBackdrop';
 import './PlayerDisplayPage.css';
 
-const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
-const titleFont = 'var(--rq-font-display, Fraunces, Georgia, serif)';
+const fontStack = 'var(--rq-body-font, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
+const titleFont = 'var(--rq-font-display, Inter, system-ui, sans-serif)';
 const theme = {
-  bg: 'var(--rq-bg-main, #0a2342)',
-  panel: 'var(--rq-bg-panel, #0a2342)',
-  card: 'var(--rq-card, #0a2342)',
+  bg: 'var(--rq-bg-main, #111214)',
+  panel: 'var(--rq-bg-panel, #1A1B1F)',
+  card: 'var(--rq-card, #1F2024)',
   // Compatibility alias: historical code calls the brand accent 'red'.
-  red: 'var(--rq-primary, #f2892f)',
+  red: 'var(--rq-primary, #F2994A)',
   danger: 'var(--rq-danger, #B94A4F)',
-  text: 'var(--rq-text-primary, #ffffff)',
+  text: 'var(--rq-text-primary, #EDEDEF)',
   soft: 'var(--rq-text-secondary, rgba(255, 255, 255,0.78))',
   muted: 'var(--rq-text-muted, rgba(255, 255, 255,0.60))',
-  line: 'var(--rq-line, rgba(137,157,176,0.14))',
-  lineStrong: 'var(--rq-line-strong, rgba(242, 137, 47,0.30))',
+  line: 'var(--rq-line, rgba(156, 156, 163,0.14))',
+  lineStrong: 'var(--rq-line-strong, rgba(var(--guild-c1-rgb), 0.30))',
 };
 
 function normaliseTarget(target) { return target === 'virtual-table' ? 'virtual-table' : 'standing-tv'; }
@@ -65,7 +68,7 @@ function normalisePartyMember(value = {}) {
     hpStatus: base.hpStatus || 'healthy',
     speed: base.speed || raw.speed || 30,
     initiative: base.initiative ?? raw.initiative ?? raw.initiative_bonus ?? 0,
-    initiativeLabel: base.initiativeLabel || signed(base.initiative ?? raw.initiative),
+    initiativeLabel: value.initiativeLabel === '—' ? '—' : base.initiativeLabel || signed(base.initiative ?? raw.initiative),
     passivePerception: base.passivePerception || raw.passive_perception || raw.passivePerception || 10,
   };
 }
@@ -101,21 +104,41 @@ function normaliseCombatToken(token = {}, index = 0) {
 }
 
 function buildCombatRoster(partyMembers = [], tokens = []) {
-  const players = partyMembers.map((member, index) => ({ ...member, id: `player-${member.id || index}`, type: 'player', subtitle: `${member.className || 'Adventurer'}${member.race ? ` · ${member.race}` : ''}` }));
+  const players = partyMembers.map((member, index) => ({ ...member, rawId: String(member.id || index), id: `player-${member.id || index}`, type: 'player', subtitle: `${member.className || 'Adventurer'}${member.race ? ` · ${member.race}` : ''}` }));
   const creatures = tokens.filter(isPlayerVisibleCombatToken);
-  return [...players, ...creatures].sort((a, b) => Number(b.initiative || 0) - Number(a.initiative || 0));
+  const score = row => row.initiativeLabel === '—' ? -Infinity : Number(row.initiative || 0);
+  return [...players, ...creatures].sort((a, b) => score(b) - score(a));
 }
 
-export default function PlayerDisplayPage() {
-  const { campaignId } = useParams();
+// Live Play names a player's turn "player-<id>"; the combat page uses the
+// combatant's own id. Either should light up the same card.
+function isActiveCombatant(item, activeId) {
+  if (!activeId) return false;
+  return String(item.id) === activeId || (item.rawId !== undefined && String(item.rawId) === activeId);
+}
+
+const TV_POLL_MS = 2500;
+
+/**
+ * The player display. With `tvCode` it is the TV link: no sign-in, it
+ * reads the campaign's public display by code every few seconds.
+ */
+export default function PlayerDisplayPage({ tvCode = '' }) {
+  const tvMode = Boolean(tvCode);
+  const params = useParams();
+  const [tvCampaignId, setTvCampaignId] = useState('');
+  const campaignId = tvMode ? tvCampaignId : params.campaignId;
   const [searchParams] = useSearchParams();
   const urlTarget = searchParams.get('target');
+  // Opened for the TV (Live Play's Open TV, or the TV link): offer one big
+  // fullscreen button, since browsers only go fullscreen after a tap there.
+  const [presentPrompt, setPresentPrompt] = useState(() => searchParams.get('present') === '1' || Boolean(tvCode));
   // Display content belongs to the signed-in account. It is re-read on every
   // auth change, in this tab or another, and everything below is keyed on it.
   const [accountId, setAccountId] = useState(() => currentDisplayAccount());
   const [state, setState] = useState(() => loadDisplayState(campaignId, accountId));
   // 'checking' | 'synced' | 'offline' | 'denied' | 'signed-out'
-  const [syncStatus, setSyncStatus] = useState(() => (accountId ? 'checking' : 'signed-out'));
+  const [syncStatus, setSyncStatus] = useState(() => (tvMode || accountId ? 'checking' : 'signed-out'));
   const [party, setParty] = useState([]);
   const [partyRefreshFailed, setPartyRefreshFailed] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -160,7 +183,41 @@ export default function PlayerDisplayPage() {
     };
   }, []);
 
+  // TV link: read the public display by code. Nothing is cached for an
+  // account, and a code that stops working blanks the screen at once.
   useEffect(() => {
+    if (!tvMode) return undefined;
+    let cancelled = false;
+    let latestRequest = 0;
+    const read = async () => {
+      // A slow earlier reply must never replace a newer one.
+      const request = ++latestRequest;
+      try {
+        const response = await apiClient.get(`/tv/${encodeURIComponent(tvCode)}/display-state`);
+        if (cancelled || request !== latestRequest) return;
+        const data = response.data || {};
+        setTvCampaignId(data.state?.campaign_id || '');
+        setState(data.state || { mode: 'blank', payload: {} });
+        setParty((Array.isArray(data.party) ? data.party : []).map(normalisePartyMember).filter(member => member?.name));
+        setSyncStatus('synced');
+      } catch (error) {
+        if (cancelled || request !== latestRequest) return;
+        if (error?.response?.status === 404) {
+          setState({ mode: 'blank', payload: {} });
+          setParty([]);
+          setSyncStatus('denied');
+        } else {
+          setSyncStatus('offline');
+        }
+      }
+    };
+    read();
+    const timer = window.setInterval(read, TV_POLL_MS);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [tvMode, tvCode]);
+
+  useEffect(() => {
+    if (tvMode) return undefined;
     // Switching campaign or account starts from that pair's own last-known
     // state (or blank) -- never from what was on screen a moment ago.
     setState(loadDisplayState(campaignId, accountId));
@@ -172,7 +229,7 @@ export default function PlayerDisplayPage() {
     const unsubscribeLocal = subscribeDisplayState(campaignId, setState, accountId);
     const unsubscribeRemote = subscribeRemoteDisplayState(campaignId, setState, { account: accountId, onStatus: setSyncStatus });
     return () => { unsubscribeLocal(); unsubscribeRemote(); };
-  }, [campaignId, accountId]);
+  }, [campaignId, accountId, tvMode]);
 
   const restricted = syncStatus === 'denied' || syncStatus === 'signed-out';
 
@@ -192,6 +249,8 @@ export default function PlayerDisplayPage() {
   useEffect(() => {
     let cancelled = false;
     let latestRequest = 0;
+    // The TV link brings its own party roster with each read.
+    if (tvMode) return () => { cancelled = true; };
     setParty([]);
     setPartyRefreshFailed(false);
     const fetchParty = async () => {
@@ -213,7 +272,7 @@ export default function PlayerDisplayPage() {
     fetchParty();
     const timer = window.setInterval(fetchParty, 15000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [campaignId, accountId]);
+  }, [campaignId, accountId, tvMode]);
 
   const updatedLabel = useMemo(() => {
     if (!state?.updated_at) return '';
@@ -226,13 +285,27 @@ export default function PlayerDisplayPage() {
   const payload = state?.payload || {};
   const partyMembers = useMemo(() => {
     const fromPayload = Array.isArray(payload.party) ? payload.party.map(normalisePartyMember) : [];
+    // A GM can intentionally exclude every player from an encounter.
+    // Never refill an explicit combat roster from the campaign directory.
+    if (mode === 'combat' && Array.isArray(payload.party)) return fromPayload.filter(member => member?.name);
     return (fromPayload.length ? fromPayload : party).filter(member => member?.name).slice(0, 10);
-  }, [payload.party, party]);
+  }, [payload.party, party, mode]);
   const showPartySidebar = !restricted && !isTable(target) && !['combat', 'battle-start', 'group-check'].includes(mode) && partyMembers.length > 0;
   const syncLabel = syncLabelFor(syncStatus, updatedLabel, mode);
 
   return (
     <main className="rqk-player-display" style={pageStyle(target)} data-testid="player-display-page" data-display-target={target} data-display-mode={mode}>
+      {/* The site's slowly turning hexagons, behind the whole display. */}
+      <HexBackdrop />
+      {presentPrompt && !fullscreen && (
+        <div className="rqk-player-display__present" role="dialog" aria-label="Show on this screen">
+          <button type="button" className="rqk-player-display__present-go" onClick={toggleFullscreen} data-testid="present-fullscreen">
+            <Maximize2 size={28} aria-hidden="true" /> Show fullscreen
+          </button>
+          <p>Tap once on the TV screen. Press F any time to switch.</p>
+          <button type="button" className="rqk-player-display__present-skip" onClick={() => setPresentPrompt(false)}>Not now</button>
+        </div>
+      )}
       <button type="button" ref={fullscreenButtonRef} className="rqk-player-display__fullscreen" onClick={toggleFullscreen} style={fullscreenButtonStyle}
         aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
         title={fullscreen ? 'Exit fullscreen (F or Esc)' : 'Enter fullscreen (F)'}>
@@ -250,7 +323,7 @@ export default function PlayerDisplayPage() {
         <div className="rqk-player-display__stage" style={displayGridStyle(target, showPartySidebar)}>
           {showPartySidebar && <PartySidebar members={partyMembers} />}
           {restricted
-            ? <AccessNotice status={syncStatus} />
+            ? <AccessNotice status={syncStatus} tvMode={tvMode} />
             : <DisplayContent state={state} target={target} hasPartySidebar={showPartySidebar} partyMembers={partyMembers} />}
         </div>
         {!restricted && <PlayerBanner banner={payload.banner} target={target} />}
@@ -273,7 +346,9 @@ function DisplayContent({ state, target, hasPartySidebar = false, partyMembers =
   if (mode === 'npc-grid') return <NPCGridDisplay key={key} payload={payload} target={target} />;
   if (mode === 'shop') return <ShopDisplay key={key} payload={payload} target={target} />;
   if (mode === 'battle-start') return <BattleStartDisplay target={target} />;
-  if (mode === 'combat') return <CombatDisplay key={key} payload={payload} target={target} partyMembers={partyMembers} />;
+  // A turn, move or phone submission changes updated_at. Keep the same
+  // mounted map and warning until the actual fight or display target changes.
+  if (mode === 'combat') return <CombatDisplay key={`${target}-${payload.combat_id || payload.battle_started_at || 'current'}`} payload={payload} target={target} partyMembers={partyMembers} />;
   if (mode === 'group-check') return <GroupCheckDisplay key={key} payload={payload} target={target} fallbackParty={partyMembers} />;
   if (mode === 'end-session-stats') return <EndSessionStatsDisplay key={key} payload={payload} target={target} />;
   return <BlankDisplay key={key} payload={payload} target={target} />;
@@ -282,12 +357,12 @@ function DisplayContent({ state, target, hasPartySidebar = false, partyMembers =
 function ShopDisplay({ payload, target }) {
   const items = Array.isArray(payload.items) ? payload.items : [];
   return (
-    <section data-testid="player-display-shop" style={{
-      display: 'grid', alignContent: 'start', gap: isTable(target) ? 12 : 24,
+    <section data-testid="player-display-shop" className="rqk-player-display__shop" style={{
+      display: 'grid', alignContent: isTable(target) ? 'start' : 'center', gap: isTable(target) ? 12 : 24,
       padding: isTable(target) ? 16 : 'clamp(20px, 4vw, 60px)',
       height: '100%', minHeight: 0, overflowY: 'auto', background: theme.bg,
     }}>
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
+      <header className="rqk-player-display__shop-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
         <div>
           <p style={{ color: theme.red, fontSize: 14, fontWeight: 800, textTransform: 'uppercase' }}>Shop & Supplies</p>
           <h1 style={{ color: theme.text, fontSize: 'clamp(28px, 4vw, 58px)', margin: 0 }}>{payload.title || 'Shop'}</h1>
@@ -295,7 +370,7 @@ function ShopDisplay({ payload, target }) {
         </div>
         {payload.image_url && <img src={payload.image_url} alt="Shop" style={{ maxWidth: isTable(target) ? 110 : 220, maxHeight: isTable(target) ? 95 : 160, objectFit: 'cover' }} />}
       </header>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 10 }}>
+      <div className="rqk-player-display__shop-board" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 10 }}>
         {items.map((item, index) => <React.Fragment key={String(index) + '-' + String(item.name)}>
           <div style={{ display: 'grid', gap: 3, padding: '12px 0', borderBottom: '1px solid ' + theme.line }}>
             <strong style={{ fontSize: isTable(target) ? 16 : 23 }}>{item.name || 'Item'}</strong>
@@ -349,7 +424,42 @@ function PlayerBanner({ banner, target }) {
 function BlankDisplay({ payload, target }) { return <section style={blankStyle(target)}><div style={sigilStyle(target)}><Monitor size={isTable(target) ? 34 : 54} /></div><p style={eyebrowStyle(target)}>{isTable(target) ? 'Virtual table ready' : 'Player screen ready'}</p><h1 style={blankTitleStyle(target)}>{payload?.title || 'Waiting for the GM'}</h1><p style={blankTextStyle(target)}>{payload?.subtitle || 'Scenes, maps, handouts, NPCs, combat reveals, and table results will appear here.'}</p><div style={readyGridStyle(target)}><span>Clean player view</span><span>No GM notes</span><span>Live synced</span></div></section>; }
 function TitleDisplay({ payload, target, hasPartySidebar }) { return <section style={titleDisplayStyle(target, hasPartySidebar)}><div className="rqk-player-display__title-plate" style={titlePlateStyle(target)}><p style={eyebrowStyle(target)}>{payload.eyebrow || 'Scene'}</p><h1 style={sceneTitleStyle(target, hasPartySidebar)}>{payload.title || 'Untitled Scene'}</h1>{payload.subtitle && <p style={sceneSubtitleStyle(target)}>{payload.subtitle}</p>}</div></section>; }
 function TableResultDisplay({ payload, target }) { return <section style={tableResultShellStyle(target)}><div style={diceSealStyle(target)}><Dice6 size={isTable(target) ? 32 : 54} /></div><p style={eyebrowStyle(target)}>{payload.eyebrow || 'Table Roll'}</p><h1 style={tableResultTitleStyle(target)}>{payload.title || 'Roll Table'}</h1><strong style={tableRollNumberStyle(target)}>{payload.die || 'd20'} → {payload.roll || '?'}</strong><p style={tableResultTextStyle(target)}>{payload.result || 'No result sent yet.'}</p></section>; }
-function ImageDisplay({ payload, target, hasPartySidebar }) { return <section style={imageShellStyle(target, hasPartySidebar)}><div style={imageStageStyle(target)}>{payload.image_url ? <img src={payload.image_url} alt={payload.title || 'Player display image'} style={mainImageStyle(target)} /> : <div style={missingImageStyle(target)}>No image selected</div>}</div>{(payload.title || payload.caption) && <div style={imageCaptionPanelStyle(target)}>{payload.title && <h1 style={imageTitleStyle(target)}>{payload.title}</h1>}{payload.caption && <p style={captionStyle(target)}>{payload.caption}</p>}</div>}</section>; }
+function DisplayArtwork({ src, alt, target, style, unavailable, onLoad, onError }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div style={missingImageStyle(target)}>
+        <div className="rqk-display-artwork-error">
+          <span role="status" aria-label="Artwork">{unavailable}</span>
+          <button type="button" onClick={() => setFailed(false)}>Retry image</button>
+        </div>
+      </div>
+    );
+  }
+  return <img src={src} alt={alt} style={style} onLoad={onLoad} onError={() => {
+    setFailed(true);
+    onError?.();
+  }} />;
+}
+
+function ImageDisplay({ payload, target, hasPartySidebar }) {
+  return (
+    <section style={imageShellStyle(target, hasPartySidebar)}>
+      <div style={imageStageStyle(target)}>
+        {payload.image_url
+          ? <DisplayArtwork key={payload.image_url} src={payload.image_url} alt={payload.title || 'Player display image'}
+              target={target} style={mainImageStyle(target)} unavailable="Scene image unavailable" />
+          : <div style={missingImageStyle(target)}>No image selected</div>}
+      </div>
+      {(payload.title || payload.caption) && (
+        <div style={imageCaptionPanelStyle(target)}>
+          {payload.title && <h1 style={imageTitleStyle(target)}>{payload.title}</h1>}
+          {payload.caption && <p style={captionStyle(target)}>{payload.caption}</p>}
+        </div>
+      )}
+    </section>
+  );
+}
 
 function NPCGridDisplay({ payload, target }) {
   const npcs = Array.isArray(payload.npcs) ? payload.npcs : [];
@@ -391,19 +501,40 @@ function NPCGridDisplay({ payload, target }) {
         )}
       </div>
       <div className="rqk-player-display__npc-grid" style={npcGridStyle(target, currentNpcs.length)}>
-        {currentNpcs.map(npc => <NPCCard key={npc.id || npc.name} npc={npc} target={target} compact={npcs.length > 1} />)}
+        {currentNpcs.map(npc => <NPCCard key={npc.id || npc.name} npc={npc} target={target} compact={currentNpcs.length > 4} />)}
         {npcs.length === 0 && <p style={blankTextStyle(target)}>No NPCs selected.</p>}
       </div>
     </section>
   );
 }
-function NPCCard({ npc, target, compact = false }) { return <article className="rqk-player-display__npc-card" style={npcCardStyle(target)}>{npc.image_url ? <img src={npc.image_url} alt={npc.name} style={npcImageStyle(target)} /> : <div style={npcInitialStyle(target)}>{String(npc.name || '?').slice(0, 1).toUpperCase()}</div>}<div className="rqk-player-display__npc-info" style={npcInfoStyle(target)}><h2 style={npcNameStyle(target)}>{npc.name || 'Unknown Figure'}</h2>{npc.subtitle && <p style={npcSubStyle(target)}>{npc.subtitle}</p>}{npc.description && !isTable(target) && !compact && <p style={npcDescriptionStyle}>{npc.description}</p>}</div></article>; }
+function NPCCard({ npc, target, compact = false }) {
+  return (
+    <article className="rqk-player-display__npc-card" style={npcCardStyle(target)}>
+      <div className="rqk-player-display__npc-portrait" aria-label={npc.name || 'NPC portrait'}>
+        <DisplayHexPortrait
+          imageUrl={npc.image_url}
+          name={npc.name || 'Unknown Figure'}
+          tone="cool"
+          size={isTable(target) ? (compact ? 72 : 112) : (compact ? 125 : 205)}
+          animated
+        />
+      </div>
+      <div className="rqk-player-display__npc-info" style={npcInfoStyle(target)}>
+        <h2 style={npcNameStyle(target)}>{npc.name || 'Unknown Figure'}</h2>
+        {npc.subtitle && <p style={npcSubStyle(target)}>{npc.subtitle}</p>}
+        {npc.description && !isTable(target) && !compact && <p className="rqk-player-display__npc-desc" style={npcDescriptionStyle}>{npc.description}</p>}
+      </div>
+    </article>
+  );
+}
 
 function BattleStartDisplay({ target }) {
   return (
     <section className="rqk-battle-start" role="status" aria-live="polite" data-testid="battle-start-announcement">
       <div className="rqk-battle-start__frame">
-        <Swords size={isTable(target) ? 56 : 80} aria-hidden="true" />
+        <div className="rqk-battle-start__crest" aria-hidden="true">
+          <Swords size={isTable(target) ? 56 : 80} />
+        </div>
         <p>Prepare for combat</p>
         <h1>BATTLE STARTING</h1>
         <strong><Skull size={20} aria-hidden="true" /> ROLL INITIATIVE <Skull size={20} aria-hidden="true" /></strong>
@@ -412,38 +543,72 @@ function BattleStartDisplay({ target }) {
   );
 }
 
-function CombatDisplay({ payload, target, partyMembers = [] }) {
-  // A new combat briefly reveals the warning before the map appears.
-  // Restoring an old fight never restarts the warning.
-  const startTime = Number(payload.battle_started_at) || 0;
-  const remaining = () => startTime ? Math.max(0, 5200 - (Date.now() - startTime)) : 0;
-  const [showIntro, setShowIntro] = useState(() => remaining() > 0);
+const INTRO_MS = 5200;
+
+function BattleIntro({ startedAt, target }) {
+  // Time left is sampled once per start, never extended by repeat updates
+  // or by a fast clock on the GM's device.
+  const [duration] = useState(() => {
+    if (!Number.isSafeInteger(startedAt) || startedAt <= 0) return 0;
+    const age = Date.now() - startedAt;
+    return age < -INTRO_MS ? 0 : Math.max(0, INTRO_MS - Math.max(0, age));
+  });
+  const [visible, setVisible] = useState(duration > 0);
   useEffect(() => {
-    const timeLeft = remaining();
-    setShowIntro(timeLeft > 0);
-    if (!timeLeft) return undefined;
-    const timer = window.setTimeout(() => setShowIntro(false), timeLeft);
+    if (!duration) return undefined;
+    const timer = window.setTimeout(() => setVisible(false), duration);
     return () => window.clearTimeout(timer);
-  }, [startTime]);
-  const battleIntro = showIntro ? <div className="rqk-battle-start__overlay"><BattleStartDisplay target={target} /></div> : null;
+  }, [duration]);
+
+  if (!visible) return null;
+  return (
+    <div className="rqk-battle-start__overlay" style={{ '--intro-duration': `${duration}ms` }}>
+      <BattleStartDisplay target={target} />
+    </div>
+  );
+}
+
+function CombatDisplay({ payload, target, partyMembers = [] }) {
+  const start = Number(payload.battle_started_at);
+  const battleIntro = <BattleIntro key={start} startedAt={start} target={target} />;
   // Filter the display payload itself, not just the combat roster. Otherwise
   // a hidden enemy can still leak via map pins or the unpositioned token shelf.
   const tokens = Array.isArray(payload.tokens)
     ? payload.tokens.filter(isPlayerVisibleCombatToken).map(normaliseCombatToken)
     : [];
   const roster = buildCombatRoster(partyMembers, tokens);
-  const positionedTokens = tokens.filter(token => token.x !== null && token.y !== null);
+  // Heroes the GM has placed stand on the map too (the roster still lists everyone).
+  const heroPins = (Array.isArray(payload.party) ? payload.party : [])
+    .map((member, index) => ({ member, position: getCombatTokenMapPosition(member), index }))
+    .filter(({ position }) => position)
+    .map(({ member, position, index }) => ({
+      id: `player-${member.id || member.character_id || index}`,
+      type: 'player',
+      name: member.name || member.character_name || 'Hero',
+      image_url: pickImage(member),
+      x: position.x,
+      y: position.y,
+    }));
+  const positionedTokens = [...heroPins, ...tokens.filter(token => token.x !== null && token.y !== null)];
   const unpositionedTokens = tokens.filter(token => token.x === null || token.y === null);
+  // A map painted in the Map Builder: its own squares set the grid's shape.
+  const painted = readPaintedTerrainGrid(payload.terrain_grid);
+  const battlefield = {
+    terrainType: KNOWN_TERRAINS.has(String(payload.terrain_type || '')) ? payload.terrain_type : '',
+    painted,
+    cols: painted?.cols || Number(payload.grid_cols) || 30,
+    rows: painted?.rows || Number(payload.grid_rows) || 20,
+  };
   const activeId = String(payload.active_id || payload.activeCombatantId || payload.turn_id || payload.current_turn_id || roster[0]?.id || '');
   const round = payload.round || payload.round_number || payload.turn_round || '';
 
   if (isTable(target)) {
     return (
-      <section style={tableCombatShellStyle} data-testid="virtual-table-combat-hud">
+      <section className="rqk-player-display__table-combat" style={tableCombatShellStyle} data-testid="virtual-table-combat-hud">
         <div style={tableMapStyle}>
-          <CombatMapArtwork mapUrl={payload.map_url} title={payload.title} target={target} tokens={positionedTokens} />
+          <CombatMapArtwork mapUrl={payload.map_url} title={payload.title} target={target} tokens={positionedTokens} battlefield={battlefield} />
           <div style={tableMapLabelStyle}><strong>{payload.title || 'Combat'}</strong>{payload.caption && <span>{payload.caption}</span>}{round && <em>Round {round}</em>}</div>
-          <div style={tableCombatRailStyle}>{roster.slice(0, 12).map(item => <CombatRailPill key={item.id || item.name} item={item} active={String(item.id) === activeId} />)}</div>
+          <div style={tableCombatRailStyle}>{roster.slice(0, 12).map(item => <CombatRailPill key={item.id || item.name} item={item} active={isActiveCombatant(item, activeId)} />)}</div>
           {unpositionedTokens.length > 0 && <div style={tableTokenShelfStyle}>{unpositionedTokens.map(token => <VisibleCreatureCard key={token.id || token.name} token={token} compact target={target} />)}</div>}
           {battleIntro}
         </div>
@@ -460,14 +625,14 @@ function CombatDisplay({ payload, target, partyMembers = [] }) {
           {round && <span>Round {round}</span>}
         </div>
         <div style={combatRosterListStyle}>
-          {roster.map(item => <CombatRosterCard key={item.id || item.name} item={item} active={String(item.id) === activeId} />)}
+          {roster.map(item => <CombatRosterCard key={item.id || item.name} item={item} active={isActiveCombatant(item, activeId)} />)}
           {roster.length === 0 && <p style={blankTextStyle(target)}>No combatants sent yet.</p>}
         </div>
       </aside>
       <div style={combatMapStageStyle}>
-        <CombatMapArtwork mapUrl={payload.map_url} title={payload.title} target={target} tokens={positionedTokens} />
+        <CombatMapArtwork mapUrl={payload.map_url} title={payload.title} target={target} tokens={positionedTokens} battlefield={battlefield} />
         {unpositionedTokens.length > 0 && <div style={combatTokenShelfStyle}>{unpositionedTokens.map(token => <VisibleCreatureCard key={token.id || token.name} token={token} compact target={target} />)}</div>}
-        <div style={combatMapInfoStyle}>
+        <div className="rqk-player-display__encounter-plate" style={combatMapInfoStyle}>
           <p style={eyebrowStyle(target)}>Encounter</p>
           <h1>{payload.title || 'Combat'}</h1>
           {payload.caption && <span>{payload.caption}</span>}
@@ -493,7 +658,11 @@ function CombatRosterCard({ item, active }) {
       />
       <div style={{ minWidth: 0 }}>
         <div style={combatNameRowStyle}><strong>{item.name || 'Combatant'}</strong><span>{isPlayer ? 'Player' : item.type === 'npc' ? 'NPC' : 'Enemy'}</span></div>
-        <p style={partySubStyle}>{item.subtitle || (isPlayer ? item.className : 'Visible combatant')}</p>
+        {(() => {
+          const badge = isPlayer ? 'player' : item.type === 'npc' ? 'npc' : 'enemy';
+          const sub = item.subtitle && String(item.subtitle).toLowerCase() !== badge ? item.subtitle : (isPlayer ? item.className : '');
+          return sub ? <p style={partySubStyle}>{sub}</p> : null;
+        })()}
         {isPlayer && <div style={hpBarShellStyle}><span style={hpBarFillStyle(item.hpPercent || 0, item.hpStatus)} /></div>}
         <div style={combatMiniGridStyle}>
           <StatPill icon={<Zap size={12} />} label="INIT" value={item.initiativeLabel || signed(item.initiative)} />
@@ -525,10 +694,12 @@ function renderStatsPage(page, session, allTime, target) {
   return <><h1 style={page.id === 'intro' ? statsTitleStyle(target) : megaNumberStyle(target)}>{page.title}</h1><p style={statsSubtitleStyle(target)}>{page.subtitle}</p>{page.id === 'intro' && <div style={miniStatGridStyle(target)}><StatNumber label="Player Rolls" value={session.playerRolls ?? session.totalRolls ?? 0} hot /><StatNumber label="Dice Rolled" value={session.totalDice || 0} /><StatNumber label="Awards" value={session.awards?.length || 0} /></div>}</>;
 }
 
-function StatNumber({ label, value, hot = false }) { return <article style={statNumberStyle(hot)}><strong>{value}</strong><span>{label}</span></article>; }
+function StatNumber({ label, value, hot = false }) { return <article style={statNumberStyle(hot)}><strong style={{ fontSize: 'clamp(32px, 3.4vw, 60px)', lineHeight: 1, letterSpacing: 0 }}>{value}</strong><span>{label}</span></article>; }
 function AwardCard({ award, actors }) { return <article style={awardCardStyle}><strong>{award.title}</strong><span>{rollActorDisplayName(award, actors)}</span><em>{award.value}</em></article>; }
 function ActorRow({ actor, actors }) { return <div style={actorRowStyle}><strong>{rollActorDisplayName(actor, actors)}</strong><span>{actor.rolls} rolls · {actor.nat20s} Nat 20s · {actor.nat1s} Nat 1s</span></div>; }
-function CombatMapArtwork({ mapUrl, title, target, tokens }) {
+const KNOWN_TERRAINS = new Set(GENERIC_COMBAT_TERRAINS.map(item => item.id));
+
+function CombatMapArtwork({ mapUrl, title, target, tokens, battlefield = {} }) {
   const layerRef = useRef(null);
   const [container, setContainer] = useState({ width: 0, height: 0 });
   const [loadedImage, setLoadedImage] = useState(null);
@@ -553,20 +724,35 @@ function CombatMapArtwork({ mapUrl, title, target, tokens }) {
 
   // Do not paint tokens over a stale image when the GM switches maps.
   const imageReady = Boolean(mapUrl && loadedImage && loadedImage.url === mapUrl);
+  // No picture: draw the painted squares or the generic terrain at the
+  // grid's own shape, so token percentages land on the same squares.
+  const painted = !mapUrl ? battlefield.painted : null;
+  const terrainType = !mapUrl && !painted ? battlefield.terrainType : '';
   const bounds = imageReady
     ? getContainedMapRect(container.width, container.height, loadedImage.width, loadedImage.height)
-    : null;
+    : ((painted || terrainType) && container.width > 0 && container.height > 0
+      ? getContainedMapRect(container.width, container.height, battlefield.cols, battlefield.rows)
+      : null);
   return (
     <div ref={layerRef} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }} data-testid="combat-map-artwork">
       {mapUrl
-        ? <img key={mapUrl} src={mapUrl} alt={title || 'Battle map'} style={combatMapImageStyle(target)}
+        ? <DisplayArtwork key={mapUrl} target={target} unavailable="Battle map unavailable" src={mapUrl} alt={title || 'Battle map'} style={combatMapImageStyle(target)}
             onLoad={event => setLoadedImage({
               url: mapUrl,
               width: event.currentTarget.naturalWidth,
               height: event.currentTarget.naturalHeight,
             })}
             onError={() => setLoadedImage(null)} />
-        : <div style={missingImageStyle(target)}>Battle map waiting</div>}
+        : painted
+          ? (bounds && <PaintedTerrainBackdrop grid={painted} style={{
+              position: 'absolute', left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height,
+            }} />)
+        : terrainType
+          ? (bounds && <div data-testid="combat-terrain-backdrop" data-terrain={terrainType} data-rq-texture="" aria-hidden="true" style={{
+              position: 'absolute', left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height,
+              ...genericCombatBackdropStyle(terrainType, battlefield.cols, battlefield.rows),
+            }} />)
+          : <div style={missingImageStyle(target)}>Battle map waiting</div>}
       {((!mapUrl && container.width > 0 && container.height > 0) || bounds) && (
         <div data-testid="combat-map-token-overlay" style={{
           ...tokenOverlayStyle,
@@ -581,6 +767,13 @@ function CombatMapArtwork({ mapUrl, title, target, tokens }) {
       )}
     </div>
   );
+}
+
+// Two letters, like the roster portraits, so "Bandit" and "Bandit captain"
+// are not both "B" on the map.
+function tokenInitials(name) {
+  return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2)
+    .map(word => word[0].toUpperCase()).join('') || '?';
 }
 
 function MapToken({ token, target }) {
@@ -599,14 +792,14 @@ function MapToken({ token, target }) {
     }}>
       {token.image_url
         ? <img src={token.image_url} alt={token.name} style={tokenImageStyle} />
-        : <span>{String(token.name || '?').slice(0, 1).toUpperCase()}</span>}
+        : <span>{tokenInitials(token.name)}</span>}
     </div>
   );
 }
 function VisibleCreatureCard({ token, compact = false, target }) { return <article style={compact ? tokenShelfCardStyle(target) : visibleCreatureCardStyle}>{token.image_url ? <img src={token.image_url} alt={token.name} style={creatureImageStyle(compact, target)} /> : <div style={creatureInitialStyle(compact, target)}>{String(token.name || '?').slice(0, 1).toUpperCase()}</div>}<div style={{ minWidth: 0 }}><strong>{token.name || 'Visible Enemy'}</strong>{!compact && <span>Visible to players</span>}</div></article>; }
 
 const pageStyle = (target) => ({ height: '100dvh', maxHeight: '100dvh', minHeight: 0, width: '100%', maxWidth: '100vw', boxSizing: 'border-box', background: `${theme.bg}`, color: theme.text, fontFamily: fontStack, display: 'grid', gridTemplateRows: 'minmax(0, 1fr) auto', position: 'relative', overflow: 'hidden' });
-const chromeFrameStyle = (target) => ({ minHeight: 0, height: '100%', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', padding: isTable(target) ? 8 : 'clamp(12px, 1.8vw, 24px)', background: isTable(target) ? 'var(--rq-bg-deep, #0a2342)' : theme.bg, boxShadow: 'inset 0 0 120px rgba(0,0,0,0.9)', position: 'relative', overflow: 'hidden' });
+const chromeFrameStyle = (target) => ({ minHeight: 0, height: '100%', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', padding: isTable(target) ? 8 : 'clamp(12px, 1.8vw, 24px)', background: isTable(target) ? 'var(--rq-bg-deep, #141517)' : theme.bg, boxShadow: 'inset 0 0 120px rgba(0,0,0,0.9)', position: 'relative', overflow: 'hidden' });
 const displayGridStyle = (target, showParty) => ({ minHeight: 0, height: '100%', display: 'grid', gridTemplateColumns: !isTable(target) && showParty ? 'minmax(155px, 205px) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: !isTable(target) && showParty ? 12 : 0, paddingTop: !isTable(target) && showParty ? 12 : 0 });
 /**
  * What the footer may honestly claim. "Synced" only after a successful
@@ -622,8 +815,16 @@ function syncLabelFor(status, updatedLabel, mode) {
   return 'Connecting…';
 }
 
-function AccessNotice({ status }) {
+function AccessNotice({ status, tvMode = false }) {
   const signedOut = status === 'signed-out';
+  if (tvMode) {
+    return (
+      <section role="alert" data-testid="player-display-access" style={accessNoticeStyle}>
+        <strong style={accessTitleStyle}>This TV code is not active</strong>
+        <span style={accessBodyStyle}>Ask your GM for the current TV code, then open it here.</span>
+      </section>
+    );
+  }
   return (
     <section role="alert" data-testid="player-display-access" style={accessNoticeStyle}>
       <strong style={accessTitleStyle}>{signedOut ? 'Sign in to view this display' : 'This display is not available to your account'}</strong>
@@ -636,7 +837,7 @@ function AccessNotice({ status }) {
   );
 }
 
-const accessNoticeStyle = { gridColumn: '1 / -1', alignSelf: 'center', justifySelf: 'center', maxWidth: 560, display: 'grid', gap: 10, padding: '24px 22px', background: 'var(--rq-bg-panel, #0a2342)', border: '1px solid var(--rq-secondary, #3C92E0)', color: 'var(--rq-text-primary, #ffffff)', textAlign: 'center' };
+const accessNoticeStyle = { gridColumn: '1 / -1', alignSelf: 'center', justifySelf: 'center', maxWidth: 560, display: 'grid', gap: 10, padding: '24px 22px', background: 'var(--rq-bg-panel, #1A1B1F)', border: '1px solid var(--rq-secondary, #3C92E0)', color: 'var(--rq-text-primary, #EDEDEF)', textAlign: 'center' };
 const accessTitleStyle = { fontSize: 20, fontWeight: 900 };
 const accessBodyStyle = { fontSize: 14, lineHeight: 1.5, color: 'var(--rq-text-secondary, rgba(255, 255, 255,.78))' };
 // The fullscreen control is fixed top-right over the status bar. The bar
@@ -704,14 +905,14 @@ const npcCardStyle = (target) => ({ background: theme.card, border: `1px solid $
 const npcImageStyle = (target) => ({ width: '100%', height: '100%', objectFit: 'contain', minHeight: 0, background: '#000' });
 const npcInitialStyle = (target) => ({ display: 'grid', placeItems: 'center', background: theme.panel, color: theme.text, fontFamily: titleFont, fontSize: isTable(target) ? 32 : 48, minHeight: 0 });
 const npcInfoStyle = (target) => ({ padding: isTable(target) ? 4 : 7, display: 'grid', gap: 2 });
-const npcNameStyle = (target) => ({ margin: 0, color: theme.text, fontSize: isTable(target) ? 12 : 'clamp(12px, 1.2vw, 18px)' });
-const npcSubStyle = (target) => ({ margin: 0, color: theme.soft, fontSize: isTable(target) ? 11 : 15 });
+const npcNameStyle = (target) => ({ margin: 0, color: theme.text, fontSize: isTable(target) ? 'clamp(14px, 1.1vw, 20px)' : 'clamp(12px, 1.2vw, 18px)' });
+const npcSubStyle = (target) => ({ margin: 0, color: theme.soft, fontSize: isTable(target) ? 'clamp(12px, 0.9vw, 16px)' : 15 });
 const npcDescriptionStyle = { margin: '5px 0 0', color: theme.muted, fontSize: 13, lineHeight: 1.35, maxHeight: 56, overflow: 'hidden' };
-const combatHudShellStyle = { minHeight: 0, height: '100%', display: 'grid', gridTemplateColumns: 'minmax(270px, 340px) minmax(0, 1fr)', gap: 12, animation: 'rqkDisplayReveal 600ms ease both' };
+const combatHudShellStyle = { position: 'relative', minHeight: 0, height: '100%', display: 'grid', gridTemplateColumns: 'minmax(270px, 340px) minmax(0, 1fr)', gap: 12, animation: 'rqkDisplayReveal 600ms ease both' };
 const combatRosterPanelStyle = { minHeight: 0, display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', gap: 10, padding: 10, background: 'rgba(0,0,0,0.62)', border: `1px solid ${theme.line}`, borderLeft: `7px solid ${theme.red}`, overflow: 'hidden', boxShadow: '0 28px 90px rgba(0,0,0,0.36)' };
 const combatRosterHeaderStyle = { display: 'grid', gap: 3, color: theme.text, textTransform: 'uppercase', letterSpacing: '0.06em' };
 const combatRosterListStyle = { minHeight: 0, overflowY: 'auto', display: 'grid', alignContent: 'start', gap: 8, paddingRight: 2 };
-const combatRosterCardStyle = (type, active) => ({ display: 'grid', gridTemplateColumns: '50px minmax(0, 1fr)', alignItems: 'center', gap: 8, padding: 8, background: active ? 'var(--rq-accent-soft, rgba(242, 137, 47,0.12))' : theme.card, border: `1px solid ${active ? theme.red : theme.line}`, borderLeft: `5px solid ${type === 'player' ? 'rgba(255,255,255,0.78)' : theme.red}`, boxShadow: 'none' });
+const combatRosterCardStyle = (type, active) => ({ display: 'grid', gridTemplateColumns: '50px minmax(0, 1fr)', alignItems: 'center', gap: 8, padding: 8, background: active ? 'var(--rq-accent-soft, rgba(var(--guild-c1-rgb), 0.12))' : theme.card, border: `1px solid ${active ? theme.red : theme.line}`, borderLeft: `5px solid ${type === 'player' ? 'rgba(255,255,255,0.78)' : theme.red}`, boxShadow: 'none' });
 const combatNameRowStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 6, color: theme.text, fontSize: 12, fontWeight: 950 };
 const combatMiniGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 4, marginTop: 4 };
 const combatMapStageStyle = { minHeight: 0, display: 'grid', placeItems: 'center', background: '#000', border: `1px solid ${theme.line}`, position: 'relative', overflow: 'hidden', boxShadow: '0 30px 100px rgba(0,0,0,0.55)' };
@@ -726,7 +927,7 @@ const combatTokenShelfStyle = { position: 'absolute', left: 14, right: 14, botto
 const tableTokenShelfStyle = { position: 'absolute', left: 8, right: 8, bottom: 58, display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', padding: 7, background: 'rgba(0,0,0,0.58)', border: `1px solid ${theme.line}` };
 const tableMapLabelStyle = { position: 'absolute', top: 8, left: 8, display: 'grid', gap: 2, maxWidth: 'min(520px, 70%)', background: 'rgba(0,0,0,0.62)', borderLeft: `5px solid ${theme.red}`, padding: '7px 10px', color: theme.text, fontSize: 13 };
 const tableCombatRailStyle = { position: 'absolute', left: 8, right: 8, bottom: 8, display: 'flex', gap: 6, overflowX: 'auto', padding: 7, background: 'rgba(0,0,0,0.68)', border: `1px solid ${theme.line}` };
-const combatRailPillStyle = (type, active) => ({ flex: '0 0 auto', minHeight: 30, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 9px', background: active ? 'var(--rq-accent-soft, rgba(242, 137, 47,0.12))' : theme.card, border: `1px solid ${active ? theme.red : theme.line}`, color: theme.text, fontSize: 11, fontWeight: 950, textTransform: 'uppercase' });
+const combatRailPillStyle = (type, active) => ({ flex: '0 0 auto', minHeight: 30, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 9px', background: active ? 'var(--rq-accent-soft, rgba(var(--guild-c1-rgb), 0.12))' : theme.card, border: `1px solid ${active ? theme.red : theme.line}`, color: theme.text, fontSize: 11, fontWeight: 950, textTransform: 'uppercase' });
 const visibleCreatureCardStyle = { display: 'grid', gridTemplateColumns: '48px minmax(0, 1fr)', gap: 10, alignItems: 'center', padding: '9px 10px', background: theme.card, borderLeft: `6px solid ${theme.red}`, color: theme.text, fontWeight: 900 };
 const tokenShelfCardStyle = (target) => ({ display: 'grid', gridTemplateColumns: `${isTable(target) ? 28 : 34}px minmax(0, 1fr)`, gap: 7, alignItems: 'center', padding: isTable(target) ? '5px 7px' : '6px 8px', background: theme.card, borderLeft: `5px solid ${theme.red}`, color: theme.text, fontWeight: 900, maxWidth: isTable(target) ? 160 : 210, fontSize: isTable(target) ? 11 : 13 });
 const creatureImageStyle = (compact, target) => ({ width: compact ? (isTable(target) ? 28 : 34) : 48, height: compact ? (isTable(target) ? 28 : 34) : 48, objectFit: 'cover', background: '#000' });
@@ -737,7 +938,7 @@ const statsTitleStyle = (target) => ({ margin: 0, fontFamily: titleFont, fontSiz
 const megaNumberStyle = (target) => ({ margin: 0, fontFamily: titleFont, fontSize: isTable(target) ? 'clamp(78px, 15vw, 210px)' : 'clamp(120px, 22vw, 330px)', color: theme.text, lineHeight: 0.82 });
 const statsSubtitleStyle = (target) => ({ margin: 0, color: theme.soft, fontSize: isTable(target) ? 'clamp(15px, 2vw, 28px)' : 'clamp(22px, 3vw, 42px)', lineHeight: 1.2 });
 const miniStatGridStyle = (target) => ({ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: isTable(target) ? 8 : 12, marginTop: 8 });
-const statNumberStyle = (hot) => ({ minHeight: 130, display: 'grid', alignContent: 'center', justifyItems: 'center', gap: 6, background: hot ? theme.red : theme.card, border: `1px solid ${theme.line}`, color: theme.text, textAlign: 'center', fontSize: 14, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.06em' });
+const statNumberStyle = (hot) => ({ minHeight: 130, display: 'grid', alignContent: 'center', justifyItems: 'center', gap: 6, background: theme.card, border: `1px solid ${hot ? 'var(--guild-line-hot, #ff4fa3)' : theme.line}`, boxShadow: hot ? 'inset 0 0 30px var(--guild-box-glow-hot, rgba(255,79,163,0.35))' : 'none', borderRadius: 14, color: theme.text, textAlign: 'center', fontSize: 14, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.06em' });
 const awardGridStyle = (target) => ({ display: 'grid', gridTemplateColumns: isTable(target) ? 'repeat(3, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))', gap: isTable(target) ? 9 : 14 });
 const awardCardStyle = { display: 'grid', gap: 6, background: theme.card, padding: 20, border: `1px solid ${theme.line}`, borderLeft: `8px solid ${theme.red}`, textAlign: 'left', fontSize: 'clamp(18px, 2vw, 28px)' };
 const actorListStyle = { display: 'grid', gap: 10, width: 'min(820px, 100%)', justifySelf: 'center' };
@@ -753,21 +954,14 @@ if (typeof document !== 'undefined' && !document.getElementById('rqk-player-disp
     @keyframes rqkStatsReveal { from { opacity: 0; transform: translateY(24px) scale(0.98); filter: blur(5px); } to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
     @keyframes rqkDisplayPulse { 0%, 100% { transform: translateY(0); box-shadow: 0 22px 80px rgba(208,0,0,0.2); } 50% { transform: translateY(-4px); box-shadow: 0 28px 100px rgba(208,0,0,0.38); } }
     @keyframes rqkBannerPop { from { opacity: 0; transform: translateY(28px) scale(0.98); filter: blur(7px); } to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
-    @keyframes rqkBattleBorder { 0%, 100% { box-shadow: inset 0 0 36px rgba(185,74,79,0.8), inset 0 0 90px rgba(185,74,79,0.25); } 50% { box-shadow: inset 0 0 70px rgba(185,74,79,1), inset 0 0 150px rgba(185,74,79,0.48); } }
-    .rqk-battle-start { width: 100%; height: 100%; min-height: 0; background: radial-gradient(ellipse at center, rgba(95,17,21,0.22), #0a2342 68%); color: #ffffff; display: grid; place-items: center; border: clamp(9px, 1.5vw, 22px) solid #b94a4f; box-sizing: border-box; animation: rqkBattleBorder 1.5s ease-in-out infinite; }
-    .rqk-battle-start__frame { text-align: center; display: grid; justify-items: center; align-content: center; gap: clamp(10px, 2vw, 25px); padding: 20px; }
-    .rqk-battle-start__frame > svg { color: #f2892f; }
-    .rqk-battle-start__frame p { margin: 0; font-size: clamp(13px, 2vw, 24px); letter-spacing: 0.22em; text-transform: uppercase; color: #d39a43; font-weight: 800; }
-    .rqk-battle-start__frame h1 { margin: 0; font-size: clamp(42px, 8vw, 128px); font-family: var(--rq-font-display, Georgia, serif); line-height: 0.9; text-shadow: 0 10px 36px rgba(0,0,0,0.8); }
-    .rqk-battle-start__frame strong { display: inline-flex; align-items: center; gap: 14px; font-size: clamp(17px, 2.4vw, 33px); letter-spacing: 0.1em; color: #f2892f; }
-    .rqk-battle-start__overlay { position: absolute; inset: 0; z-index: 11; background: #0a2342; }
-    @media (prefers-reduced-motion: reduce) { .rqk-battle-start { animation: none; box-shadow: inset 0 0 70px rgba(185,74,79,0.55); } }
     @keyframes rqkPartyReveal { from { opacity: 0; transform: translateX(-20px); filter: blur(5px); } to { opacity: 1; transform: translateX(0); filter: blur(0); } }
     [data-testid="player-display-page"]::before { content: ''; position: fixed; inset: 0; pointer-events: none; background: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px); background-size: 100% 4px; mix-blend-mode: screen; opacity: 0.28; z-index: 2; }
     [data-testid="player-display-page"]::after { content: ''; position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px rgba(0,0,0,0.78); z-index: 2; }
     [data-testid="standing-tv-party-sidebar"]::-webkit-scrollbar, [data-testid="standing-tv-party-sidebar"] *::-webkit-scrollbar, [data-testid="standing-tv-combat-hud"] *::-webkit-scrollbar, [data-testid="virtual-table-combat-hud"] *::-webkit-scrollbar { width: 8px; height: 8px; }
     [data-testid="standing-tv-party-sidebar"]::-webkit-scrollbar-thumb, [data-testid="standing-tv-party-sidebar"] *::-webkit-scrollbar-thumb, [data-testid="standing-tv-combat-hud"] *::-webkit-scrollbar-thumb, [data-testid="virtual-table-combat-hud"] *::-webkit-scrollbar-thumb { background: rgba(208,0,0,0.55); }
-    @media (max-width: 980px) { [data-testid="player-display-page"] [data-testid="standing-tv-party-sidebar"] { display: none !important; } [data-testid="standing-tv-combat-hud"] { grid-template-columns: 1fr !important; } }
+    @media (max-width: 980px) { [data-testid="player-display-page"] [data-testid="standing-tv-party-sidebar"] { display: none !important; } }
+    @media (max-width: 980px) and (orientation: portrait) { [data-testid="standing-tv-combat-hud"] { grid-template-columns: 1fr !important; grid-template-rows: auto minmax(0, 1fr) !important; } [data-testid="standing-tv-combat-hud"] > aside { max-height: 38vh; } }
+    @media (orientation: landscape) and (max-height: 620px) { [data-testid="standing-tv-combat-hud"] { grid-template-columns: minmax(130px, 28%) minmax(0, 1fr) !important; } }
   `;
   document.head.appendChild(style);
 }

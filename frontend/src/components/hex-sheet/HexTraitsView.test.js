@@ -50,3 +50,20 @@ test('All details toggles the full class page', () => {
   fireEvent.click(screen.getByTestId('hex-traits-more'));
   expect(onMore).toHaveBeenCalled();
 });
+
+test('search looks through every section, labels where each match is from, and clears back to the wheel', () => {
+  show();
+  const search = screen.getByRole('searchbox', { name: 'Search all traits and feats' });
+  fireEvent.change(search, { target: { value: 'initiative' } });
+  expect(screen.getByTestId('hex-traits-count')).toHaveTextContent('1 match');
+  expect(screen.getByTestId('hex-trait-Alert')).toHaveTextContent('Feats');
+  expect(screen.queryByTestId('hex-trait-Second Wind')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('hex-traits-facts')).not.toBeInTheDocument();
+
+  fireEvent.change(search, { target: { value: 'zzz' } });
+  expect(screen.getByTestId('hex-traits-count')).toHaveTextContent('No traits match “zzz”.');
+
+  fireEvent.change(search, { target: { value: '' } });
+  expect(screen.getByTestId('hex-trait-Second Wind')).toBeInTheDocument();
+  expect(screen.getByTestId('hex-traits-count')).toBeEmptyDOMElement();
+});

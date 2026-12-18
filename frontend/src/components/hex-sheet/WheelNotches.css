@@ -1,0 +1,17 @@
+/* The outer wheel: a rim round every wheel's case with ruler notches between. Fine and quiet: they
+   add detail without competing with the edge glow or the labels. */
+.wheel-notches { pointer-events: none; }
+.wheel-notches__rim { fill: none; stroke: var(--guild-line, rgba(255, 255, 255, 0.1)); stroke-width: 0.4; }
+.wheel-notches path { fill: none; stroke: var(--guild-line-hot, rgba(242, 153, 74, 0.85)); stroke-linecap: round; }
+.wheel-notches__minor { stroke-width: 0.22; stroke-opacity: 0.4; }
+.wheel-notches__medium { stroke-width: 0.4; stroke-opacity: 0.65; }
+.wheel-notches__major { stroke-width: 0.55; stroke-opacity: 0.9; }
+
+/* The ruler turns slowly round the wheel, once every three minutes, as a
+   quiet background detail. It turns about the wheel's centre (the notch
+   ring's own centre), never with the wedges, and stops for reduced motion. */
+.wheel-notches__turn { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .wheel-notches__turn { animation: wheel-notches-turn 180s linear infinite; }
+}
+@keyframes wheel-notches-turn { to { transform: rotate(360deg); } }

@@ -27,6 +27,16 @@ class TestCredentialGuard(unittest.TestCase):
         source = 'password = os.getenv("RQK_E2E_PASSWORD", "EXAMPLE_SECRET")'
         self.assertIn("nonempty E2E credential fallback", guard.scan_text(source))
 
+    def test_rejects_runtime_email_paired_with_a_literal_password(self):
+        source = '''
+        email = os.getenv("RQK_E2E_EMAIL", "")
+        ADMIN_PASSWORD = "SYNTHETIC_SOURCE_PASSWORD"
+        requests.post('/auth/login', json={'email': email, 'password': ADMIN_PASSWORD})
+        '''
+        findings = guard.scan_text(source)
+        self.assertIn("runtime E2E email paired with source password", findings)
+        self.assertNotIn("SYNTHETIC_SOURCE_PASSWORD", str(findings))
+
     def test_rejects_personal_mailbox_even_inside_comment(self):
         source = "# old admin login: someone@outlook.com"
         self.assertIn("personal mailbox address in test source", guard.scan_text(source))
@@ -52,6 +62,20 @@ password = "test-only-randomized"
 requests.post('/auth/register', json={'email': email, 'password': password})
 """
         self.assertEqual([], guard.scan_text(source))
+
+class TestCredentialGuardScope(unittest.TestCase):
+    def test_scans_every_tracked_text_file_except_its_own_tests(self):
+        files = {str(p.relative_to(guard.ROOT)) for p in guard.files_to_check()}
+        self.assertIn("frontend/src/components/AuthPage.test.js", files)
+        self.assertIn(".github/workflows/build-check.yml", files)
+        self.assertIn("README.md", files)
+        self.assertIn("frontend/public/index.html", files)
+        self.assertIn("frontend/src/App.css", files)
+        self.assertNotIn("scripts/test_check_test_credentials.py", files)
+
+    def test_mocked_api_marker_matches_jest_api_client_mock(self):
+        self.assertTrue(guard.MOCKED_API.search("jest.mock('@/lib/apiClient', () => ({}))"))
+        self.assertFalse(guard.MOCKED_API.search("import apiClient from '@/lib/apiClient';"))
 
 
 if __name__ == "__main__":

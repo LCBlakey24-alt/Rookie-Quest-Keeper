@@ -34,7 +34,7 @@
   text-decoration: none;
   background:
     linear-gradient(rgba(19, 8, 31, 0.92), rgba(19, 8, 31, 0.92)) padding-box,
-    var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542)) border-box;
+    var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542)) border-box;
   border: 1px solid transparent;
   border-radius: var(--rq-radius, 10px);
 }
@@ -49,7 +49,7 @@
   display: inline-grid;
   place-items: center;
   border-radius: var(--rq-inner-radius, 8px);
-  background: var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542));
+  background: var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542));
   color: #ffffff;
   font-family: var(--rq-heading-font, var(--rq-font-display, Georgia, serif));
   font-size: 0.76rem;
@@ -172,14 +172,14 @@
   inset: 8px auto 8px 3px;
   width: 3px;
   border-radius: 999px;
-  background: var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542));
+  background: var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542));
 }
 
 .rqk-app-rail-link.is-active svg {
   width: 21px;
   height: 21px;
   padding: 8px;
-  background: var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542)) !important;
+  background: var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542)) !important;
   color: #ffffff !important;
   border-radius: var(--rq-inner-radius, 8px);
   box-sizing: content-box;
@@ -192,7 +192,7 @@
   height: 2px;
   margin-top: 5px;
   border-radius: 999px;
-  background: var(--rq-sunset-gradient, linear-gradient(135deg, #7357ff, #d84df1, #ff4f81, #ff9542));
+  background: var(--rq-sunset-gradient, linear-gradient(135deg, #8a8b94, #e07e2e, #ff4f81, #ff9542));
 }
 
 .rqk-app-shell-content {
