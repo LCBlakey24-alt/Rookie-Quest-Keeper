@@ -456,3 +456,37 @@
 .rqk-live-party__copy small { color: var(--guild-muted, #c9d2e6); font-size: 0.78rem; }
 .rqk-live-party__member.is-down .rqk-live-party__hp,
 .rqk-live-party__member.is-bloodied .rqk-live-party__hp { color: var(--rq-danger, #B94A4F); }
+
+.rqk-live-conditions,
+.rqk-run-return {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--guild-line);
+  border-radius: 9px;
+  background: var(--guild-panel);
+  color: var(--guild-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.rqk-live-conditions {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+}
+.rqk-live-conditions:hover, .rqk-run-return:hover { border-color: var(--guild-hi); }
+.rqk-live-conditions > svg { flex: none; color: var(--guild-muted); }
+.rqk-live-conditions__details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.rqk-live-conditions__details > span { color: var(--guild-muted); }
+.rqk-live-conditions__details > .rqk-live-conditions__override { color: var(--guild-hi); }

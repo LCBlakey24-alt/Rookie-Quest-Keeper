@@ -40,7 +40,7 @@ const MOOD_OPTIONS = [
   { id: 'heroic', label: 'Heroic' },
 ];
 
-export default function EnvironmentControl({ campaignId }) {
+export default function EnvironmentControl({ campaignId, onSceneConfirmed }) {
   const [saved, setSaved] = useState(null);
   const [draft, setDraft] = useState(null);
   const [phase, setPhase] = useState('loading');
@@ -58,10 +58,11 @@ export default function EnvironmentControl({ campaignId }) {
       const scene = { ...DEFAULT_ENVIRONMENT, ...data };
       setSaved(scene);
       setDraft(scene);
+      if (!response.rqkOffline) onSceneConfirmed?.(scene);
       setPhase(response.rqkOffline ? 'offline' : 'ready');
     }).catch(() => { if (!cancelled) setPhase(current => current === 'refreshing' ? 'offline' : 'load-error'); });
     return () => { cancelled = true; active.current = false; };
-  }, [campaignId, attempt]);
+  }, [campaignId, attempt, onSceneConfirmed]);
 
   const retry = () => setAttempt(value => value + 1);
   if (phase === 'loading') return <p role="status">Loading environment…</p>;
@@ -93,9 +94,10 @@ export default function EnvironmentControl({ campaignId }) {
         if (!hasOverride && forecast.overridden) fields.weather_action = 'resume';
       }
       const { data } = await apiClient.put(`/campaigns/${campaignId}/environment`, fields);
-      if (!active.current) return;
       if (typeof data?.weather !== 'string') throw new Error('Missing saved scene');
       const scene = { ...DEFAULT_ENVIRONMENT, ...data };
+      onSceneConfirmed?.(scene);
+      if (!active.current) return;
       setSaved(scene);
       setDraft(scene);
       setPhase('saved');

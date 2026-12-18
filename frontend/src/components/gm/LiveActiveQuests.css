@@ -31,6 +31,31 @@
   border: 0; background: none; padding: 0; color: var(--guild-c1, #f2994a); font: inherit; font-weight: 700;
   text-decoration: underline; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center;
 }
+.rqk-live-quests__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rqk-live-quests__confirm { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.rqk-live-quests__done, .rqk-live-quests__cancel {
+  min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px;
+  border-radius: 8px; border: 1px solid var(--guild-edge, rgba(255, 255, 255, 0.24)); background: transparent;
+  color: var(--guild-text, #ffffff); font-weight: 700; cursor: pointer;
+}
+.rqk-live-quests__done--confirm { border-color: var(--guild-accent, #f2994a); background: var(--guild-accent, #f2994a); color: var(--guild-ink, #1a1206); }
+.rqk-live-quests__done:disabled { opacity: 0.6; cursor: progress; }
+.rqk-live-quests__done:focus-visible, .rqk-live-quests__cancel:focus-visible { outline: 2px solid var(--guild-focus, #ffffff); outline-offset: 2px; }
+.rqk-live-quests__status { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 14px; }
+.rqk-live-quests__status .rqk-live-quests__link { gap: 4px; }
+.rqk-live-quests__error { margin: 0; color: var(--guild-text, #ffffff); font-size: 14px; padding: 8px 10px; border: 1px solid var(--rq-danger, #b94a4f); border-radius: 8px; }
 @media (max-width: 560px) {
-  .rqk-live-quests__run { width: 100%; justify-content: center; }
+  .rqk-live-quests__actions { width: 100%; }
+  .rqk-live-quests__actions > * { flex: 1 1 auto; justify-content: center; }
+  .rqk-live-quests__run, .rqk-live-quests__done, .rqk-live-quests__cancel { justify-content: center; }
+}
+
+/* The theme styles buttons inside @layer rq-controls with !important, which
+   beats unlayered rules, so the confirm button's accent fill lives there too. */
+@layer rq-controls {
+  #root .rqk-live-quests .rqk-live-quests__done--confirm {
+    background: var(--guild-accent, #f2994a) !important;
+    border-color: var(--guild-accent, #f2994a) !important;
+    color: var(--guild-ink, #1a1206) !important;
+  }
 }

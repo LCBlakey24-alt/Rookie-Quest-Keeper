@@ -50,6 +50,14 @@ def resolve_weather(environment, forecast):
     return scene
 
 
+def current_forecast(environment, forecast):
+    """Weather shown on the GM calendar and Live Play overview, including overrides."""
+    if not forecast:
+        return None
+    scene = resolve_weather(environment or {}, forecast)
+    return {**scene["forecast"], "current_weather": scene["weather"]}
+
+
 async def read_forecast(db, campaign_id):
     calendar = await db.calendars.find_one(
         {"campaign_id": campaign_id}, {"current_day": 1, "current_month": 1, "current_year": 1, "custom_months": 1}

@@ -10,12 +10,12 @@ Usage (from anywhere):
 DIR defaults to design/character-sheet-v8 (artifacts/, field-maps/, previews/).
 Needs PyMuPDF 1.24.x (2.x nests the dotted field names into a field hierarchy,
 which V7 does not have; the build refuses that output) and Pillow, Inter in /usr/share/fonts/opentype/inter (or set
-RQK_INTER_DIR) and the repo logo frontend/public/brand/rqk-hex-logo.png.
+RQK_INTER_DIR) and the repo logo frontend/public/brand/rqk-symbol.png (the flying-pennant K).
 """
 from pathlib import Path
 import argparse, io, os, json, math, sys
 import fitz
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw
 
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
@@ -23,26 +23,36 @@ import build_rqk_fillable_v6 as v6
 
 V8_DIR=HERE.parent
 REPO=V8_DIR.parent.parent
-LOGO=REPO/'frontend'/'public'/'brand'/'rqk-hex-logo.png'
+LOGO=REPO/'frontend'/'public'/'brand'/'rqk-symbol.png'
 assert LOGO.is_file(), f'RQK logo missing: {LOGO}'
 LOGO_MAX_PX=600
 
+LOGO_MONO_LETTER=26   # near-black, like the ink text
+LOGO_MONO_FLAG=128    # mid grey
+
 def logo_png(mono):
-    """Current gold/ember hex badge, downscaled; greyscale made at build time for BW."""
+    """Current logo (the flying-pennant K), downscaled.
+
+    Colour files show it as drawn (off-white letter, ember flag) on the graphite
+    band. BW files have a light grey band, where an off-white letter would vanish,
+    so the build makes a greyscale copy with a near-black letter and a mid-grey flag.
+    """
     im=Image.open(LOGO).convert('RGBA')
     im.thumbnail((LOGO_MAX_PX,LOGO_MAX_PX),Image.Resampling.LANCZOS)
     if mono:
-        alpha=im.getchannel('A')
-        grey=ImageOps.grayscale(im.convert('RGB'))
+        r,_g,b,alpha=im.split()
+        # The ember flag is warm (red well above blue); the letter is a neutral off-white.
+        flag=ImageChops.subtract(r,b).point(lambda v:255 if v>60 else 0)
+        grey=Image.composite(Image.new('L',im.size,LOGO_MONO_FLAG),Image.new('L',im.size,LOGO_MONO_LETTER),flag)
         im=Image.merge('LA',(grey,alpha))
     buf=io.BytesIO(); im.save(buf,format='PNG',optimize=True)
     return buf.getvalue()
 
 _LOGO_XREF={}
 def insert_logo(p,mono):
-    # Embed the badge once per document and reuse it on every page.
+    # Embed the logo once per document and reuse it on every page.
     key=(id(p.parent),mono)
-    rect=fitz.Rect(27,1,89,74)
+    rect=fitz.Rect(27,8,89,67)
     if key in _LOGO_XREF:
         p.insert_image(rect,xref=_LOGO_XREF[key],keep_proportion=True,overlay=True)
     else:

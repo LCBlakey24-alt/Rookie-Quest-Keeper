@@ -7,7 +7,7 @@
  * combat encounter found" while the whole fight stayed in localStorage.
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CHECKPOINT_VERSION, combatCheckpointKey } from './combat/combatCheckpoint';
 import { getAuthToken } from '@/lib/auth';
@@ -310,9 +310,7 @@ test('offline End Combat refuses incomplete baseline without updating HP', async
     expect(await screen.findByTestId('combat-table-page')).toBeInTheDocument();
     await waitFor(() => expect(document.querySelector('.combat-round')).toHaveTextContent('4'));
     fireEvent.click(screen.getByTitle('End combat'));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      'This restored fight is missing its safe pre-combat baseline. Reconnect once before ending it offline.',
-    ));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This restored fight is missing its safe pre-combat baseline. Reconnect once before ending it offline.');
     expect(apiClient.patch).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).combatants[0].hp).toBe(22);
   } finally {
@@ -665,7 +663,7 @@ test('hidden encounter creatures never reach the player display broadcast', asyn
           id: 'enc-hidden', name: 'Hidden Threat', combatants: [
             { id: 'hero-1', name: 'Aria', type: 'player', character_id: 'hero-1', hp: 18, maxHp: 25 },
             { id: 'enemy-visible', name: 'Revealed Guard', type: 'enemy', hp: 12, maxHp: 12 },
-            { id: 'enemy-hidden', name: 'Secret Beholder', type: 'enemy', hp: 99, maxHp: 99, hidden: true },
+            { id: 'enemy-hidden', name: 'Secret Beholder', type: 'enemy', hp: 99, maxHp: 99, initiative: 99, hidden: true },
             { id: 'enemy-private', name: 'Secret Dragon', type: 'enemy', hp: 150, maxHp: 150, player_visible: false },
           ],
         },
@@ -680,8 +678,117 @@ test('hidden encounter creatures never reach the player display broadcast', asyn
 
   const combatPayload = createDisplayState.mock.calls.find(([mode]) => mode === 'combat')[1];
   expect(combatPayload.tokens.map(token => token.name)).toEqual(['Revealed Guard']);
+  expect(combatPayload.active_id).toBe('');
   expect(JSON.stringify(combatPayload)).not.toContain('Secret Beholder');
   expect(JSON.stringify(combatPayload)).not.toContain('Secret Dragon');
+});
+
+test('a generic battlefield broadcasts its terrain, grid and token squares to the player display', async () => {
+  render(
+    <MemoryRouter initialEntries={[{
+      pathname: `/combat/${CAMPAIGN}`,
+      state: {
+        source: 'live-play',
+        scenario: {
+          id: 'enc-grass', name: 'Meadow ambush', battlefield_mode: 'generic', terrain_type: 'grass',
+          combatants: [
+            { id: 'hero-1', name: 'Aria', type: 'player', character_id: 'hero-1', hp: 18, maxHp: 25 },
+            { id: 'enemy-1', name: 'Wolf', type: 'enemy', hp: 11, maxHp: 11 },
+            { id: 'enemy-hidden', name: 'Secret Beholder', type: 'enemy', hp: 99, maxHp: 99, hidden: true },
+          ],
+        },
+      },
+    }]}>
+      <Routes><Route path="/combat/:campaignId" element={<CombatPageTable />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByTestId('combat-table-page')).toBeInTheDocument();
+  await waitFor(() => {
+    const latest = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()?.[1];
+    expect(latest?.tokens?.[0]?.x).toEqual(expect.any(Number));
+  });
+  const payload = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()[1];
+  expect(payload.terrain_type).toBe('grass');
+  expect(payload.map_url).toBe('');
+  expect(payload.grid_cols).toBeGreaterThan(0);
+  expect(payload.grid_rows).toBeGreaterThan(0);
+  for (const placed of [...payload.party, ...payload.tokens]) {
+    expect(placed.x).toBeGreaterThanOrEqual(0);
+    expect(placed.x).toBeLessThanOrEqual(100);
+    expect(placed.y).toBeGreaterThanOrEqual(0);
+    expect(placed.y).toBeLessThanOrEqual(100);
+  }
+  expect(payload.tokens.map(token => token.name)).toEqual(['Wolf']);
+  expect(JSON.stringify(payload)).not.toContain('Secret Beholder');
+});
+
+test('while the linked map loads, the GM sees "Loading map" and players see nothing yet', async () => {
+  let finishMaps;
+  apiClient.get.mockImplementation(url => (url.endsWith('/maps')
+    ? new Promise(resolve => { finishMaps = resolve; })
+    : Promise.resolve({ data: [] })));
+  render(
+    <MemoryRouter initialEntries={[{
+      pathname: `/combat/${CAMPAIGN}`,
+      state: {
+        source: 'live-play',
+        scenario: {
+          id: 'enc-slow', name: 'Slow road', map_id: 'map-slow', battlefield_mode: 'saved',
+          combatants: [{ id: 'enemy-1', name: 'Wolf', type: 'enemy', hp: 11, maxHp: 11 }],
+        },
+      },
+    }]}>
+      <Routes><Route path="/combat/:campaignId" element={<CombatPageTable />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  const source = await screen.findByRole('combobox', { name: 'Battlefield map source' });
+  expect(within(source).getByRole('option', { name: 'Loading map…' })).toBeInTheDocument();
+  await new Promise(resolve => setTimeout(resolve, 300));
+  expect(createDisplayState.mock.calls.filter(([mode]) => mode === 'combat')).toHaveLength(0);
+
+  await act(async () => {
+    finishMaps({ data: [{ id: 'map-slow', name: 'Slow road map', width: 4, height: 3, terrain: [['grass']], tokens: [] }] });
+  });
+  await waitFor(() => {
+    const latest = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()?.[1];
+    expect(latest?.terrain_grid).toEqual([['grass']]);
+  });
+  expect(within(source).queryByRole('option', { name: 'Loading map…' })).not.toBeInTheDocument();
+});
+
+test('a painted map with no picture sends its squares to the player display', async () => {
+  const terrain = [['grass', 'water'], ['stone', 'lava']];
+  apiClient.get.mockImplementation(url => Promise.resolve({
+    data: url.endsWith('/maps') ? [{
+      id: 'map-painted', name: 'Painted cave', width: 2, height: 2, terrain,
+      objects: [{ type: 'chest', note: 'GM secret' }], tokens: [],
+    }] : [],
+  }));
+  render(
+    <MemoryRouter initialEntries={[{
+      pathname: `/combat/${CAMPAIGN}`,
+      state: {
+        source: 'live-play',
+        scenario: {
+          id: 'enc-cave', name: 'Cave fight', map_id: 'map-painted',
+          combatants: [{ id: 'enemy-1', name: 'Wolf', type: 'enemy', hp: 11, maxHp: 11 }],
+        },
+      },
+    }]}>
+      <Routes><Route path="/combat/:campaignId" element={<CombatPageTable />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  await waitFor(() => {
+    const latest = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()?.[1];
+    expect(latest?.terrain_grid).toEqual(terrain);
+  });
+  const payload = createDisplayState.mock.calls.filter(([mode]) => mode === 'combat').pop()[1];
+  expect(payload.map_url).toBe('');
+  expect(payload.terrain_type).toBeUndefined();
+  expect(JSON.stringify(payload)).not.toContain('GM secret');
 });
 
 test('without a linked map, encounter starts on a generic stone floor without losing GM controls', async () => {
@@ -796,4 +903,155 @@ describe('GM battlefield appears and recovers without losing live combat state',
     expect(screen.getByTestId('map-canvas')).toHaveAttribute('data-image', 'https://example.test/battle-ruins.png');
     expect(template.map_url).toBe('https://example.test/battle-ruins.png');
   });
+});
+
+
+describe('withDisplayPosition', () => {
+  const { withDisplayPosition } = jest.requireActual('./CombatPageTable');
+  test('places a token at the centre of its square as a map percentage', () => {
+    const place = withDisplayPosition([{ id: 'e1', x: 18, y: 9 }, { id: 'p1', x: 0, y: 0 }], 30, 20);
+    expect(place({ id: 'e1', name: 'Skeleton' })).toEqual({ id: 'e1', name: 'Skeleton', x: 61.67, y: 47.5 });
+    expect(place({ id: 'p1' })).toEqual({ id: 'p1', x: 1.67, y: 2.5 });
+    expect(place({ id: 'not-on-map' })).toEqual({ id: 'not-on-map' });
+  });
+});
+
+test('private mid-fight reference keeps the map, turn and open combatant intact', async () => {
+  saveFight();
+  apiClient.get.mockImplementation(async path => {
+    if (path === '/campaigns/camp-1/npcs') return { data: [
+      { id: 'n1', name: 'Dock keeper', notes: 'Private NPC clue', attacks: [{ name: 'Spear', bonus: '+3' }] },
+    ] };
+    if (path === '/campaigns/camp-1/handouts') return { data: [
+      { id: 'h1', title: 'Dock keeper', content: 'Private handout clue' },
+    ] };
+    return { data: [] };
+  });
+  openColdTab();
+  const canvas = await screen.findByTestId('map-canvas');
+  fireEvent.click(within(document.querySelector('.combat-map-toolbar')).getByRole('button', { name: '+' }));
+  const card = document.getElementById('combatant-c1');
+  fireEvent.click(card.querySelector('.combat-card-head'));
+  expect(card).toHaveAttribute('data-expanded', 'true');
+  expect(apiClient.get).not.toHaveBeenCalledWith('/campaigns/camp-1/handouts');
+  fireEvent.click(screen.getByLabelText('Find NPCs and handouts'));
+  const modal = within(await screen.findByRole('dialog'));
+  fireEvent.change(modal.getByRole('searchbox'), { target: { value: 'keep' } });
+  fireEvent.click(await modal.findByRole('button', { name: 'Dock keeper NPC' }));
+  expect(modal.getByText('Private NPC clue')).toBeInTheDocument();
+  expect(modal.queryByRole('button', { name: /Roll Spear/ })).toBeNull();
+  fireEvent.click(modal.getByRole('button', { name: 'Back to results' }));
+  expect(modal.getByRole('searchbox')).toHaveValue('keep');
+  fireEvent.click(modal.getByRole('button', { name: 'Dock keeper Handout' }));
+  expect(modal.getByText('Private handout clue')).toBeInTheDocument();
+  fireEvent.click(modal.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByTestId('map-canvas')).toBe(canvas);
+  expect(canvas).toHaveAttribute('data-zoom', '1.2');
+  expect(card).toHaveAttribute('data-expanded', 'true');
+  expect(document.querySelector('.combat-round')).toHaveTextContent('Round4');
+  expect(document.querySelector('.combat-now')).toHaveTextContent('Goblin');
+  expect(JSON.stringify(publishCampaignDisplayState.mock.calls)).not.toContain('Private');
+  expect(localStorage.getItem(combatCheckpointKey(CAMPAIGN))).not.toContain('Private');
+  expect(apiClient.put).not.toHaveBeenCalled();
+  expect(apiClient.post).not.toHaveBeenCalled();
+});
+
+test('failed handouts can retry independently and an account switch dismisses private results', async () => {
+  saveFight();
+  let attempts = 0;
+  apiClient.get.mockImplementation(async path => {
+    if (path.endsWith('/npcs')) return { data: [{ id: 'n', name: 'Scout' }], rqkOffline: true };
+    if (path.endsWith('/handouts')) {
+      if (++attempts === 1) throw new Error('Unavailable');
+      return { data: [{ id: 'h', title: 'Orders', attachment_url: 'https://example.invalid/private' }] };
+    }
+    return { data: [] };
+  });
+  openColdTab();
+  fireEvent.click(await screen.findByLabelText('Find NPCs and handouts'));
+  const modal = within(await screen.findByRole('dialog'));
+  expect(await modal.findByRole('alert')).toHaveTextContent('Couldn’t load handouts.');
+  expect(screen.getByText('Showing offline NPCs.')).toBeInTheDocument();
+  expect(screen.getByText('Scout')).toBeVisible();
+  expect(screen.queryByText(/No NPCs/)).toBeNull();
+  fireEvent.click(modal.getByRole('button', { name: 'Retry' }));
+  fireEvent.click(await modal.findByRole('button', { name: 'Orders Handout' }));
+  expect(screen.getByText('Attachment preview unavailable here.')).toBeVisible();
+  expect(apiClient.get.mock.calls.filter(([path]) => path.endsWith('/npcs'))).toHaveLength(1);
+  getAuthToken.mockReturnValue(null);
+  fireEvent(window, new Event('storage'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.queryByText('Orders')).toBeNull();
+});
+
+const fixtureBattleId = 'rqk-battle-' + 'a'.repeat(32);
+
+test('a player phone total reaches the correct fight once, even across corrections and refresh', async () => {
+  saveFight({ battleId: fixtureBattleId });
+  const response = { combat_id: fixtureBattleId, submissions: [
+    { character_id: 'char-1', character_name: 'Rina', initiative: 21, updated_at: '2026-01-01T12:00:00Z' },
+  ] };
+  apiClient.get.mockImplementation(async url => ({ data: url.endsWith('/submissions') ? response : [] }));
+  const tab = openColdTab();
+  const getInput = () => screen.getByLabelText('Rina Ironside initiative');
+  await waitFor(() => expect(getInput()).toHaveValue(21));
+  fireEvent.blur(getInput());
+  expect(screen.getByText(/Player submitted/)).toBeInTheDocument();
+  fireEvent.change(getInput(), { target: { value: '0' } });
+  fireEvent.blur(getInput());
+  await waitFor(() => expect(getInput()).toHaveValue(0));
+  tab.unmount();
+  const second = openColdTab();
+  await screen.findByTestId('combat-table-page');
+  expect(getInput()).toHaveValue(0);
+  expect(screen.getByText(/GM entered/)).toBeInTheDocument();
+  second.unmount();
+  response.submissions[0].updated_at = '2026-01-01T12:01:00Z';
+  response.submissions[0].initiative = 19;
+  openColdTab();
+  await waitFor(() => expect(getInput()).toHaveValue(19));
+  expect(screen.getByText(/Player submitted/)).toBeInTheDocument();
+});
+
+test('ignore other battles and preserve valid totals on empty or fractional edits', async () => {
+  saveFight({ battleId: fixtureBattleId });
+  apiClient.get.mockImplementation(async url => ({ data: url.endsWith('/submissions') ? {
+    combat_id: 'old', submissions: [{ character_id: 'char-1', initiative: 23 }],
+  } : [] }));
+  openColdTab();
+  await screen.findByTestId('combat-table-page');
+  for (const value of ['', '4.5']) {
+    const field = screen.getByLabelText('Rina Ironside initiative');
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+    expect(screen.getByLabelText('Rina Ironside initiative')).toHaveValue(18);
+  }
+});
+
+test('new battles wait for unrolled player initiative and keep the battle reference across recovery', async () => {
+  const tab = render(
+    <MemoryRouter initialEntries={[{ pathname: `/combat/${CAMPAIGN}`, state: { scenario: {
+      id: 'template', name: 'Crossing', combatants: [
+        { id: 'p1', character_id: 'p1', type: 'player', name: 'Scout', hp: 11 },
+        { id: 'e1', type: 'enemy', name: 'Guard', hp: 10, initiative: -1 },
+      ],
+    } } }]}>
+      <Routes><Route path="/combat/:campaignId" element={<CombatPageTable />} /></Routes>
+    </MemoryRouter>,
+  );
+  const read = () => JSON.parse(localStorage.getItem(combatCheckpointKey(CAMPAIGN)));
+  await screen.findByTestId('combat-table-page');
+  expect(screen.getByLabelText('Scout initiative')).toHaveValue(null);
+  expect(read().combatants[0].id).toBe('e1');
+  expect(read().combatants[1].initiativeRoll).toBeNull();
+  const id = read().battleId;
+  expect(id).toMatch(/^rqk-battle-[a-f0-9]{32}$/);
+  tab.unmount();
+  openColdTab();
+  await screen.findByTestId('combat-table-page');
+  expect(read().battleId).toBe(id);
+  expect(screen.getByLabelText('Scout initiative')).toHaveValue(null);
+  fireEvent.click(screen.getByRole('button', { name: 'Roll Scout initiative' }));
+  expect(read().combatants.find(row => row.id === 'p1').initiativeSource).toBe('rook');
 });

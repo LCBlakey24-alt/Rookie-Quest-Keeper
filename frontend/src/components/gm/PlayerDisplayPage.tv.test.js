@@ -53,3 +53,46 @@ test('the TV window offers one big fullscreen button, and Not now hides it', asy
   await act(async () => { screen.getByRole('button', { name: 'Not now' }).click(); });
   expect(screen.queryByTestId('present-fullscreen')).toBeNull();
 });
+
+describe('battle introduction and repeated display updates', () => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+  async function present(start, mode = 'combat') {
+    let sequence = 0;
+    apiClient.get.mockImplementation(async () => ({ data: { state: {
+      campaign_id: 'camp', mode, updated_at: new Date().toISOString(), sequence: ++sequence,
+      payload: { battle_started_at: start, terrain_type: 'grass', round: sequence, tokens: [] },
+    } } }));
+    await act(async () => { render(<MemoryRouter><PlayerDisplayPage tvCode="ABCD2345" /></MemoryRouter>); });
+  }
+
+  test('phone rolls and turn updates leave the map mounted and the original countdown running', async () => {
+    await present(Date.now());
+    const map = screen.getByTestId('standing-tv-combat-hud');
+    const warning = screen.getByTestId('battle-start-announcement');
+    await act(async () => { jest.advanceTimersByTime(2700); });
+    expect(screen.getByTestId('standing-tv-combat-hud')).toBe(map);
+    expect(screen.getByTestId('battle-start-announcement')).toBe(warning);
+    await act(async () => { jest.advanceTimersByTime(2501); });
+    expect(screen.queryByTestId('battle-start-announcement')).toBeNull();
+    expect(screen.getByTestId('standing-tv-combat-hud')).toBe(map);
+  });
+
+  test('a future clock cannot cover the map for more than one introduction', async () => {
+    await present(Date.now() + 86400000);
+    await act(async () => { jest.advanceTimersByTime(5300); });
+    expect(screen.queryByTestId('battle-start-announcement')).toBeNull();
+  });
+
+  test('an old battle goes straight to the map', async () => {
+    await present(Date.now() - 10000);
+    expect(screen.queryByTestId('battle-start-announcement')).toBeNull();
+    expect(screen.getByTestId('standing-tv-combat-hud')).toBeInTheDocument();
+  });
+
+  test('an explicit GM warning stays on screen until the GM changes scenes', async () => {
+    await present(0, 'battle-start');
+    await act(async () => { jest.advanceTimersByTime(8000); });
+    expect(screen.getByTestId('battle-start-announcement')).toHaveTextContent('ROLL INITIATIVE');
+  });
+});

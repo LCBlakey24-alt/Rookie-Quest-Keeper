@@ -106,6 +106,24 @@ async def readiness_check():
 app.add_api_websocket_route("/ws/campaign/{campaign_id}", websocket_campaign_sync)
 
 
+# Collections read by campaign on GM and Live Play screens. Each gets a
+# campaign_id index at startup so campaign pages stay quick as data grows.
+CAMPAIGN_SCOPED_COLLECTIONS = (
+    "npcs", "notes", "ingame_notes", "in_game_notes", "locations", "maps", "world_maps",
+    "local_maps", "combat_encounters", "combat_sessions", "inventory",
+    "party_currency", "custom_items", "campaign_events", "location_economy",
+    "handouts", "session_recaps", "calendar_events",
+    "quests", "story_arcs", "players", "player_journal", "campaign_live_state",
+    "campaign_invites", "combat_scenarios", "tv_display_links", "gods",
+    "campaign_races", "campaign_classes", "campaign_subclasses", "campaign_feats",
+    "campaign_backgrounds", "campaign_custom_rules", "campaign_rulesets",
+    "campaign_tables", "calendar", "custom_creatures", "npc_relationships",
+    "player_handouts", "initiatives", "combat_tokens", "combat_initiative_submissions",
+    "session_checklists", "session_outlines", "session_replays", "timeline_events",
+    "world_continents", "world_regions", "world_places", "world_settlements",
+)
+
+
 async def run_startup_maintenance():
     """Run idempotent database maintenance without blocking auth/health startup."""
     # Warm the lazy Mongo client immediately after the web process becomes
@@ -154,10 +172,7 @@ async def run_startup_maintenance():
         await db.campaign_members.create_index([("user_id", ASCENDING)], background=True)
         await db.campaign_settings.create_index([("campaign_id", ASCENDING)], background=True)
         await db.calendars.create_index([("campaign_id", ASCENDING)], background=True)
-        for col_name in ("npcs", "notes", "ingame_notes", "locations", "maps", "world_maps",
-                         "local_maps", "combat_encounters", "combat_sessions", "inventory",
-                         "party_currency", "custom_items", "campaign_events", "location_economy",
-                         "handouts", "session_recaps", "calendar_events"):
+        for col_name in CAMPAIGN_SCOPED_COLLECTIONS:
             col = getattr(db, col_name)
             await col.create_index([("campaign_id", ASCENDING)], background=True)
 

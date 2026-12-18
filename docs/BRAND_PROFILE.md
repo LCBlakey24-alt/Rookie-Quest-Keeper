@@ -54,20 +54,81 @@ Status colours stay semantic. They always come with an icon or a word, because t
 | Role | Font |
 |---|---|
 | Headings and text | **Inter** (weights 400–700) |
-| Wordmark only | **Cinzel**, for "Rookie Quest Keeper" next to the logo |
+| Logo lettering | **Inter Bold**, already drawn as shapes inside the logo files. |
 
 Do not set headings in Cinzel. Use sentence case for headings and buttons ("Create character", "Open sheet").
 
 ## Logo
 
-- **Main mark:** the gold and ember hexagon badge, "Rookie Quest / RQK / Keeper".
-- **Files:** [`frontend/public/brand/rqk-hex-logo.png`](../frontend/public/brand/rqk-hex-logo.png), plus a WebP copy and a 360px version.
-- **Background:** use the badge on graphite or slate. It also works on white paper.
-- **Do not:**
-  - recolour it;
-  - add a glow outside it;
-  - put it on a busy image;
-  - use the older `rqk-logo-*`, rook, book or shield files.
+**The flying-pennant K** (owner-chosen 17 December 2026, concept "4A as
+drawn"): a bold K whose upper arm is an ember flag flying from the pole. The
+flag stands for the quest; the letter is Keeper. It replaces the campaign book
+(16 December 2026), which replaced the hexagon "RQK" badge.
+
+### Note for AI assistants
+
+- Use the files below exactly as they are. Do not redraw, regenerate,
+  recolour, stretch or add effects to the logo.
+- Do not retype "Rookie Quest Keeper" in a font to stand in for the logo. The
+  lettering is drawn shapes inside the file.
+- Do not bring back the campaign book, the hexagon badge or any earlier Keeper
+  logo. The old file names (`keeper-*`, `rookie-quest-keeper-*`,
+  `rqk-hex-logo*`, `rqk-logo-main*`, `rqk-logo-mini*`, `rqk-logo-symbol.png`,
+  `/images/logo-*.png`, `/favicon.svg` and `/rook-favicon.svg`) now hold the
+  K, so old links show the current logo. Do not use those names in new work.
+- Only the owner changes the logo. If a task seems to need a new or altered
+  logo, stop and ask.
+
+### Files (all in `frontend/public/brand/`)
+
+| File | Use it for |
+|---|---|
+| `rqk-symbol.svg` | The K on its own, 24px and larger, on graphite or slate. |
+| `rqk-symbol-small.svg` | The tiny-size twin, under 24px (tab icons, the loader). Drawn on a 16px pixel grid with a notched flag so it still reads as a flag. |
+| `rqk-favicon.svg` | The browser-tab icon: the twin, with the letter switching to graphite on light browser themes. |
+| `rqk-logo.svg` | The K with "Rookie Quest Keeper" on one line, on graphite or slate. |
+| `rqk-logo-light.svg` | The same, on white paper or light backgrounds. |
+| `rqk-icon.svg` | The K on a graphite rounded square: app icon. |
+| `rqk-symbol.png`, `rqk-icon-360.png`, `rqk-social.png` | Image copies for the dice tray, the browser icon and link previews. |
+
+The installed-app icons (`/favicon.png`, `/apple-touch-icon.png`,
+`/icons/keeper-192.png`, `/icons/keeper-512.png`,
+`/icons/keeper-maskable-512.png`) are made from the same K. The icon
+cache-bust is `?v=20261217-1`.
+
+In code, use `BrandMiniLogo` and the constants in
+`frontend/src/components/ui/BrandLogo.js` rather than typing a path.
+
+The Rookie Quest website (`LCBlakey24-alt/Rookie-Quest`) keeps its own copy of
+these files in `public/brand/keeper/` and lists them in its `docs/BRAND.md`.
+When the Keeper logo changes, update that copy too.
+
+### Logo colours and lettering
+
+- On dark backgrounds the letter is off-white `#EDEDEF` and the flag is ember
+  `#F2994A`.
+- On light backgrounds the letter is graphite `#17181C` and the flag is ember
+  deep `#E07E2E`.
+- The app icon background is graphite `#17181C`.
+- In the name, "Rookie Quest" matches the letter and "Keeper" matches the flag.
+- The lettering in the logo is Inter Bold, drawn as shapes. App text stays Inter.
+
+### Do not
+
+- recolour it, or make the letter ember as well as the flag;
+- add a glow outside it;
+- put it on a busy image;
+- use the twin above 24px, or the full K in a browser tab;
+- use the campaign book, the hexagon badge or the rook and shield art, or
+  link the old file names listed above in new work.
+
+### Character sheets
+
+- The printed and exported character sheets (`design/character-sheet-v8/`
+  and the app's copies in `frontend/public/pdf-templates/`) were rebuilt on
+  17 December 2026 with the K (`rqk-symbol.png`) in the header. The
+  black-and-white sheets use a greyscale copy with a near-black letter and a
+  mid-grey flag, made by the build script.
 
 ## Shapes and layout
 

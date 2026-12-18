@@ -49,6 +49,13 @@ function decodeJwtPayload(token) {
   }
 }
 
+// Used only to partition local UI state. Server requests still require the
+// signed token. Keep the original case of the username minted by Keeper.
+export function sessionSubject(token) {
+  const subject = decodeJwtPayload(token)?.sub;
+  return typeof subject === 'string' ? subject.trim() : '';
+}
+
 export function isAuthTokenExpired(token, nowMs = Date.now()) {
   const payload = decodeJwtPayload(token);
   const expiresAtSeconds = Number(payload?.exp);

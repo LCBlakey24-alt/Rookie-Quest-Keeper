@@ -1,6 +1,10 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import CampaignToolFinder from './CampaignToolFinder';
+jest.mock('@/components/MapBuilder/MapCanvas', () => function MapStub({ mapData }) {
+  if (mapData.background_image) throw new Error('Unexpected URL');
+  return null;
+});
 
 describe('Guild Ledger GM tool finder', () => {
   const setup = () => {
@@ -89,7 +93,7 @@ describe('finding campaign records by name', () => {
     fireEvent.click(screen.getByTestId('finder-record-quest-The Missing Quill'));
     expect(onSelect).toHaveBeenCalledWith('story-arcs');
     expect(JSON.parse(localStorage.getItem('gm.prepFocus.c1'))).toEqual({ kind: 'quest', id: 'q1' });
-    expect(apiClient.get).toHaveBeenCalledTimes(5);
+    expect(apiClient.get).toHaveBeenCalledTimes(9);
     expect(apiClient.post).not.toHaveBeenCalled();
     expect(apiClient.put).not.toHaveBeenCalled();
   });
@@ -106,6 +110,38 @@ describe('finding campaign records by name', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find a campaign tool' }));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'mara' } });
     expect(await screen.findByTestId('finder-record-npc-Mara Quill')).toBeInTheDocument();
-    expect(apiClient.get).toHaveBeenCalledTimes(5);
+    expect(apiClient.get).toHaveBeenCalledTimes(9);
   });
+});
+
+test('Prep reports a missing list and retries without rereading the rest', async () => {
+  const client = require('@/lib/apiClient').default;
+  client.get.mockReset().mockResolvedValue({ data: [] }).mockRejectedValueOnce(new Error('offline'));
+  render(<CampaignToolFinder campaignId="practice" onSelect={jest.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Find a campaign tool' }));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missing fixture' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText(/No matching tool/)).toBeVisible();
+  expect(client.get).toHaveBeenCalledTimes(10);
+  expect(client.get).toHaveBeenLastCalledWith('/campaigns/practice/npcs');
+});
+
+test('prep opens a private map preview without leaving the workspace or loading a remote image', async () => {
+  const client = require('@/lib/apiClient').default;
+  const onSelect = jest.fn();
+  client.get.mockReset().mockImplementation(async url => ({ data: url.endsWith('/maps') ?
+    [{ id: 'm9', name: 'Quiet pier', width: 20, height: 18, background_image: 'https://example.invalid/art' }] : [] }));
+  render(<CampaignToolFinder campaignId="practice" onSelect={onSelect} />);
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+  expect(client.get).not.toHaveBeenCalledWith('/campaigns/practice/maps');
+  expect(client.get).not.toHaveBeenCalledWith('/campaigns/practice/ingame-notes');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'quiet' } });
+  fireEvent.click(await screen.findByTestId('finder-record-map-Quiet pier'));
+  expect(screen.getByRole('img', { name: 'Saved layout of Quiet pier' })).toBeVisible();
+  expect(screen.getByText(/External artwork hidden/)).toBeVisible();
+  expect(screen.getByText('20 × 18 squares')).toBeVisible();
+  expect(onSelect).not.toHaveBeenCalled();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByRole('searchbox')).toHaveValue('quiet');
+  expect(screen.getByRole('searchbox')).toHaveFocus();
 });

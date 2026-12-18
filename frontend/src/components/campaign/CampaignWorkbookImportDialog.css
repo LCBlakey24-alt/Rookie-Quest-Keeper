@@ -52,3 +52,19 @@
   border: 1px solid var(--guild-edge, rgba(255, 255, 255, 0.16)); border-radius: 8px;
   font-size: 12px; line-height: 1.5; user-select: all;
 }
+.rqk-workbook-rook { margin: 4px 0; border-top: 1px solid var(--guild-edge, rgba(255, 255, 255, 0.16)); padding-top: 4px; }
+.rqk-workbook-rook > summary { min-height: 44px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; cursor: pointer; font-weight: 700; }
+.rqk-workbook-rook-count { font-weight: 500; color: var(--guild-muted, #c9d2e6); }
+.rqk-workbook-rook-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.rqk-workbook-rook-record { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--guild-edge, rgba(255, 255, 255, 0.16)); border-radius: 10px; }
+.rqk-workbook-rook-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.rqk-workbook-rook-head > div { display: grid; gap: 2px; min-width: 0; }
+.rqk-workbook-rook-head span { font-size: 12px; }
+.rqk-workbook-rook-record .rqk-workbook-secondary { min-height: 44px; }
+.rqk-workbook-rook-field { display: grid; gap: 6px; padding: 9px; border-radius: 8px; border: 1px dashed var(--guild-edge, rgba(255, 255, 255, 0.24)); }
+.rqk-workbook-rook-field.is-used { border-style: solid; border-color: var(--guild-hi, #f2994a); }
+.rqk-workbook-rook-field p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
+.rqk-workbook-rook-field .rqk-workbook-secondary { justify-self: start; }
+.rqk-workbook-rook-label { font-size: 12px; font-weight: 700; }
+.rqk-workbook-rook-label em { font-style: normal; font-weight: 500; color: var(--guild-muted, #c9d2e6); margin-left: 4px; }
+.rqk-workbook-dialog summary:focus-visible { outline: 2px solid var(--guild-hi, #f2994a); outline-offset: 2px; }
