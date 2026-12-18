@@ -102,6 +102,12 @@ const webpackConfig = {
         ...(jestConfig.moduleNameMapper || {}),
         '^@/(.*)$': '<rootDir>/src/$1',
         '^react-router-dom$': 'react-router',
+        // Resolve Radix conditional exports through Node for Jest 27.
+        ...Object.fromEntries(
+          ['aria-hidden', 'dom', 'is-development', 'math', 'react', 'warning'].map(name => [
+            `^@radix-ui/utils/${name}$`, require.resolve(`@radix-ui/utils/${name}`),
+          ])
+        ),
       },
     }),
   },
