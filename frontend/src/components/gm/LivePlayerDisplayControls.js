@@ -6,6 +6,7 @@ import { createDisplayState, loadDisplayState } from '@/lib/liveDisplayBus';
 import { publishCampaignDisplayStateWithStatus } from '@/lib/liveDisplayPublishStatus';
 import { loadPlayerDisplayResources, playerDisplayResourceWarning } from '@/lib/livePlayerDisplayResources';
 import { normalizeCampaignCharacter } from '@/data/campaignCharacterBridge';
+import NpcRevealSelection, { npcWithPublicDescription } from './NpcRevealSelection';
 import LiveDisplayLocationExplorer from './LiveDisplayLocationExplorer';
 import TvLinkCard from './TvLinkCard';
 import { openDisplayAndReport } from '@/lib/openDisplayWindow';
@@ -169,7 +170,11 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
   const applyResourceResult = useCallback(({ data, failures }) => {
     if (Object.prototype.hasOwnProperty.call(data, 'maps')) setMaps(data.maps);
     if (Object.prototype.hasOwnProperty.call(data, 'worldMaps')) setWorldMaps(data.worldMaps);
-    if (Object.prototype.hasOwnProperty.call(data, 'npcs')) setNpcs(data.npcs);
+    if (Object.prototype.hasOwnProperty.call(data, 'npcs')) {
+      setNpcs(data.npcs);
+      const ids = new Set(data.npcs.map(npc => String(npc.id)));
+      setSelectedNpcIds(previous => previous.filter(id => ids.has(id)));
+    }
     if (Object.prototype.hasOwnProperty.call(data, 'scenarios')) setScenarios(data.scenarios);
     if (Object.prototype.hasOwnProperty.call(data, 'players')) {
       const members = data.players.map(normalisePartyMember).filter(member => member?.name);
@@ -340,12 +345,7 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
     eyebrow: 'NPCs',
     party: partyPayload,
     // Only an explicit GM reveal can publish an NPC, and only public fields.
-    npcs: entries.map(npc => ({
-      id: npc.id, name: npc.name,
-      subtitle: npc.role || npc.race || npc.location || '',
-      description: npc.public_description || '',
-      image_url: imageFrom(npc),
-    })),
+    npcs: entries.map(npcWithPublicDescription),
   });
 
   const revealShop = ({ name, description, image_url, items }) => publish('shop', {
@@ -381,19 +381,17 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
     });
   };
 
+  const selectionReview = (
+    <NpcRevealSelection selected={selectedNpcs} onRemove={id => setSelectedNpcIds(previous => previous.filter(value => value !== id))} />
+  );
+
   const sendNpcGrid = () => {
+    if (!selectedNpcs.length) return;
     publish('npc-grid', {
       title: sceneTitle || 'Who you can see',
       eyebrow: 'People in the scene',
       party: partyPayload,
-      npcs: selectedNpcs.map(npc => ({
-        id: npc.id,
-        name: npc.name,
-        subtitle: npc.role || npc.race || npc.location || '',
-        // Portrait reveals must not accidentally publish private GM NPC notes.
-        description: npc.public_description || '',
-        image_url: imageFrom(npc),
-      })),
+      npcs: selectedNpcs.map(npcWithPublicDescription),
     });
   };
 
@@ -659,7 +657,8 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
 
         <section style={quickSendPanelStyle}>
           <div style={quickSendHeaderStyle}><div><strong>One-click display sends</strong><p>These update the player screen immediately.</p></div><span style={safeBadgeStyle}><ShieldCheck size={13} /> Player-safe output</span></div>
-          <div style={presetGridStyle}>{SCENE_PRESETS.map(preset => { const Icon = preset.icon; return <button key={preset.id} type="button" onClick={() => sendPreset(preset)} style={presetButtonStyle}><Icon size={15} /> {preset.label}</button>; })}<button type="button" onClick={sendNpcGrid} style={presetButtonStyle}><Users size={15} /> NPC Grid ({selectedNpcs.length})</button></div>
+          {selectionReview}
+          <div style={presetGridStyle}>{SCENE_PRESETS.map(preset => { const Icon = preset.icon; return <button key={preset.id} type="button" onClick={() => sendPreset(preset)} style={presetButtonStyle}><Icon size={15} /> {preset.label}</button>; })}<button type="button" onClick={sendNpcGrid} disabled={!selectedNpcs.length} style={presetButtonStyle}><Users size={15} /> NPC Grid ({selectedNpcs.length})</button></div>
           </section>
         </div>
 
@@ -674,11 +673,12 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
               <label style={fieldStyle}><span style={labelStyle}>Combat scenario</span><select value={selectedScenarioId} onChange={(event) => chooseScenario(event.target.value)} style={inputStyle}><option value="">Choose encounter...</option>{scenarios.map(scenario => <option key={scenario.id} value={scenario.id}>{scenario.name || 'Unnamed encounter'}</option>)}</select></label>
             </div>
 
+            {selectionReview}
             <section style={sendRowStyle}>
               <button type="button" onClick={clearDisplay} style={secondaryButtonStyle}><X size={14} /> Blank</button>
               <button type="button" onClick={sendTitle} style={primaryButtonStyle}><Send size={14} /> Send Scene Title</button>
               <button type="button" onClick={sendImage} style={primaryButtonStyle}><ImageIcon size={14} /> Send Image / Map</button>
-              <button type="button" onClick={sendNpcGrid} style={primaryButtonStyle}><Users size={14} /> Send NPC Grid ({selectedNpcs.length})</button>
+              <button type="button" onClick={sendNpcGrid} disabled={!selectedNpcs.length} style={primaryButtonStyle}><Users size={14} /> Send NPC Grid ({selectedNpcs.length})</button>
               <button type="button" onClick={sendBattleStart} style={dangerPresetButtonStyle}><Skull size={14} /> Battle Starting!</button>
             <button type="button" onClick={() => sendCombat(activeCombatantId, combatRound)} style={primaryButtonStyle}><Skull size={14} /> Send Combat HUD ({combatRosterOptions.length})</button>
             </section>

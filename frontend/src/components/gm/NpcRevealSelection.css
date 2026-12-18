@@ -1,0 +1,42 @@
+.rqk-npc-review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-height: 144px;
+  overflow-y: auto;
+  padding: 3px;
+}
+
+.rqk-npc-review button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--rq-accent-primary, #f2994a);
+  border-radius: 6px;
+  background: var(--rq-accent-soft, rgba(242, 153, 74, .10));
+  color: var(--rq-text-primary, #ededef);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rqk-npc-review button:focus-visible {
+  outline: 2px solid var(--rq-accent-primary, #f2994a);
+  outline-offset: 1px;
+}
+
+.rqk-npc-review button span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rqk-npc-review button svg {
+  flex: none;
+}

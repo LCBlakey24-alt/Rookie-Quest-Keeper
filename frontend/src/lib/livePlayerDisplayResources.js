@@ -12,8 +12,8 @@ export function resolvePlayerDisplayResourceResults(results = []) {
 
   RESOURCE_DEFINITIONS.forEach((resource, index) => {
     const result = results[index];
-    if (result?.status === 'fulfilled') {
-      data[resource.key] = Array.isArray(result.value?.data) ? result.value.data : [];
+    if (result?.status === 'fulfilled' && Array.isArray(result.value?.data)) {
+      data[resource.key] = result.value.data;
     } else {
       failures.push(resource.label);
     }
