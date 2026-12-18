@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Clock3, Image as ImageIcon, RefreshCw, Swords } from 'lucide-react';
 import { isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
 import apiClient from '@/lib/apiClient';
+import { publicImagePayload } from '@/lib/publicImagePayload';
 
 const ACTIVE_POLL_MS = 4000;
 const IDLE_POLL_MS = 12000;
@@ -60,12 +61,13 @@ export function buildPlayerNowPlayingSummary(displayState = {}, playerCharacterI
   }
 
   if (mode === 'image') {
+    const image = publicImagePayload(payload);
     return {
       mode,
       kind: 'image',
       eyebrow: text(payload.eyebrow) || 'Shared scene',
-      title: text(payload.title) || 'Shared image',
-      subtitle: text(payload.caption || payload.subtitle),
+      title: text(image.title) || 'Shared image',
+      subtitle: text(image.caption || image.subtitle),
       mapUrl: text(payload.image_url || payload.imageUrl || payload.map_url || payload.mapUrl || payload.url),
     };
   }

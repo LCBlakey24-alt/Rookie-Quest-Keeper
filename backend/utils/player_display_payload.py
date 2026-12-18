@@ -150,6 +150,15 @@ def sanitize_player_display_payload(mode: str, payload: Any) -> Dict[str, Any]:
         if mode == 'combat':
             party = [item for item in party if isinstance(item, dict) and _visible_token(item)]
         out['party'] = _safe_list(party, PARTY)
+    if mode == 'image':
+        # Older Uploads sent an inline image with the filename as title and
+        # the GM's notes as caption. They had no party list. Redact ambiguous
+        # snapshots on read too, preserving intentional scenes and new maps.
+        if payload.get('public_image_text') is True:
+            out['public_image_text'] = True
+        elif not isinstance(out.get('party'), list) and str(out.get('image_url', ''))[:11].lower() == 'data:image/':
+            out.pop('title', None)
+            out.pop('caption', None)
     if mode == 'npc-grid' and isinstance(payload.get('npcs'), list):
         out['npcs'] = _safe_list(payload['npcs'], NPC)
     if mode == 'shop' and isinstance(payload.get('items'), list):

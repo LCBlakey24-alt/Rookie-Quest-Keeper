@@ -32,6 +32,15 @@ describe('liveDisplayBus', () => {
     clearAuthToken();
   });
 
+  test('a cached inline upload cannot replay a filename or private caption', () => {
+    const payload = { title: 'secret.png', caption: 'Secret plan', image_url: 'data:image/png;base64,AA==' };
+    publishDisplayState('campaign-1', createDisplayState('image', payload));
+    expect(loadDisplayState('campaign-1').payload).toEqual({ image_url: payload.image_url });
+    const approved = { ...payload, public_image_text: true, title: 'Docks', caption: 'Low tide' };
+    publishDisplayState('campaign-1', createDisplayState('image', approved));
+    expect(loadDisplayState('campaign-1').payload).toEqual(approved);
+  });
+
   test('publishes to local subscribers immediately for same-browser player display refresh', () => {
     const received = [];
     const unsubscribe = subscribeDisplayState('campaign-1', state => received.push(state));

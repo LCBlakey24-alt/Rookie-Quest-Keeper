@@ -3,7 +3,8 @@ import { AlertCircle, Check, ChevronDown, ChevronRight, Copy, FileText, Folder, 
 import { toast } from 'sonner';
 import apiClient from '../../lib/apiClient';
 import { buildTextHandoutPayload } from './UploadTabUtils';
-import { createDisplayState, publishCampaignDisplayState } from '@/lib/liveDisplayBus';
+import { createDisplayState } from '@/lib/liveDisplayBus';
+import { publishCampaignDisplayStateWithStatus } from '@/lib/liveDisplayPublishStatus';
 
 const rq = {
   bg: 'var(--rq-bg-main, #1A1A1A)',
@@ -90,6 +91,7 @@ export default function UploadTab({ theme, campaignId }) {
   const [textTitle, setTextTitle] = useState('');
   const [textContent, setTextContent] = useState('');
   const [savingText, setSavingText] = useState(false);
+  const [sendingImage, setSendingImage] = useState(false);
   const fileInputRefs = useRef({});
 
   const ui = {
@@ -201,17 +203,32 @@ export default function UploadTab({ theme, campaignId }) {
   };
 
   const sendToSecondScreen = async (asset) => {
+    if (!campaignId || sendingImage) return;
     if (!asset.dataUrl || !(asset.fileType || '').startsWith('image/')) {
       toast.error('Only staged image assets can be sent to the second screen right now.');
       return;
     }
-    await publishCampaignDisplayState(campaignId, createDisplayState('image', {
-      display_target: 'standing-tv',
-      title: asset.name,
-      image_url: asset.dataUrl,
-      caption: asset.notes || typeMeta(asset.type).title,
-    }));
-    toast.success('Sent to second screen', { description: asset.name });
+    setSendingImage(true);
+    try {
+      const result = await publishCampaignDisplayStateWithStatus(campaignId, createDisplayState('image', {
+        display_target: 'standing-tv',
+        image_url: asset.dataUrl,
+        public_image_text: true,
+        caption: asset.playerCaption?.trim() || '',
+      }));
+      if (result.staleAccount || result.pendingNewer) return;
+      if (result.remoteSynced) {
+        toast.success('Image saved to Player Display');
+      } else {
+        toast.warning('Remote update not confirmed', {
+          description: 'Check the player screen before trying again.',
+        });
+      }
+    } catch {
+      toast.error('Could not update Player Display');
+    } finally {
+      setSendingImage(false);
+    }
   };
 
   const saveAssetAsHandout = async (asset) => {
@@ -360,11 +377,21 @@ export default function UploadTab({ theme, campaignId }) {
                       {asset.dataUrl && asset.fileType.startsWith('image/') && <img src={asset.dataUrl} alt={asset.name} style={previewStyle} />}
                       {asset.dataUrl && asset.fileType.startsWith('audio/') && <audio controls src={asset.dataUrl} style={{ width: '100%' }} />}
                       {asset.text && <textarea value={asset.text} readOnly style={{ ...fieldStyle(ui), minHeight: 120, lineHeight: 1.45 }} />}
-                      <textarea value={asset.notes || ''} onChange={event => updateAsset(asset.id, { notes: event.target.value })} placeholder="GM notes, scene use, who sees it, where it belongs..." style={{ ...fieldStyle(ui), minHeight: 78, resize: 'vertical' }} />
+                      <label style={helperTextStyle(ui)}>GM notes
+                        <textarea value={asset.notes || ''} onChange={event => updateAsset(asset.id, { notes: event.target.value })} placeholder="GM notes, scene use, who sees it, where it belongs..." style={{ ...fieldStyle(ui), minHeight: 78, resize: 'vertical' }} />
+                      </label>
+                      {asset.dataUrl && asset.fileType.startsWith('image/') && (
+                        <div>
+                          <label style={helperTextStyle(ui)}>Player caption
+                            <input value={asset.playerCaption || ''} onChange={event => updateAsset(asset.id, { playerCaption: event.target.value })} placeholder="Optional" style={fieldStyle(ui)} />
+                          </label>
+                          <p style={helperTextStyle(ui)}>Second Screen shares only the image and this caption.</p>
+                        </div>
+                      )}
                       <div style={assetActionsStyle}>
                         <button type="button" onClick={() => copyAssetSummary(asset)} style={secondaryButtonStyle(ui)}><Copy size={14} /> Copy</button>
                         <button type="button" onClick={() => saveAssetAsHandout(asset)} style={secondaryButtonStyle(ui)}><FileText size={14} /> Save as Handout</button>
-                        {asset.dataUrl && asset.fileType.startsWith('image/') && <button type="button" onClick={() => sendToSecondScreen(asset)} style={primaryButtonStyle(ui)}><Monitor size={14} /> Second Screen</button>}
+                        {asset.dataUrl && asset.fileType.startsWith('image/') && <button type="button" disabled={!campaignId || sendingImage} onClick={() => sendToSecondScreen(asset)} style={primaryButtonStyle(ui)}><Monitor size={14} /> Second Screen</button>}
                         <button type="button" onClick={() => removeAsset(asset.id)} style={dangerButtonStyle}><Trash2 size={14} /> Remove</button>
                       </div>
                     </div>

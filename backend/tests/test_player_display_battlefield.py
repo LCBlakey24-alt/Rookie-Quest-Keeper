@@ -95,3 +95,20 @@ def test_combat_turn_aliases_only_reference_visible_party_members():
 def test_malformed_combat_rosters_are_empty_and_withhold_the_turn():
     public = sanitize_player_display_payload('combat', {'tokens': None, 'party': 'broken', 'active_id': 'p1'})
     assert public == {'tokens': [], 'party': [], 'active_id': ''}
+
+
+def test_legacy_inline_uploads_cannot_republish_private_notes_or_filenames():
+    from utils.player_display_payload import public_display_state
+
+    payload = {'title': 'secret.png', 'image_url': 'data:image/png;base64,AA==',
+               'caption': 'Secret plans', 'display_target': 'standing-tv'}
+    for marker in (None, 'true', 1, False):
+        saved = {'mode': 'image', 'payload': dict(payload, public_image_text=marker)}
+        visible = public_display_state(saved)['payload']
+        assert 'caption' not in visible and 'title' not in visible
+        assert visible['image_url'] == payload['image_url']
+    assert payload['caption'] == 'Secret plans'
+    approved = dict(payload, title='Docks', caption='High tide', public_image_text=True)
+    assert sanitize_player_display_payload('image', approved) == approved
+    for scene in (dict(payload, party=[]), dict(payload, image_url='/docks.png')):
+        assert sanitize_player_display_payload('image', scene) == scene

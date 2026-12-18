@@ -1,5 +1,6 @@
 import { isLocalPreview } from '@/preview/previewMode';
 import { liveSocketBase } from '@/lib/api';
+import { publicImagePayload } from '@/lib/publicImagePayload';
 import { AUTH_TOKEN_KEY, getAuthToken } from '@/lib/auth';
 import {
   accountFromToken,
@@ -166,7 +167,7 @@ function normaliseDisplayState(state = {}) {
   return {
     sync_id: stableStateId(state, updatedAt, sequence),
     mode: state.mode || 'blank',
-    payload: state.payload || {},
+    payload: state.mode === 'image' ? publicImagePayload(state.payload || {}) : state.payload || {},
     updated_at: updatedAt,
     sequence,
     source_tab: state.source_tab || sourceTabId,
