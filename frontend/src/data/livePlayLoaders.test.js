@@ -1,3 +1,4 @@
+import { AUTH_TOKEN_KEY, clearAuthToken, setAuthToken } from '@/lib/auth';
 import {
   describeLiveLoadErrors,
   getLiveBootstrapExtras,
@@ -16,7 +17,81 @@ function apiFrom(map) {
   };
 }
 
+function signIn(sub) {
+  setAuthToken(['fixture', window.btoa(JSON.stringify({ sub })), 'fixture'].join('.'));
+}
+
 describe('Live Play section loading', () => {
+  beforeEach(() => signIn('first'));
+  afterEach(() => clearAuthToken());
+
+  const bootstrap = '/campaigns/c0/live-bootstrap';
+  const first = { maps: [{ id: 'private-map' }], notes: [{ id: 'private-note' }] };
+
+  test('isolates campaign widget data on account changes and sign-out, even on re-entry', async () => {
+    await loadLiveSessionSections(apiFrom({ [bootstrap]: first }), 'c0');
+    expect(getLiveBootstrapExtras('other')).toBeNull();
+    signIn('second');
+    expect(getLiveBootstrapExtras('c0')).toBeNull();
+
+    await loadLiveSessionSections(apiFrom({ [bootstrap]: first }), 'c0');
+    clearAuthToken();
+    signIn('second');
+    expect(getLiveBootstrapExtras('c0')).toBeNull();
+  });
+
+  test('a sign-out in another tab also invalidates the in-memory data', async () => {
+    await loadLiveSessionSections(apiFrom({ [bootstrap]: first }), 'c0');
+    window.dispatchEvent(new StorageEvent('storage', { key: AUTH_TOKEN_KEY }));
+    expect(getLiveBootstrapExtras('c0')).toBeNull();
+  });
+
+  test('does not seed private widgets without a token identity', async () => {
+    clearAuthToken();
+    await loadLiveSessionSections(apiFrom({ [bootstrap]: first }), 'c0');
+    expect(getLiveBootstrapExtras('c0')).toBeNull();
+  });
+
+  test.each(['late success', 'late failure'])('%s cannot replace or erase a new session', async outcome => {
+    let finish;
+    const oldApi = { get: jest.fn().mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => outcome === 'late success' ? resolve({ data: first }) : reject(new Error('offline'));
+    })) };
+    const pending = loadLiveSessionSections(oldApi, 'c0');
+    signIn('second');
+    const maps = [{ id: 'second-map' }];
+    await loadLiveSessionSections(apiFrom({ [bootstrap]: { maps } }), 'c0');
+    finish();
+    const result = await pending;
+    expect(result.sections.notes.ok).toBe(false);
+    expect(result.sections.notes.data).toBeUndefined();
+    expect(oldApi.get).toHaveBeenCalledTimes(1);
+    expect(getLiveBootstrapExtras('c0').maps).toEqual(maps);
+  });
+
+  test.each([
+    ['denied', { response: { status: 404 } }],
+    ['superseded', { rqkAuthScopeChanged: true }],
+  ])(
+    'does not retry a %s bootstrap through older endpoints', async (_, error) => {
+      await loadLiveSessionSections(apiFrom({ [bootstrap]: first }), 'c0');
+      const api = apiFrom({ [bootstrap]: { reject: error } });
+      const result = await loadLiveSessionSections(api, 'c0');
+      expect(api.get).toHaveBeenCalledTimes(1);
+      expect(result.errors).toHaveLength(5);
+      expect(getLiveBootstrapExtras('c0')).toBeNull();
+    },
+  );
+
+  test('discards fallback data if sign-in changes during loading', async () => {
+    const api = apiFrom({ [bootstrap]: new Error('offline'), '/campaigns/c0/ingame-notes': first.notes });
+    const pending = loadLiveSessionSections(api, 'c0');
+    await Promise.resolve();
+    expect(api.get).toHaveBeenCalledTimes(6);
+    signIn('second');
+    expect((await pending).sections.notes.ok).toBe(false);
+  });
+
   test('loads the Live Play shell and always-on widget seeds from one bootstrap request', async () => {
     const apiClient = apiFrom({
       '/campaigns/c0/live-bootstrap': {

@@ -94,7 +94,7 @@ export default function LiveSessionWithSecondScreenPage() {
             <X size={17} aria-hidden="true" /> Close
           </button>
         </div>
-        <LiveSecondScreenDock campaignId={campaignId} />
+        <LiveSecondScreenDock key={campaignId} campaignId={campaignId} />
       </aside>
     </div>
   );

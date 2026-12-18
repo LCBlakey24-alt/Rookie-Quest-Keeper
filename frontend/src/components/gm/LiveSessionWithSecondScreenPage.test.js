@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { Link, MemoryRouter, Routes, Route } from 'react-router-dom';
 import LiveSessionWithSecondScreenPage from './LiveSessionWithSecondScreenPage';
 
 jest.mock('@/components/gm/LiveSessionGridPage', () => () => <main>Live GM tools</main>);
@@ -11,6 +11,7 @@ jest.mock('@/components/gm/LiveSecondScreenDock', () => ({ campaignId }) => (
 function renderLive() {
   return render(
     <MemoryRouter initialEntries={['/campaign/test-campaign/live']}>
+      <Link to="/campaign/other/live">Switch campaign</Link>
       <Routes>
         <Route path="/campaign/:campaignId/live" element={<LiveSessionWithSecondScreenPage />} />
       </Routes>
@@ -19,6 +20,14 @@ function renderLive() {
 }
 
 describe('responsive Live Play display controls', () => {
+  test('replaces display controls when switching campaigns so old requests cannot update them', () => {
+    renderLive();
+    const oldDock = screen.getByTestId('mock-live-display');
+    fireEvent.click(screen.getByText('Switch campaign'));
+    expect(screen.getByTestId('mock-live-display')).toHaveTextContent('Campaign other');
+    expect(oldDock).not.toBeInTheDocument();
+  });
+
   test('keeps GM content accessible and exposes a labelled display toggle', () => {
     renderLive();
     expect(screen.getByText('Live GM tools')).toBeInTheDocument();
