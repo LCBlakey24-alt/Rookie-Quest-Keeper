@@ -61,10 +61,10 @@ describe('Account Settings: personal-data export', () => {
     const download = await screen.findByTestId('export-account-data-btn');
     fireEvent.click(download);
     await waitFor(() => {
-      expect(apiClient.get).toHaveBeenCalledWith('/auth/me/export', { timeout: 45000 });
+      expect(apiClient.get).toHaveBeenCalledWith('/auth/me/export', { timeout: 45000, rqkExpectedAuthScope: 'user:playerone' });
     });
     await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1));
-    expect(toast.success).toHaveBeenCalledWith('Your account data export has been downloaded.');
+    expect(toast.success).toHaveBeenCalledWith('Export prepared. Check your browser downloads.');
     expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining('/admin'));
   });
 
@@ -83,9 +83,14 @@ describe('Account Settings: personal-data export', () => {
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 
-  test('does not claim success for an invalid or partial response', async () => {
+  test.each([
+    { broken: true },
+    { ...exportData, records: {} },
+    { ...exportData, records: { player_characters: [], player_notes: null } },
+    { ...exportData, campaigns_created: null },
+  ])('rejects an invalid or partial export %#', async invalid => {
     apiClient.get.mockImplementation((url) =>
-      Promise.resolve({ data: url === '/account/profile' ? profile : { broken: true } })
+      Promise.resolve({ data: url === '/account/profile' ? profile : invalid })
     );
     renderSettings();
     fireEvent.click(await screen.findByTestId('export-account-data-btn'));

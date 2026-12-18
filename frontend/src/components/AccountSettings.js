@@ -162,13 +162,19 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
     try {
       // The export URL is excluded from offline caches. Never serve someone
       // else's data when accounts switch while a request is in flight.
-      const response = await apiClient.get('/auth/me/export', { timeout: 45000 });
+      const response = await apiClient.get('/auth/me/export', {
+        timeout: 45000,
+        rqkExpectedAuthScope: `user:${requestedUsername.toLowerCase()}`,
+      });
       if (getAuthToken() !== requestedToken || getStoredAuthUsername() !== requestedUsername) {
         throw new Error('The signed-in account changed during export. Please try again.');
       }
       const exportData = response?.data;
       if (exportData?.format !== 'rookiequestkeeper-personal-data-v1'
-          || exportData?.account?.username !== requestedUsername) {
+          || exportData?.account?.username !== requestedUsername
+          || !Array.isArray(exportData.campaigns_created)
+          || !Array.isArray(exportData.records?.player_characters)
+          || !Object.values(exportData.records).every(Array.isArray)) {
         throw new Error('Could not verify the downloaded account data.');
       }
       const file = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
@@ -177,10 +183,13 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
       anchor.href = url;
       anchor.download = `rookie-quest-keeper-account-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-      toast.success('Your account data export has been downloaded.');
+      try {
+        anchor.click();
+      } finally {
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+      toast.success('Export prepared. Check your browser downloads.');
     } catch (error) {
       toast.error(error?.formattedDetail || error?.response?.data?.detail || error?.message || 'Could not export your data.');
     } finally {
