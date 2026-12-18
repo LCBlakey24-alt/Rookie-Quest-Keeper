@@ -54,6 +54,8 @@ async def update_combat_scenario(campaign_id: str, scenario_id: str, scenario_da
         for key, value in scenario_data.model_dump(exclude_unset=True).items()
         if value is not None or key == "map_url"
     }
+    # Stamped so "recently edited" lists can find the encounter just worked on.
+    update_dict["updated_at"] = datetime.now(timezone.utc).isoformat()
     result = await db.combat_scenarios.update_one(
         {'id': scenario_id, 'campaign_id': campaign_id},
         {'$set': update_dict}

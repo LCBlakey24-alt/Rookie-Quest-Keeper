@@ -159,6 +159,14 @@ const apiClient = axios.create({
   timeout: 20000,
 });
 
+function assertReadOwner(config, currentScope) {
+  if (config?.rqkCacheScope && config.rqkCacheScope !== currentScope) {
+    const error = new Error('The signed-in account changed during this read.');
+    error.rqkAuthScopeChanged = true;
+    throw error;
+  }
+}
+
 apiClient.interceptors.request.use(async (incomingConfig) => {
   let config = applyLegacyApiCompatibility(incomingConfig);
   config = applyLoginTimeoutPolicy(config);
@@ -171,47 +179,40 @@ apiClient.interceptors.request.use(async (incomingConfig) => {
     return { ...config, adapter: previewAdapter };
   }
 
-  // Queued mutations name the account that created them. Resolve this after
-  // every asynchronous request policy has finished and immediately before
-  // selecting the bearer token, so an account switch cannot send account A's
-  // pending roll with account B's credentials.
-  let readCurrentScope = null;
-  if (config.rqkExpectedAuthScope) {
-    ({ getOfflineCacheScope: readCurrentScope } = await import('@/offline/offlineApiCache'));
+  // Finish loading the cache helpers before reading the account and its token.
+  // A sign-in change during a lazy import must never give the request one
+  // account's credentials and another account's cache key.
+  const cacheRead = shouldUseOfflineCache(config);
+  if (cacheRead || config.rqkExpectedAuthScope) {
+    const { getOfflineCacheScope, stampOfflineCacheScope } = await import('@/offline/offlineApiCache');
+    const scope = getOfflineCacheScope();
+    assertExpectedAuthScope(config, scope);
+    if (cacheRead) {
+      config = stampOfflineCacheScope(config);
+      assertReadOwner(config, scope);
+    }
   }
-  if (readCurrentScope) assertExpectedAuthScope(config, readCurrentScope());
   const token = getAuthToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
-
-  // Record which account this request belongs to while it is going out. The
-  // response interceptor runs when the reply lands, by which time the person
-  // at the keyboard may have signed out and someone else signed in; without
-  // this, the first account's campaign data is filed under -- and later
-  // served to -- the second. The import is static-light: one small pure
-  // function, no IndexedDB work on the request path.
-  if (shouldUseOfflineCache(config)) {
-    const { stampOfflineCacheScope } = await import('@/offline/offlineApiCache');
-    config = stampOfflineCacheScope(config);
-  }
 
   return config;
 });
 
 apiClient.interceptors.response.use(
-  (response) => {
+  async (response) => {
     if (isLocalPreview()) return response;
 
-    // IndexedDB/offline support is valuable once signed-in data is being read,
-    // but it should not be part of public/auth startup. Load it after a cache-
-    // eligible response has already completed so it never delays the request.
+    // Guard the caller as well as the cache. A reply that belongs to the
+    // previous session must not reach the next account's mounted screen.
     if (shouldUseOfflineCache(response.config)) {
-      import('@/offline/offlineApiCache')
-        .then(({ storeOfflineApiResponse }) => storeOfflineApiResponse(response.config, response))
-        .catch(() => {});
+      const { getOfflineCacheScope, storeOfflineApiResponse } = await import('@/offline/offlineApiCache');
+      assertReadOwner(response.config, getOfflineCacheScope());
+      storeOfflineApiResponse(response.config, response).catch(() => {});
     }
     return response;
   },
   async (error) => {
+    if (error?.rqkAuthScopeChanged) throw error;
     if (error?.response?.data?.detail) {
       error.formattedDetail = formatApiErrorDetail(error.response.data.detail);
     } else if (isLoginNetworkFailure(error)) {
@@ -237,8 +238,9 @@ apiClient.interceptors.response.use(
     // be queued until the dedicated sync/conflict layer is implemented. Import
     // the IndexedDB transport only if this request can actually use it.
     if (!error?.response && error?.config && shouldUseOfflineCache(error.config)) {
-      const { readOfflineApiResponse } = await import('@/offline/offlineApiCache');
+      const { getOfflineCacheScope, readOfflineApiResponse } = await import('@/offline/offlineApiCache');
       const cached = await readOfflineApiResponse(error.config).catch(() => null);
+      assertReadOwner(error.config, getOfflineCacheScope());
       if (cached) {
         try {
           window.dispatchEvent(new CustomEvent('rqk:offline-cache-hit', {

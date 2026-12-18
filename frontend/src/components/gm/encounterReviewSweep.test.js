@@ -69,10 +69,11 @@ const SCENARIOS = [
 let failing = new Set();
 
 /** Fresh object references every call, as a real refresh produces. */
-function mockApi({ players = PLAYERS, scenarios = SCENARIOS, npcs = NPCS } = {}) {
+function mockApi({ players = PLAYERS, scenarios = SCENARIOS, npcs = NPCS, maps = [] } = {}) {
   apiClient.get.mockImplementation(url => {
     const fail = key => failing.has(key) && Promise.reject(Object.assign(new Error(`${key} down`), { response: { status: 503 } }));
     if (url === `/campaigns/${CAMPAIGN}`) return fail('campaign') || Promise.resolve({ data: { id: CAMPAIGN, name: 'Spilsby Wednesday' } });
+    if (url === `/campaigns/${CAMPAIGN}/maps`) return fail('maps') || Promise.resolve({ data: maps });
     if (url === `/campaigns/${CAMPAIGN}/combat-scenarios`) return fail('scenarios') || Promise.resolve({ data: JSON.parse(JSON.stringify(scenarios)) });
     if (url === `/campaigns/${CAMPAIGN}/npcs`) return fail('npcs') || Promise.resolve({ data: JSON.parse(JSON.stringify(npcs)) });
     if (url === `/campaigns/${CAMPAIGN}/live-state`) return fail('liveState') || Promise.resolve({ data: { companion_npc_ids: [] } });
@@ -412,5 +413,44 @@ describe('F. reset, storage failure and Start Combat', () => {
     await expectCounts('Party: 1');
     expect(toast.info).not.toHaveBeenCalled();
     view.unmount();
+  });
+});
+
+describe('battlefield readiness', () => {
+  const scenarios = [{ ...SCENARIOS[0], map_id: 'missing-map' }];
+  test('an empty map list warns before launch and allows a deliberate terrain change', async () => {
+    mockApi({ scenarios });
+    mountReview();
+    expect(await screen.findByText(/Linked map unavailable/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Generic textured floor' }));
+    expect(screen.queryByText(/Linked map unavailable/)).toBeNull();
+    fireEvent.click(screen.getByTestId('terrain-choice-mud'));
+    fireEvent.click(screen.getByTestId('live-encounter-start'));
+    await screen.findByTestId('combat-page');
+    expect(launched.scenario).toMatchObject({ terrain_type: 'mud', map_id: '' });
+    expect(scenarios[0].map_id).toBe('missing-map');
+  });
+
+  test('a failed lookup retries only maps and retains the edited encounter roster', async () => {
+    failing.add('maps');
+    mockApi({ scenarios });
+    mountReview();
+    await screen.findByText(/Could not check saved maps/);
+    expect(screen.queryByText(/Linked map unavailable/)).toBeNull();
+    await clickRow('Rina Ironside');
+    await expectCounts('Party: 1');
+    const reads = apiClient.get.mock.calls.length;
+    failing.clear();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry maps' }));
+    await screen.findByText(/Linked map unavailable/);
+    expect(apiClient.get).toHaveBeenCalledTimes(reads + 1);
+    await expectCounts('Party: 1');
+  });
+
+  test('malformed map data is not treated as an empty campaign', async () => {
+    mockApi({ scenarios, maps: {} });
+    mountReview();
+    expect(await screen.findByText(/Could not check saved maps/)).toBeVisible();
+    expect(screen.queryByText(/Linked map unavailable/)).toBeNull();
   });
 });

@@ -145,11 +145,13 @@ html body #root .keeper-product-site .landing-final-footer { border-top-color: v
 html body #root .keeper-product-site .landing-footer-brand p,
 html body #root .keeper-product-site .landing-footer-note { color: var(--guild-muted) !important; }
 
-/* The hexagon badge is the brand: always shown in the header and footer. */
+/* The logo is the brand: always shown in the header and footer. The K sits
+   inside its slate tile with some breathing room, like the app icon. */
 html body #root .keeper-product-site .landing-nav-brand { display: inline-flex !important; align-items: center; padding: 0 !important; background: transparent !important; border: 0 !important; }
 html body #root .keeper-product-site .landing-nav-brand::after { display: none !important; }
 html body #root .keeper-product-site .landing-nav-brand img.landing-nav-badge {
   display: block !important; visibility: visible !important; width: 58px !important; height: 58px !important; max-height: none !important; object-fit: contain;
+  box-sizing: border-box !important; padding: 8px !important;
 }
 
 /* Small, optional install help keeps the public entry page free of app-store clutter. */

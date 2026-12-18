@@ -2,16 +2,13 @@ import apiClient from '@/lib/apiClient';
 import {
   getOfflineCacheScope,
   getOfflineCampaignPackMetadata,
-  listOfflineCampaignPacks,
-  removeOfflineCampaignPack,
   saveOfflineCampaignPackMetadata,
   storeOfflineApiResponse,
 } from '@/offline/offlineApiCache';
-import { OFFLINE_PACK_VERSION } from '@/offline/offlineCampaignPack';
+import { OFFLINE_PACK_VERSION, deleteCampaignOfflinePack } from '@/offline/offlineCampaignPack';
 import {
   cacheOfflineMediaUrls,
   extractOfflineMediaUrls,
-  removeOfflineMediaUrls,
 } from '@/offline/offlineMediaCache';
 
 function asList(data, key) {
@@ -207,14 +204,6 @@ export async function getPlayerOfflinePack(campaignId) {
   return getOfflineCampaignPackMetadata(campaignId, 'player');
 }
 
-export async function deletePlayerOfflinePack(campaignId) {
-  const current = await getOfflineCampaignPackMetadata(campaignId, 'player');
-  if (current?.mediaUrls?.length) {
-    const allPacks = await listOfflineCampaignPacks();
-    const protectedMedia = allPacks
-      .filter(pack => !(String(pack.campaignId) === String(campaignId) && pack.audience === 'player'))
-      .flatMap(pack => Array.isArray(pack.mediaUrls) ? pack.mediaUrls : []);
-    await removeOfflineMediaUrls(current.mediaUrls, protectedMedia);
-  }
-  return removeOfflineCampaignPack(campaignId, 'player');
+export function deletePlayerOfflinePack(campaignId, confirmed) {
+  return deleteCampaignOfflinePack(campaignId, confirmed, 'player');
 }

@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 import importlib.util
 import os
 import sys
@@ -218,7 +219,9 @@ def test_npc_update_returns_only_campaign_scoped_response(monkeypatch):
     ))
 
     assert writes[0][0] == {'id': 'npc-1', 'campaign_id': 'campaign-a'}
-    assert writes[0][1] == {'$set': {'name': 'Jordan Crow'}}
+    stamped = dict(writes[0][1]['$set'])
+    assert datetime.fromisoformat(stamped.pop('updated_at'))
+    assert stamped == {'name': 'Jordan Crow'}
     assert reads == [{'id': 'npc-1', 'campaign_id': 'campaign-a'}]
     assert result['campaign_id'] == 'campaign-a'
 

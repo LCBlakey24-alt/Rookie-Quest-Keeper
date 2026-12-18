@@ -12,7 +12,11 @@
     "text": "#EDEDEF",
     "muted": "#9C9CA3",
     "accent": "#F2994A",
-    "accentRgb": [242, 153, 74],
+    "accentRgb": [
+      242,
+      153,
+      74
+    ],
     "accentBright": "#F5AD6B",
     "accentDeep": "#E07E2E",
     "accentLight": "#F7B77A",
@@ -27,12 +31,51 @@
   "font": {
     "text": "Inter",
     "headings": "Inter",
-    "wordmark": "Cinzel"
+    "wordmark": "Inter Bold (drawn as shapes inside the logo files)"
   },
   "logo": {
-    "main": "frontend/public/brand/rqk-hex-logo.png",
-    "webp": "frontend/public/brand/rqk-hex-logo.webp",
-    "small": "frontend/public/brand/rqk-hex-logo-360.png"
+    "name": "Flying-pennant K",
+    "since": "2026-12-17",
+    "symbol": "frontend/public/brand/rqk-symbol.svg",
+    "symbolSmall": "frontend/public/brand/rqk-symbol-small.svg",
+    "favicon": "frontend/public/brand/rqk-favicon.svg",
+    "full": "frontend/public/brand/rqk-logo.svg",
+    "fullOnLight": "frontend/public/brand/rqk-logo-light.svg",
+    "icon": "frontend/public/brand/rqk-icon.svg",
+    "colour": {
+      "letterOnDark": "#EDEDEF",
+      "flagOnDark": "#F2994A",
+      "letterOnLight": "#17181C",
+      "flagOnLight": "#E07E2E",
+      "iconBackground": "#17181C"
+    },
+    "retired": [
+      "Campaign book (2026-12-16 to 2026-12-17)",
+      "Hexagon RQK badge",
+      "Rook sword-and-shield and earlier Keeper art"
+    ],
+    "oldFileNamesNowHoldingTheK": [
+      "frontend/public/brand/keeper-app-icon.png",
+      "frontend/public/brand/keeper-compact-wordmark.png",
+      "frontend/public/brand/keeper-favicon.png",
+      "frontend/public/brand/keeper-primary-logo.png",
+      "frontend/public/brand/keeper-symbol.png",
+      "frontend/public/brand/rookie-quest-keeper-app-icon.svg",
+      "frontend/public/brand/rookie-quest-keeper-main-logo.svg",
+      "frontend/public/brand/rqk-hex-logo.png",
+      "frontend/public/brand/rqk-hex-logo.webp",
+      "frontend/public/brand/rqk-hex-logo-360.png",
+      "frontend/public/brand/rqk-logo-main.png",
+      "frontend/public/brand/rqk-logo-main.svg",
+      "frontend/public/brand/rqk-logo-main.webp",
+      "frontend/public/brand/rqk-logo-mini.png",
+      "frontend/public/brand/rqk-logo-mini.svg",
+      "frontend/public/brand/rqk-logo-symbol.png",
+      "frontend/public/images/logo-main.png",
+      "frontend/public/images/logo-mini.png",
+      "frontend/public/favicon.svg",
+      "frontend/public/rook-favicon.svg"
+    ]
   },
   "minTouchTarget": 44
 }

@@ -4,6 +4,8 @@ The legacy CRUD routers keep their creates, reads and deletes. These handlers
 own only update endpoints whose writes were already campaign-scoped but whose
 post-update response reads previously fell back to a bare record ID.
 """
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from config import db
@@ -99,7 +101,8 @@ async def update_npc_record(
         db.npcs,
         campaign_id=campaign_id,
         record_id=npc_id,
-        update_dict=_serialise_npc_update(npc_data),
+        # Stamped so "recently edited" lists can find the NPC just worked on.
+        update_dict={**_serialise_npc_update(npc_data), 'updated_at': datetime.now(timezone.utc).isoformat()},
         not_found='NPC not found',
     )
 

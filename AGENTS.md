@@ -45,6 +45,14 @@ so "Neon Coast" colour wording below means the current `--guild-*` tokens.
 Layout, shape, typography and wheel rules are unchanged. See "Phase 2" in
 `docs/DESIGN_SYSTEM.md`.
 
+### Logo — the flying-pennant K (17 December 2026)
+
+The owner replaced the campaign book with the **flying-pennant K**: a K
+whose upper arm is an ember flag. Before placing, describing or changing any
+logo or icon, read the Logo section of `docs/BRAND_PROFILE.md` and use its
+files unchanged. Do not redraw or regenerate the logo, and do not bring the
+campaign book or the hexagon badge back.
+
 ## Product principles
 
 - **Prep = build the campaign library. Live Play = use and update it.**

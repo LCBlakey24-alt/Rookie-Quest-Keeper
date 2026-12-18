@@ -13,6 +13,7 @@ import '@/styles/featurePresentationStack.css';
 // extractor sees a single order.
 import '@/components/hex-sheet/HexPdfExport.css';
 import { installRollBurstPersistence } from '@/utils/persistRollBurst';
+import { loadWithChunkRetry } from '@/utils/staleAssetRecovery';
 import { Toaster } from '@/components/ui/sonner';
 import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import AppShell from '@/components/app/AppShell';
@@ -23,36 +24,13 @@ import GlobalActionFillEffects from '@/components/ui/GlobalActionFillEffects';
 import GlobalScrollRecovery from '@/components/ui/GlobalScrollRecovery';
 import { ThemeProvider, useTheme, THEMES } from '@/contexts/ThemeContext';
 import apiClient from '@/lib/apiClient';
-import { getAuthToken, getStoredAuthUsername, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
+import { getAuthToken, getStoredAuthUsername, sessionSubject, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
 import { isLocalPreview, PREVIEW_USER } from '@/preview/previewMode';
 
-const CHUNK_RELOAD_KEY = 'rqk.chunk-reload-attempted';
 const PUBLIC_BRAND_PATHS = new Set(['/', '/keeper']);
 
-function isChunkLoadError(error) {
-  const message = String(error?.message || error || '');
-  return /Loading chunk \d+ failed|ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed/i.test(message);
-}
-
 function lazyWithChunkRetry(importer) {
-  return React.lazy(async () => {
-    try {
-      const mod = await importer();
-      try { sessionStorage.removeItem(CHUNK_RELOAD_KEY); } catch {}
-      return mod;
-    } catch (error) {
-      if (isChunkLoadError(error)) {
-        try {
-          const alreadyTried = sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1';
-          if (!alreadyTried) {
-            sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
-            window.location.reload();
-          }
-        } catch {}
-      }
-      throw error;
-    }
-  });
+  return React.lazy(() => loadWithChunkRetry(importer));
 }
 
 const AuthPage = lazyWithChunkRetry(() => import('@/components/AuthPage'));
@@ -136,8 +114,11 @@ function ThemeRouter() {
 export function AppRoutes() {
   const preview = isLocalPreview();
   const location = useLocation();
-  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(getAuthToken()));
-  const [username, setUsername] = useState(() => preview ? PREVIEW_USER : getStoredAuthUsername());
+  const sessionRef = useRef(getAuthToken());
+  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(sessionRef.current));
+  const [username, setUsername] = useState(() => preview ? PREVIEW_USER : sessionSubject(sessionRef.current) || getStoredAuthUsername());
+  const [workspaceVersion, setWorkspaceVersion] = useState(0);
+  const [replacedLocation, setReplacedLocation] = useState(null);
   const skipNextAuthProbeRef = useRef(false);
   const isPublicBrandRoute = PUBLIC_BRAND_PATHS.has(location.pathname) || location.pathname.startsWith('/auth') || location.pathname === '/reset-password';
   // The player display is shown to the whole table on a TV: no Rook, dice or
@@ -164,8 +145,23 @@ export function AppRoutes() {
   useEffect(() => {
     if (preview) return undefined;
     const syncSession = () => {
-      setIsAuthenticated(Boolean(getAuthToken()));
-      setUsername(getStoredAuthUsername());
+      const previous = sessionRef.current;
+      const token = getAuthToken();
+      const subject = sessionSubject(token);
+      sessionRef.current = token;
+      // A second sign-in can replace the account without going through a
+      // signed-out render. Drop mounted drafts and the old route's state
+      // before the new account can use it. Never key React with a raw token.
+      if (previous && token && previous !== token && (!subject || subject !== sessionSubject(previous))) {
+        setWorkspaceVersion(version => version + 1);
+        // A projected display must never navigate to a private dashboard.
+        // Remount it on its own route to recheck access for the new owner.
+        if (!isPublicBrandRoute && !isPlayerDisplay) {
+          setReplacedLocation(location.key);
+        }
+      }
+      setIsAuthenticated(Boolean(token));
+      setUsername(subject || getStoredAuthUsername());
     };
     window.addEventListener('rqk:auth-scope-changed', syncSession);
     window.addEventListener('storage', syncSession);
@@ -173,7 +169,7 @@ export function AppRoutes() {
       window.removeEventListener('rqk:auth-scope-changed', syncSession);
       window.removeEventListener('storage', syncSession);
     };
-  }, [preview]);
+  }, [isPlayerDisplay, isPublicBrandRoute, location.key, preview]);
 
   useEffect(() => {
     if (!isAuthenticated || preview) return;
@@ -189,10 +185,12 @@ export function AppRoutes() {
       if (active && error?.response?.status === 401 && getAuthToken() === checkedToken) handleLogout();
     });
     return () => { active = false; };
-  }, [isAuthenticated, handleLogout, preview]);
+  }, [isAuthenticated, handleLogout, preview, workspaceVersion]);
+
+  if (replacedLocation === location.key && isAuthenticated) return <Navigate to="/home" replace />;
 
   return (
-    <>
+    <React.Fragment key={isPublicBrandRoute || /^\/tv(?:\/|$)/.test(location.pathname) ? 'public' : workspaceVersion}>
       <ThemeRouter />
       {!preview && <ImpersonationBanner />}
       <GlobalActionFillEffects />
@@ -254,13 +252,13 @@ export function AppRoutes() {
         <Route path="*" element={<Navigate to={isAuthenticated ? '/home' : '/'} replace />} />
       </Routes>
       {isAuthenticated && !isPublicBrandRoute && !isPlayerDisplay && (
-        <Suspense fallback={null}>
-          {!preview && <RookGlobalAssistant />}
-          <FloatingDiceRoller />
-          {!preview && <GlobalFeedbackButton isAuthenticated={isAuthenticated} />}
-        </Suspense>
+        <>
+          {!preview && <Suspense fallback={null}><RookGlobalAssistant /></Suspense>}
+          <Suspense fallback={null}><FloatingDiceRoller /></Suspense>
+          {!preview && <Suspense fallback={null}><GlobalFeedbackButton isAuthenticated={isAuthenticated} /></Suspense>}
+        </>
       )}
-    </>
+    </React.Fragment>
   );
 }
 

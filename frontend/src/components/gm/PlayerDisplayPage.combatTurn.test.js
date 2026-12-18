@@ -39,3 +39,14 @@ test('an enemy card does not repeat "Enemy" under its name', async () => {
   expect(card('Synthetic Bandit').className).toContain('is-active');
   expect(card('Synthetic Bandit').textContent.match(/Enemy/g)).toHaveLength(1);
 });
+
+test('an explicitly empty battle party cannot repopulate itself from the campaign directory', async () => {
+  const response = combat('bandit-1');
+  response.data.state.payload.party = [];
+  response.data.party = [{ id: 'not-in-battle', name: 'Excluded Scout', hp: 5, maxHp: 10 }];
+  apiClient.get.mockResolvedValue(response);
+  render(<MemoryRouter><PlayerDisplayPage tvCode="ABCD2345" /></MemoryRouter>);
+  await screen.findByTestId('standing-tv-combat-hud');
+  expect(screen.queryByText('Excluded Scout')).toBeNull();
+  expect(screen.getByText('1 Actor')).toBeVisible();
+});

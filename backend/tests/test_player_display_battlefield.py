@@ -44,3 +44,25 @@ def test_terrain_must_be_a_known_public_texture():
 def test_terrain_is_not_accepted_outside_combat():
     safe = sanitize_player_display_payload('image', {'image_url': 'x.png', 'terrain_type': 'grass'})
     assert 'terrain_type' not in safe
+
+
+def test_a_painted_map_sends_only_floor_names():
+    painted = [
+        ['grass', 'Water', {'secret': 'trap'}, 'https://example.com/x.png'],
+        ['void', 'lava', None, 'empty'],
+        'not a row',
+    ]
+    safe = sanitize_player_display_payload('combat', combat(terrain_grid=painted))
+    assert safe['terrain_grid'] == [
+        ['grass', 'water', 'empty', 'empty'],
+        ['void', 'lava', 'empty', 'empty'],
+    ]
+
+
+def test_a_painted_map_is_bounded_and_combat_only():
+    huge = [['stone'] * 150 for _ in range(150)]
+    safe = sanitize_player_display_payload('combat', combat(terrain_grid=huge))
+    assert len(safe['terrain_grid']) == 100
+    assert all(len(row) == 100 for row in safe['terrain_grid'])
+    assert 'terrain_grid' not in sanitize_player_display_payload('combat', combat(terrain_grid=[[], 'x']))
+    assert 'terrain_grid' not in sanitize_player_display_payload('image', {'terrain_grid': [['grass']]})

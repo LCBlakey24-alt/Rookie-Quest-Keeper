@@ -52,6 +52,8 @@ function paletteFor(dye) {
     fumble: dye.fumble,
     glow: dye.glow || null,
     glowStops: dye.glowStops || null,
+    effect: dye.effect || null,
+    effectColours: dye.effectColours || null,
     edge: hexToInt(dye.edge),
     support: 0x8c36dd,
   };

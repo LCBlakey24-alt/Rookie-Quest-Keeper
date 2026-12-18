@@ -80,10 +80,10 @@ export default function HexLoader({ size = 'md', label = '', withLogo = false, c
       {withLogo && (
         <image
           className="rq-hex-loader__logo"
-          href="/brand/rqk-hex-logo-360.png"
-          x="-26" y="-26" width="52" height="52"
+          href="/brand/rqk-symbol-small.svg"
+          x="-13" y="-13" width="26" height="26"
           clipPath={`url(#${id}-centre)`}
-          preserveAspectRatio="xMidYMid slice"
+          preserveAspectRatio="xMidYMid meet"
         />
       )}
     </svg>

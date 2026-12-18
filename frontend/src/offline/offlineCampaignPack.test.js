@@ -14,7 +14,6 @@ jest.mock('@/lib/apiClient', () => ({
 jest.mock('@/offline/offlineApiCache', () => ({
   getOfflineCacheScope: jest.fn(() => 'user:gm'),
   getOfflineCampaignPackMetadata: jest.fn(),
-  listOfflineCampaignPacks: jest.fn(async () => []),
   removeOfflineCampaignPack: jest.fn(),
   saveOfflineCampaignPackMetadata: jest.fn(async pack => pack),
   storeOfflineApiResponse: jest.fn(async config => `key:${config.url}`),

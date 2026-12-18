@@ -1,0 +1,34 @@
+/* Keep app launchers and notifications below the portalled dialog and its backdrop. */
+body:has(.combat-reference) #root { isolation: isolate; }
+.combat-reference .rqk-live-finder__search:focus-within { outline: 2px solid var(--guild-hi); }
+.combat-reference .rqk-live-finder__search input:focus { outline: none !important; }
+[role="dialog"].combat-reference {
+  width: min(640px, calc(100vw - 20px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  padding: 16px;
+  gap: 12px;
+  color: var(--guild-text);
+  background: var(--rq-bg-panel);
+  border: 1px solid var(--guild-line);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.combat-reference > header { padding-right: 38px; }
+.combat-reference > header p { color: var(--guild-muted); font-size: 13px; margin-top: 4px; }
+.combat-reference > button.absolute { top: 6px; right: 6px; width: 44px; display: grid; place-items: center; }
+.combat-reference button, .combat-reference a { min-height: 44px; }
+.combat-reference button:focus-visible, .combat-reference a:focus-visible { outline: 2px solid var(--guild-accent); }
+.combat-reference__back, .combat-reference [role="alert"] button, .combat-reference a {
+  display: inline-flex; align-items: center; gap: 6px; color: var(--guild-accent); font-weight: 700;
+}
+.combat-reference__scroll {
+  overflow: auto; overscroll-behavior: contain; padding: 4px; margin: -4px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.combat-reference__scroll > * { flex-shrink: 0; }
+.combat-reference article h3 { font-weight: 700; }
+.combat-reference article p { margin: 8px 0; }
+.combat-reference audio { width: 100%; }

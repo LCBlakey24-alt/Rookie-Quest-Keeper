@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from config import db
 from utils.auth import get_current_user, verify_campaign_membership, verify_campaign_ownership
 
+from utils.player_display_payload import BATTLE_ID
 from utils.initiative import INITIATIVE_SOURCE_FIELDS, initiative_modifier
 
 router = APIRouter()
@@ -92,6 +93,11 @@ async def submit_combat_initiative(campaign_id: str, payload: Dict[str, Any], us
     if not combat_id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='There is no active combat asking for initiative')
 
+    # A phone may still have the previous encounter on screen. Older
+    # campaigns without an opaque battle ID retain their existing workflow.
+    if (BATTLE_ID.fullmatch(combat_id) or 'combat_id' in payload) and payload.get('combat_id') != combat_id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='Battle changed. Refresh initiative before submitting.')
+
     character = await db.player_characters.find_one(
         {'campaign_id': campaign_id, 'user_id': username},
         {'_id': 0, 'id': 1, 'name': 1, **{field: 1 for field in INITIATIVE_SOURCE_FIELDS}},
@@ -100,8 +106,11 @@ async def submit_combat_initiative(campaign_id: str, payload: Dict[str, Any], us
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='No linked character found for this campaign')
 
     try:
-        value = int(payload.get('initiative'))
-    except (TypeError, ValueError):
+        raw = payload.get('initiative')
+        if isinstance(raw, bool) or (isinstance(raw, float) and not raw.is_integer()):
+            raise ValueError
+        value = int(raw)
+    except (TypeError, ValueError, OverflowError):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Initiative must be a whole number')
     if value < -20 or value > 100:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Initiative must be between -20 and 100')
@@ -130,12 +139,21 @@ async def submit_combat_initiative(campaign_id: str, payload: Dict[str, Any], us
 
 
 @router.delete('/campaigns/{campaign_id}/combat-initiative/submissions')
-async def clear_combat_initiative_submissions(campaign_id: str, username: str = Depends(get_current_user)):
-    """GM-only cleanup for the active/most recent combat's initiative submissions."""
+async def clear_combat_initiative_submissions(
+    campaign_id: str, username: str = Depends(get_current_user), combat_id: str = '',
+):
+    """Never infer the target of delayed cleanup from a newer battle."""
     await verify_campaign_ownership(campaign_id, username)
-    combat_id = await active_combat_id(campaign_id)
-    query: Dict[str, Any] = {'campaign_id': campaign_id}
     if combat_id:
-        query['combat_id'] = combat_id
-    result = await db.combat_initiative_submissions.delete_many(query)
+        if not BATTLE_ID.fullmatch(combat_id):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Invalid battle reference')
+    else:
+        # Old clients didn't send the battle reference. They may only clear
+        # a legacy fight while it is still active, never all campaign rows.
+        combat_id = await active_combat_id(campaign_id)
+        if not combat_id or BATTLE_ID.fullmatch(combat_id):
+            return {'deleted': 0, 'combat_id': ''}
+    result = await db.combat_initiative_submissions.delete_many({
+        'campaign_id': campaign_id, 'combat_id': combat_id,
+    })
     return {'deleted': result.deleted_count, 'combat_id': combat_id}
