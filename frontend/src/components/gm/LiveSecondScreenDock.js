@@ -164,6 +164,7 @@ export default function LiveSecondScreenDock({ campaignId }) {
   }, preset.id);
 
   const sendMap = (map) => publish('image', {
+    public_image_text: true,
     title: map.name || map.title || 'Map',
     image_url: imageFrom(map),
     // Map descriptions/notes may be GM prep. Only explicit public captions go to players.

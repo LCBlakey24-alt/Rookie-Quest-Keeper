@@ -13,9 +13,16 @@ export async function publishCampaignDisplayStateWithStatus(campaignId, state) {
 
   try {
     const response = await apiClient.put(`/campaigns/${campaignId}/display-state`, state);
-    const remoteState = response?.data || state;
+    const remoteState = response?.data;
     if (!publishingAccount || currentDisplayAccount() !== publishingAccount) {
       return { state, remoteSynced: false, staleAccount: true };
+    }
+    // Only the matching campaign write can confirm this reveal. Never
+    // rebroadcast a malformed response under the current campaign.
+    if (!state.sync_id || remoteState?.sync_id !== state.sync_id ||
+        remoteState.campaign_id !== campaignId || remoteState.mode !== state.mode ||
+        !remoteState.payload || typeof remoteState.payload !== 'object' || Array.isArray(remoteState.payload)) {
+      return { state, remoteSynced: false, unconfirmed: true };
     }
     // The server accepted this request, but another GM action may already
     // have been published optimistically while its response was in flight.

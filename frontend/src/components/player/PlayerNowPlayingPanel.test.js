@@ -11,6 +11,13 @@ jest.mock('@/lib/apiClient', () => ({
 }));
 
 describe('PlayerNowPlayingPanel', () => {
+  test('withholds private image labels in old offline snapshots', () => {
+    const payload = { title: 'private.png', caption: 'GM notes', image_url: 'data:image/png;base64,AA==' };
+    expect(buildPlayerNowPlayingSummary({ mode: 'image', payload })).toMatchObject({
+      title: 'Shared image', subtitle: '', mapUrl: payload.image_url,
+    });
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
   });

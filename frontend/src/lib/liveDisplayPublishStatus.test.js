@@ -23,7 +23,7 @@ describe('publishCampaignDisplayStateWithStatus', () => {
 
   test('publishes locally first and reports a successful remote sync', async () => {
     const state = { sync_id: 'state-1', mode: 'title', payload: { title: 'Reveal' } };
-    const remoteState = { ...state, sequence: 2 };
+    const remoteState = { ...state, campaign_id: 'campaign-1', sequence: 2 };
     apiClient.put.mockResolvedValue({ data: remoteState });
 
     const result = await publishCampaignDisplayStateWithStatus('campaign-1', state);
@@ -49,7 +49,7 @@ describe('publishCampaignDisplayStateWithStatus', () => {
   test('a delayed successful ACK cannot overwrite a newer local GM reveal', async () => {
     const olderState = { sync_id: 'old-warning', sequence: 100, mode: 'battle-start' };
     const newerState = { sync_id: 'new-combat', sequence: 101, mode: 'combat' };
-    const delayedServerState = { ...olderState, updated_at: '2026-11-08T19:00:00.000Z' };
+    const delayedServerState = { ...olderState, campaign_id: 'campaign-1', payload: {}, updated_at: '2026-11-08T19:00:00.000Z' };
     loadDisplayState.mockReturnValue(newerState);
     apiClient.put.mockResolvedValueOnce({ data: delayedServerState });
 
@@ -59,6 +59,16 @@ describe('publishCampaignDisplayStateWithStatus', () => {
     expect(publishDisplayState).toHaveBeenCalledTimes(1);
     expect(publishDisplayState).toHaveBeenCalledWith('campaign-1', olderState, 'account-a');
   });
+
+  test.each([{ campaign_id: 'another' }, { sync_id: 'different' }, { mode: 'combat' }, { payload: null }])(
+    'does not confirm or rebroadcast an invalid reply %p', async invalid => {
+      const state = { sync_id: 'this', mode: 'image', payload: { caption: 'City' } };
+      apiClient.put.mockResolvedValueOnce({ data: { ...state, campaign_id: 'campaign-1', ...invalid } });
+      const result = await publishCampaignDisplayStateWithStatus('campaign-1', state);
+      expect(result).toMatchObject({ remoteSynced: false, unconfirmed: true });
+      expect(publishDisplayState).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test('a server 409 reports a conflict and refreshes from authoritative state', async () => {
     const proposed = { sync_id: 'old-battle-start', sequence: 100, mode: 'battle-start' };
