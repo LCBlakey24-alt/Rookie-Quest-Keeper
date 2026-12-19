@@ -2,6 +2,7 @@
 from fastapi import APIRouter, HTTPException, Depends, status
 from config import db
 from utils.auth import get_current_user, verify_campaign_ownership
+from utils.campaign_join import ensure_invite_usable, requested_membership_status
 from utils.character_campaign_link import character_belongs_to_campaign, release_character_from_other_campaigns
 from utils.ws_session import CLOSE_FORBIDDEN, REASON_FORBIDDEN, end_live_sessions
 from models import CampaignInvite, CampaignMember
@@ -68,19 +69,6 @@ async def get_or_create_invite(campaign_id: str, username: str) -> dict:
     }
 
 
-def ensure_invite_usable(invite: dict) -> None:
-    """Refuse an expired or used-up invite (both join and preview)."""
-    if invite.get('expires_at'):
-        try:
-            expires_at = datetime.fromisoformat(invite['expires_at'])
-        except ValueError:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Invite has expired')
-        if expires_at < datetime.now(timezone.utc):
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Invite has expired')
-    if invite.get('max_uses') and invite.get('uses', 0) >= invite['max_uses']:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Invite has reached max uses')
-
-
 @router.post('/campaign-invites/join')
 async def join_campaign_by_code(join_data: Dict[str, Any], username: str = Depends(get_current_user)):
     """Join a campaign using a GM join code and link one specific character."""
@@ -108,14 +96,12 @@ async def join_campaign_by_code(join_data: Dict[str, Any], username: str = Depen
     if not campaign:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Campaign not found')
 
-    if campaign.get('join_code_enabled', True) is False:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='This campaign join code is currently disabled')
+    requested_member_state = requested_membership_status(campaign)
 
     if campaign.get('dm_user_id') == username:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='You are already the GM of this campaign')
 
     join_mode = campaign.get('join_mode', 'gm_approval')
-    requested_member_state = 'active' if join_mode == 'auto_accept' else 'pending'
     final_member_state = requested_member_state
     existing_member = await db.campaign_members.find_one({'campaign_id': campaign_id, 'user_id': username}, {'_id': 0})
 
@@ -242,7 +228,7 @@ async def preview_campaign_by_code(join_data: Dict[str, Any], username: str = De
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Invalid join code')
     ensure_invite_usable(invite)
     campaign = await db.campaigns.find_one({'id': invite.get('campaign_id')}, {'_id': 0, 'id': 1, 'name': 1, 'dm_user_id': 1, 'join_mode': 1, 'join_code_enabled': 1})
-    if not campaign or campaign.get('join_code_enabled', True) is False:
+    if not campaign or campaign.get('join_code_enabled', True) is not True:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Invalid join code')
     is_gm = campaign.get('dm_user_id') == username
     return {
@@ -269,8 +255,13 @@ async def get_joined_campaigns(username: str = Depends(get_current_user)):
     results = []
     for campaign in campaigns:
         member = membership_by_campaign.get(campaign.get('id'), {})
+        # A pending request can be tracked in the library without exposing
+        # campaign details before the GM admits the player.
+        summary = player_campaign_summary(campaign) if member.get('status') in ('active', None) else {
+            key: campaign[key] for key in ('id', 'name', 'system', 'rules_edition') if key in campaign
+        }
         results.append({
-            **player_campaign_summary(campaign),
+            **summary,
             'member_role': member.get('role', 'player'),
             'character_id': member.get('character_id'),
             'member_status': member.get('status', 'active'),

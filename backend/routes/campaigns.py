@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from utils.ws_manager import ws_manager
 from utils.seasonal_weather import read_forecast, resolve_weather
 from utils.uploads import read_upload_capped
+from utils.campaign_join import ensure_invite_usable, requested_membership_status
 from utils.ruleset_sharing import ACTIVE_MEMBER_QUERY, account_ids_for_usernames, active_member_usernames
 from utils.resilient_records import serialise_records
 
@@ -629,15 +630,7 @@ async def join_campaign_by_invite(invite_code: str, username: str = Depends(get_
     if not invite:
         raise HTTPException(status_code=404, detail="Invalid invite code")
     
-    # Check expiration
-    if invite.get("expires_at"):
-        if datetime.fromisoformat(invite["expires_at"]) < datetime.now(timezone.utc):
-            raise HTTPException(status_code=400, detail="Invite has expired")
-    
-    # Check max uses
-    if invite.get("max_uses") and invite.get("uses", 0) >= invite["max_uses"]:
-        raise HTTPException(status_code=400, detail="Invite has reached max uses")
-    
+    ensure_invite_usable(invite)
     campaign_id = invite["campaign_id"]
     
     # Check if already a member
@@ -654,9 +647,11 @@ async def join_campaign_by_invite(invite_code: str, username: str = Depends(get_
     if campaign.get("dm_user_id") == username:
         raise HTTPException(status_code=400, detail="You are the GM of this campaign")
     
-    # Get rulesets shared with this campaign
-    shared_rulesets = await db.custom_rulesets.find({"shared_campaigns": campaign_id}).to_list(50)
-    shared_ruleset_ids = [r["id"] for r in shared_rulesets]
+    member_status = requested_membership_status(campaign)
+    shared_ruleset_ids = []
+    if member_status == "active":
+        shared_rulesets = await db.custom_rulesets.find({"shared_campaigns": campaign_id}).to_list(50)
+        shared_ruleset_ids = [r["id"] for r in shared_rulesets]
     
     # Create membership
     member = CampaignMember(
@@ -666,11 +661,22 @@ async def join_campaign_by_invite(invite_code: str, username: str = Depends(get_
         shared_rulesets=shared_ruleset_ids
     )
     
-    await db.campaign_members.insert_one(member.model_dump())
+    # CampaignMember predates approval. Add status after serialisation so
+    # Pydantic does not silently discard it as an extra field.
+    await db.campaign_members.insert_one({**member.model_dump(), "status": member_status})
     
     # Update invite uses
     await db.campaign_invites.update_one({"code": invite_code}, {"$inc": {"uses": 1}})
     
+    if member_status == "pending":
+        return {
+            "message": "Request submitted for GM approval",
+            "status": member_status,
+            "campaign_id": campaign_id,
+            "campaign_name": campaign.get("name"),
+            "shared_rulesets": [],
+        }
+
     # Copy shared rulesets to user's shared list
     for ruleset_id in shared_ruleset_ids:
         await db.custom_rulesets.update_one(
@@ -690,6 +696,7 @@ async def join_campaign_by_invite(invite_code: str, username: str = Depends(get_
     
     return {
         "message": "Successfully joined campaign",
+        "status": member_status,
         "campaign_id": campaign_id,
         "campaign_name": campaign.get("name"),
         "shared_rulesets": shared_ruleset_ids
