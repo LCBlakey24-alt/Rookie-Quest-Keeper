@@ -165,6 +165,177 @@ describe('reconnecting', () => {
   });
 });
 
+describe('catching up after a gap in live delivery', () => {
+  const tick = async ms => {
+    jest.advanceTimersByTime(ms);
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  };
+  const authenticate = () => {
+    latest().open();
+    latest().receive({ type: 'auth_ok' });
+  };
+
+  beforeEach(() => jest.useFakeTimers());
+
+  test('a reveal sent between the fallback read and re-authentication is recovered once', async () => {
+    const seen = [];
+    const stop = subscribeRemoteDisplayState(CAMPAIGN, state => seen.push(state.payload.title));
+    await tick(0);
+    authenticate();
+    await tick(0);
+    const old = latest();
+    old.end(1006);
+    await tick(1500);
+    apiClient.get.mockResolvedValue({ data: reveal('MISSED', 7) });
+    authenticate();
+    await tick(0);
+    old.receive({ type: 'player_display_update', data: reveal('DEAD SOCKET', 9) });
+    old.end(4003);
+    const count = apiClient.get.mock.calls.length;
+    await tick(11000);
+    expect(seen).toEqual(['from polling', 'MISSED']);
+    expect(apiClient.get).toHaveBeenCalledTimes(count);
+    stop();
+  });
+
+  test('an in-flight initial read is followed by one fresh read after auth, even with a burst of wakes', async () => {
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const seen = [];
+    const stop = subscribeRemoteDisplayState(CAMPAIGN, state => seen.push(state.payload.title));
+    await tick(0);
+    authenticate();
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('focus'));
+    await tick(0);
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+    apiClient.get.mockResolvedValue({ data: reveal('NOW', 8) });
+    answer({ data: reveal('BEFORE', 3) });
+    await tick(0);
+    expect(seen.at(-1)).toBe('NOW');
+    expect(apiClient.get).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  test.each(['focus', 'online', 'visibilitychange'])('refreshes after %s while the socket still looks open', async event => {
+    const seen = [];
+    const stop = subscribeRemoteDisplayState(CAMPAIGN, state => seen.push(state.payload.title));
+    authenticate();
+    await tick(0);
+    apiClient.get.mockResolvedValue({ data: reveal('AWAKE', 8) });
+    (event === 'visibilitychange' ? document : window).dispatchEvent(new Event(event));
+    await tick(0);
+    expect(seen.at(-1)).toBe('AWAKE');
+    stop();
+  });
+
+  test('a healthy pong prevents reconnect, a silent socket falls back, and stop cancels recovery', async () => {
+    const seen = [];
+    const stop = subscribeRemoteDisplayState(CAMPAIGN, state => seen.push(state.payload.title));
+    authenticate();
+    const first = latest();
+    await tick(25000);
+    expect(first.sent.at(-1)).toEqual({ type: 'ping' });
+    first.receive({ type: 'pong' });
+    await tick(25000);
+    expect(first.closed).toBe(false);
+    expect(latest()).toBe(first);
+    apiClient.get.mockResolvedValue({ data: reveal('FALLBACK', 90) });
+    await tick(14000);
+    expect(first.closed).toBe(true);
+    expect(seen.at(-1)).toBe('FALLBACK');
+    expect(latest()).not.toBe(first);
+    stop();
+    const calls = apiClient.get.mock.calls.length;
+    const sockets = FakeWebSocket.instances.length;
+    await tick(60000);
+    expect(apiClient.get).toHaveBeenCalledTimes(calls);
+    expect(FakeWebSocket.instances).toHaveLength(sockets);
+  });
+
+  test('a connection that never authenticates does not stall the screen', async () => {
+    const seen = [];
+    const stop = subscribeRemoteDisplayState(CAMPAIGN, state => seen.push(state.payload.title));
+    const first = latest();
+    first.open();
+    await tick(0);
+    apiClient.get.mockResolvedValue({ data: reveal('RETRY', 6) });
+    await tick(20000);
+    expect(seen.at(-1)).toBe('RETRY');
+    expect(first.closed).toBe(true);
+    stop();
+  });
+
+  test('a late HTTP result cannot roll a newer socket update back when storage is full', async () => {
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const seen = [];
+    const noStorage = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('Storage full');
+    });
+    const stop = subscribeRemoteDisplayState(CAMPAIGN, state => seen.push(state.payload.title));
+    try {
+      await tick(0);
+      authenticate();
+      latest().receive({ type: 'player_display_update', data: reveal('LIVE', 92) });
+      answer({ data: reveal('OLD', 20) });
+      await tick(0);
+      expect(seen).toEqual(['LIVE']);
+    } finally {
+      stop();
+      noStorage.mockRestore();
+    }
+  });
+
+  test('a denied socket clears stale data immediately and a pre-refusal GET cannot restore it', async () => {
+    const seen = [];
+    const statuses = [];
+    let answer;
+    const stop = subscribeRemoteDisplayState(CAMPAIGN, state => seen.push(state.mode), {
+      onStatus: status => statuses.push(status),
+    });
+    await tick(0);
+    apiClient.get.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    authenticate();
+    await tick(0);
+    latest().end(4003);
+    expect(statuses.at(-1)).toBe('denied');
+    expect(seen.at(-1)).toBe('blank');
+    apiClient.get.mockRejectedValue(new Error('Offline'));
+    answer({ data: reveal('PRE-REFUSAL', 66) });
+    await tick(0);
+    expect(statuses.at(-1)).toBe('denied');
+    expect(seen.at(-1)).toBe('blank');
+    expect(JSON.stringify(localStorage)).not.toContain('PRE-REFUSAL');
+    stop();
+  });
+
+  test('bad or wrong-campaign data cannot clear a good screen or count as a successful read', async () => {
+    const seen = [];
+    const statuses = [];
+    const stop = subscribeRemoteDisplayState(CAMPAIGN, state => seen.push(state.payload.title), {
+      onStatus: status => statuses.push(status),
+    });
+    authenticate();
+    await tick(0);
+    const other = { ...reveal('OTHER', 42), campaign_id: 'other' };
+    for (const data of [null, [], {}, other, { ...reveal('BAD', 99), updated_at: 'bad' }]) {
+      apiClient.get.mockResolvedValue({ data });
+      window.dispatchEvent(new Event('online'));
+      await tick(0);
+      expect(statuses.at(-1)).toBe('offline');
+    }
+    latest().receive({ type: 'player_display_update', data: other });
+    expect(statuses.at(-1)).toBe('offline');
+    expect(seen).toEqual(['from polling']);
+    apiClient.get.mockResolvedValue({ data: reveal('RECOVERED', 45) });
+    await tick(5000);
+    expect(seen.at(-1)).toBe('RECOVERED');
+    expect(statuses.at(-1)).toBe('synced');
+    stop();
+  });
+});
+
 describe('which host the socket goes to', () => {
   const env = { ...process.env };
   afterEach(() => { process.env = { ...env }; });

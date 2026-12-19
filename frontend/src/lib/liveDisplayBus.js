@@ -237,18 +237,27 @@ export function loadDisplayState(campaignId, account = currentDisplayAccount()) 
   return readStoredDisplayState(campaignId, account) || createDisplayState('blank', {});
 }
 
-export async function loadRemoteDisplayState(campaignId, account = currentDisplayAccount()) {
+function isDisplaySnapshot(state, campaignId) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
+  if (state.campaign_id != null && state.campaign_id !== campaignId) return false;
+  return typeof state.mode === 'string' && state.mode.trim().length > 0
+    && state.payload && typeof state.payload === 'object' && !Array.isArray(state.payload)
+    && typeof state.updated_at === 'string' && Number.isFinite(Date.parse(state.updated_at));
+}
+
+export async function loadRemoteDisplayState(campaignId, account = currentDisplayAccount(), isCurrent = () => true) {
   if (!campaignId) return createDisplayState('blank', {});
   const apiClient = await getApiClient();
   const response = await apiClient.get(`/campaigns/${campaignId}/display-state`);
   // Answered for an account that has since signed out or been replaced.
-  if (!account || currentDisplayAccount() !== account) throw new StaleAccountError();
+  if (!isCurrent() || !account || currentDisplayAccount() !== account) throw new StaleAccountError();
   // apiClient may resolve a failed GET from its account-scoped IndexedDB
   // cache. That state is useful only as last-known content already held by an
   // authorised account; it is not a fresh access decision and must never
   // refill a display that a 401/403 has just cleared.
   if (isOfflineResponse(response)) throw new OfflineDisplayResponseError();
-  const rawState = response.data || createDisplayState('blank', {});
+  const rawState = response?.data;
+  if (!isDisplaySnapshot(rawState, campaignId)) throw new Error('Invalid player display response');
   const localState = readStoredDisplayState(campaignId, account);
   const state = reconcileRemoteState(rawState, normaliseDisplayState(rawState), localState);
   if (!localState || isNewerState(state, localState)) saveDisplayState(campaignId, state, account);
@@ -303,7 +312,8 @@ export async function reconcileRejectedDisplayState(campaignId, account = curren
     const apiClient = await getApiClient();
     const response = await apiClient.get(`/campaigns/${campaignId}/display-state`);
     if (isOfflineResponse(response) || currentDisplayAccount() !== account) return null;
-    const serverState = normaliseDisplayState(response?.data || {});
+    if (!isDisplaySnapshot(response?.data, campaignId)) return null;
+    const serverState = normaliseDisplayState(response.data);
     const latestLocal = readStoredDisplayState(campaignId, account);
     if (!latestLocal || stateSequence(serverState) >= stateSequence(latestLocal)) {
       publishDisplayState(campaignId, serverState, account);
@@ -434,6 +444,7 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
   if (!account) { onStatus('signed-out'); return safeNoop; }
 
   let cancelled = false;
+  const runtimeDocument = getDocument();
   const stillOurs = () => !cancelled && currentDisplayAccount() === account;
   let lastRemoteIdentity = '';
   let lastAcknowledgementState = null;
@@ -442,6 +453,8 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
   let socket = null;
   let reconnectTimer = null;
   let pingTimer = null;
+  let deadlineTimer = null;
+  let refreshQueued = false;
   let pollingTimer = null;
   let reconnectAttempts = 0;
   let remoteReadInFlight = false;
@@ -453,9 +466,10 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
   // server response may restore content; IndexedDB fallback and socket/local
   // messages cannot turn a denied display back on.
   let accessRefusedStatus = '';
+  let accessRevision = 0;
 
   const acknowledgeCurrentState = async (state = lastAcknowledgementState) => {
-    if (cancelled || acknowledgementInFlight || !state?.sync_id || !isPlayerDisplayPath(runtimeWindow.location?.pathname)) return;
+    if (!stillOurs() || runtimeDocument?.visibilityState === 'hidden' || acknowledgementInFlight || !state?.sync_id || !isPlayerDisplayPath(runtimeWindow.location?.pathname)) return;
     acknowledgementInFlight = true;
     try {
       await acknowledgePlayerDisplayState(campaignId, state, runtimeWindow);
@@ -468,6 +482,9 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
     if (!stillOurs() || accessRefusedStatus || !state?.updated_at) return;
     const localState = readStoredDisplayState(campaignId, account);
     const safeState = reconcileRemoteState(state, normaliseDisplayState(state), localState);
+    // Storage may be unavailable. A delayed GET must not rewind a newer
+    // socket message already rendered in this tab.
+    if (lastAcknowledgementState && !isNewerState(safeState, lastAcknowledgementState)) return;
     const identity = displayStateRevisionIdentity(safeState);
     if (identity === lastRemoteIdentity) {
       lastAcknowledgementState = safeState;
@@ -484,6 +501,7 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
 
   const refuse = (status) => {
     // Nothing this account may not see stays cached or on screen.
+    accessRevision += 1;
     clearStoredDisplayState(campaignId, account);
     lastRemoteIdentity = '';
     lastAcknowledgementState = null;
@@ -493,11 +511,13 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
   };
 
   const readRemoteState = async () => {
-    if (cancelled || remoteReadInFlight) return;
+    if (!stillOurs() || remoteReadInFlight) return;
     remoteReadInFlight = true;
+    const revision = accessRevision;
+    const isCurrent = () => stillOurs() && revision === accessRevision;
     try {
-      const state = await loadRemoteDisplayState(campaignId, account);
-      if (!stillOurs()) return;
+      const state = await loadRemoteDisplayState(campaignId, account, isCurrent);
+      if (!isCurrent()) return;
       accessRefusedStatus = '';
       applyRemoteState(state);
       onStatus('synced');
@@ -505,16 +525,28 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
       // the live transport and the temporary authorisation polling may stop.
       if (socketReady) stopPolling();
     } catch (error) {
-      if (error instanceof StaleAccountError || !stillOurs()) return;
+      if (error instanceof StaleAccountError || !isCurrent()) return;
       const status = failureStatus(error);
       if (status === 401) refuse('signed-out');
       else if (status === 403 || status === 404) refuse('denied');
       // Anything else is an outage: this account's own last-known state may
       // stay, but it is reported as not synced.
       else onStatus(accessRefusedStatus || 'offline');
+      startPolling();
     } finally {
       remoteReadInFlight = false;
+      if (refreshQueued && stillOurs()) {
+        refreshQueued = false;
+        readRemoteState();
+      }
     }
+  };
+
+  // A reconnect or wake can arrive during a slow GET that predates the
+  // missing reveal. Coalesce these signals into one catch-up read.
+  const requestRefresh = () => {
+    if (remoteReadInFlight) refreshQueued = true;
+    else readRemoteState();
   };
 
   const stopPolling = () => {
@@ -523,18 +555,16 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
   };
 
   const startPolling = () => {
-    if (cancelled || pollingTimer || (socketReady && !accessRefusedStatus)) return;
+    if (!stillOurs() || pollingTimer) return;
     readRemoteState();
-    pollingTimer = runtimeWindow.setInterval(() => {
-      // Socket messages carry state, not a fresh access decision. Continue
-      // HTTP checks while refused even when the socket itself is healthy.
-      if (!socketReady || accessRefusedStatus) readRemoteState();
-    }, Math.max(2500, intervalMs));
+    pollingTimer = runtimeWindow.setInterval(readRemoteState, Math.max(2500, intervalMs));
   };
 
   const clearSocketTimers = () => {
     if (pingTimer) runtimeWindow.clearInterval(pingTimer);
+    if (deadlineTimer) runtimeWindow.clearTimeout(deadlineTimer);
     pingTimer = null;
+    deadlineTimer = null;
   };
 
   const scheduleReconnect = () => {
@@ -564,59 +594,73 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
     }
 
     try {
-      socket = new runtimeWindow.WebSocket(url);
+      const connection = new runtimeWindow.WebSocket(url);
+      socket = connection;
       let authenticated = false;
-      socket.onopen = () => {
-        // Credentials go in the first message. Only this subscription's own
-        // account may authenticate it; after a switch the socket is closed.
+      const current = () => socket === connection && stillOurs();
+      const disconnect = (code) => {
+        if (!current()) return;
+        socket = null;
+        socketReady = false;
+        clearSocketTimers();
+        if (SOCKET_REFUSED_CODES.has(Number(code))) {
+          socketRefused = true;
+          refuse(Number(code) === 4001 ? 'signed-out' : 'denied');
+          if (remoteReadInFlight) refreshQueued = true;
+          startPolling();
+        } else {
+          scheduleReconnect();
+        }
+      };
+      const abandon = () => {
+        if (!current()) return;
+        disconnect();
+        try { connection.close(); } catch { /* polling is already active */ }
+      };
+      // Neither a stalled handshake nor a silent network drop is guaranteed
+      // to produce an onclose event in the browser.
+      deadlineTimer = runtimeWindow.setTimeout(abandon, 15000);
+      connection.onopen = () => {
         const token = getAuthToken();
-        if (!stillOurs() || !token || accountFromToken(token) !== account) {
-          try { socket?.close(); } catch { /* ignore */ }
+        if (!current() || !token || accountFromToken(token) !== account) {
+          try { connection.close(); } catch { /* already closed */ }
           return;
         }
-        try { socket.send(JSON.stringify({ type: 'auth', token })); } catch { /* onclose follows */ }
+        try { connection.send(JSON.stringify({ type: 'auth', token })); } catch { abandon(); }
       };
-      socket.onmessage = (event) => {
-        if (!stillOurs()) return;
+      connection.onmessage = (event) => {
+        if (!current()) return;
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
         if (!authenticated) {
-          // Nothing counts until the server has verified the session.
-          let reply = null;
-          try { reply = JSON.parse(event.data); } catch { /* ignore */ }
-          if (reply?.type !== 'auth_ok') return;
+          if (message?.type !== 'auth_ok') return;
           authenticated = true;
           socketReady = true;
           reconnectAttempts = 0;
-          if (accessRefusedStatus) startPolling();
-          else stopPolling();
           clearSocketTimers();
+          // Updates sent between our last GET and authentication are not
+          // replayed by the socket. Check the latest state before going idle.
+          requestRefresh();
           pingTimer = runtimeWindow.setInterval(() => {
-            try { socket?.send(JSON.stringify({ type: 'ping' })); } catch { /* ignore */ }
+            if (!current()) return;
+            deadlineTimer = runtimeWindow.setTimeout(abandon, 12000);
+            try { connection.send(JSON.stringify({ type: 'ping' })); } catch { abandon(); }
           }, 25000);
           return;
         }
-        try {
-          const message = JSON.parse(event.data);
-          if (!accessRefusedStatus && message?.type === 'player_display_update' && message.data) {
-            applyRemoteState(message.data);
-            onStatus('synced');
-          }
-        } catch {
-          // Ignore non-display websocket messages.
+        if (message?.type === 'pong') {
+          runtimeWindow.clearTimeout(deadlineTimer);
+          deadlineTimer = null;
+        } else if (!accessRefusedStatus && message?.type === 'player_display_update' && isDisplaySnapshot(message.data, campaignId)) {
+          applyRemoteState(message.data);
+          onStatus('synced');
         }
       };
-      socket.onerror = () => {
-        try { socket?.close(); } catch { /* ignore */ }
+      connection.onerror = () => {
+        // Let the close code distinguish refusal from an outage.
+        try { connection.close(); } catch { abandon(); }
       };
-      socket.onclose = (event) => {
-        socketReady = false;
-        clearSocketTimers();
-        if (SOCKET_REFUSED_CODES.has(Number(event?.code))) {
-          socketRefused = true;
-          startPolling();
-          return;
-        }
-        scheduleReconnect();
-      };
+      connection.onclose = event => disconnect(event?.code);
     } catch {
       socketReady = false;
       scheduleReconnect();
@@ -634,10 +678,8 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
     }, Math.max(5000, acknowledgementIntervalMs));
   }
 
-  const runtimeDocument = getDocument();
   const onWake = () => {
-    if (!socketReady) readRemoteState();
-    else void acknowledgeCurrentState();
+    if (runtimeDocument?.visibilityState !== 'hidden') requestRefresh();
   };
   runtimeWindow.addEventListener('focus', onWake);
   runtimeWindow.addEventListener('online', onWake);
