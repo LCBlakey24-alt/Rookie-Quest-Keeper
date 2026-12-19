@@ -11,6 +11,7 @@ from config import (
     AI_MONTHLY_LIMIT, AI_CONSENT_ENFORCEMENT, AI_CONSENT_POLICY_VERSION,
 )
 from utils.admin_identity import is_admin_username
+from utils.character_campaign_link import ACTIVE_LINK_STATUSES
 from utils.child_access import ACCOUNT_TYPE_CLAIM, ACCOUNT_TYPE_FIELD, ADULT_ACCOUNT_TYPE
 
 
@@ -149,9 +150,11 @@ async def verify_campaign_membership(campaign_id: str, username: str) -> dict:
         {'_id': 0, 'status': 1}
     ) if members is not None else None
 
-    if member:
-        member_status = str(member.get('status') or 'active').strip().lower()
-        if member_status == 'active':
+    if member is not None:
+        member_status = member.get('status')
+        if isinstance(member_status, str):
+            member_status = member_status.strip().lower()
+        if member_status in ACTIVE_LINK_STATUSES:
             return campaign
         if member_status == 'pending':
             raise HTTPException(
@@ -167,7 +170,8 @@ async def verify_campaign_membership(campaign_id: str, username: str) -> dict:
     # campaign_members record. Once a membership record exists, its status is
     # authoritative and inactive states must not fall through to this check.
     player_character = await db.player_characters.find_one({
-        'user_id': username, 'campaign_id': campaign_id
+        'user_id': username, 'campaign_id': campaign_id,
+        'campaign_join_status': {'$in': ACTIVE_LINK_STATUSES},
     }, {'_id': 1})
     if player_character:
         return campaign

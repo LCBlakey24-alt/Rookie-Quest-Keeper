@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from config import db
 from utils.auth import get_current_user, verify_campaign_ownership
 from utils.player_display_payload import public_display_state
-from utils.player_views import PARTY_FIELDS, player_party_member
+from utils.player_views import public_party_characters
 
 router = APIRouter()
 
@@ -82,16 +82,14 @@ async def tv_display_state(code: str):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='That TV code is not active')
     campaign_id = link['campaign_id']
     campaign = await db.campaigns.find_one({'id': campaign_id}, {'_id': 0, 'name': 1})
+    if campaign is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='That TV code is not active')
     stored = await db.campaign_display_states.find_one({'campaign_id': campaign_id}, {'_id': 0})
     state = public_display_state(stored) if stored else {'campaign_id': campaign_id, 'mode': 'blank', 'payload': {}}
     for key in PRIVATE_STATE_KEYS:
         state.pop(key, None)
-    projection = {'_id': 0, **{field: 1 for field in PARTY_FIELDS}}
-    characters = await db.player_characters.find({'campaign_id': campaign_id}, {**projection, 'campaign_join_status': 1}).to_list(50)
-    # Only the table's actual party: nobody still waiting for the GM, removed or gone.
-    characters = [item for item in characters if str(item.get('campaign_join_status') or 'active').lower() == 'active']
     return {
-        'campaign_name': (campaign or {}).get('name') or 'Campaign',
+        'campaign_name': campaign.get('name') or 'Campaign',
         'state': state,
-        'party': [player_party_member(item) for item in characters],
+        'party': await public_party_characters(db, campaign_id, limit=50),
     }

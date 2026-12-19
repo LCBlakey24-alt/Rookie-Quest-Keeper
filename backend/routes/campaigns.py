@@ -718,9 +718,17 @@ async def get_campaign_members(campaign_id: str, username: str = Depends(get_cur
     """
     campaign = await verify_campaign_membership(campaign_id, username)
 
-    members = await db.campaign_members.find({"campaign_id": campaign_id}, {"_id": 0}).to_list(100)
-
     dm_user_id = campaign.get("dm_user_id")
+    if username == dm_user_id:
+        members = await db.campaign_members.find({"campaign_id": campaign_id}, {"_id": 0}).to_list(100)
+    else:
+        fields = ("user_id", "username", "role", "character_id", "status")
+        rows = await db.campaign_members.find(
+            {"campaign_id": campaign_id, "status": ACTIVE_MEMBER_QUERY},
+            {"_id": 0, **{key: 1 for key in fields}},
+        ).to_list(100)
+        members = [{key: row[key] for key in fields if key in row} for row in rows]
+
     gm_user = await db.users.find_one({"username": dm_user_id}, {"_id": 0, "username": 1}) if dm_user_id else None
 
     return {

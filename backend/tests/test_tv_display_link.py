@@ -45,7 +45,16 @@ class Collection:
         self.docs = [copy.deepcopy(d) for d in (docs or [])]
 
     def _match(self, doc, query):
-        return all(doc.get(k) == v for k, v in query.items())
+        for key, value in query.items():
+            if isinstance(value, dict) and '$in' in value:
+                if doc.get(key) not in value['$in']:
+                    return False
+            elif isinstance(value, dict) and '$nin' in value:
+                if doc.get(key) in value['$nin']:
+                    return False
+            elif doc.get(key) != value:
+                return False
+        return True
 
     async def find_one(self, query, projection=None):
         return next((copy.deepcopy(d) for d in self.docs if self._match(d, query)), None)
@@ -66,6 +75,7 @@ class Collection:
 def db(monkeypatch):
     fake = SimpleNamespace(
         tv_display_links=Collection(),
+        campaign_members=Collection(),
         campaigns=Collection([{'id': 'camp', 'name': 'Synthetic One', 'dm_user_id': 'gm'}]),
         campaign_display_states=Collection([{
             'campaign_id': 'camp', 'mode': 'title', 'sequence': 4, 'updated_at': '2026-11-18T20:00:00+00:00',
@@ -107,6 +117,20 @@ def test_code_shows_the_public_display_and_party_but_nothing_private(db):
     assert 'gm_notes' not in view['state']['payload']
     assert 'updated_by' not in view['state'] and 'delivery_ack' not in view['state']
     assert view['party'] == [{'id': 'p1', 'name': 'Synthetic Ranger', 'character_class': 'Ranger', 'level': 3}]
+
+
+def test_tv_honours_removal_even_when_the_character_flag_is_stale(db):
+    code = run(tv.reset_tv_link('camp', username='gm'))['code']
+    db.campaign_members.docs.append({'campaign_id': 'camp', 'user_id': 'player-a', 'status': 'removed'})
+    assert run(tv.tv_display_state(code))['party'] == []
+
+
+def test_tv_does_not_serve_leftover_state_after_the_campaign_is_gone(db):
+    code = run(tv.reset_tv_link('camp', username='gm'))['code']
+    db.campaigns.docs.clear()
+    with pytest.raises(HTTPException) as error:
+        run(tv.tv_display_state(code))
+    assert error.value.status_code == 404
 
 
 def test_resetting_or_turning_off_stops_the_old_code(db):

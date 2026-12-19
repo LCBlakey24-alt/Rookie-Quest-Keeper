@@ -10,6 +10,11 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 
+# MongoDB $in also matches a missing field when None is included. Older
+# approved memberships and sheets predate the status fields.
+ACTIVE_LINK_STATUSES = ('active', None)
+
+
 async def release_character_from_other_campaigns(db, character_id: str, keep_campaign_id: str) -> int:
     """Unlink `character_id` from every campaign roster except `keep_campaign_id`."""
     if not character_id:

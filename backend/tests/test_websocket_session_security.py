@@ -63,7 +63,8 @@ class Collection:
 
     async def find_one(self, query, projection=None):
         for doc in self.docs:
-            if all(doc.get(k) == v for k, v in query.items()):
+            if all(doc.get(k) in v['$in'] if isinstance(v, dict) and '$in' in v else doc.get(k) == v
+                   for k, v in query.items()):
                 return dict(doc)
         return None
 
@@ -236,6 +237,23 @@ def test_account_outside_the_campaign_cannot_connect(db, client):
 def test_inactive_membership_cannot_connect(db, client, state):
     db.set_member_status(PLAYER, state)
     assert expect_refused(client, token(PLAYER)).code == 4003
+
+
+@pytest.mark.parametrize('state', ['pending', 'removed', 'dead', 'retired'])
+def test_inactive_character_alone_cannot_open_a_socket(db, client, state):
+    db.player_characters.docs.append({'campaign_id': CAMPAIGN, 'user_id': OUTSIDER, 'campaign_join_status': state})
+    assert expect_refused(client, token(OUTSIDER)).code == 4003
+
+
+def test_legacy_character_socket_is_revoked_when_the_link_becomes_inactive(db, client):
+    sheet = {'campaign_id': CAMPAIGN, 'user_id': OUTSIDER}
+    db.player_characters.docs.append(sheet)
+    with live(client, token(OUTSIDER)) as ws:
+        assert ping(ws) == {'type': 'pong'}
+        sheet['campaign_join_status'] = 'removed'
+        assert wait_for(lambda: OUTSIDER not in ws_manager.get_campaign_users(CAMPAIGN))
+        _, code = receive_until_closed(ws)
+        assert code == 4003
 
 
 def test_unknown_campaign_cannot_connect(db, client):

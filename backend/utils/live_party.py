@@ -2,7 +2,7 @@
 from typing import Any, Dict, List
 
 from config import db as default_db
-from utils.character_campaign_link import character_belongs_to_campaign
+from utils.character_campaign_link import ACTIVE_LINK_STATUSES, character_belongs_to_campaign
 from utils.initiative import initiative_modifier
 
 
@@ -98,14 +98,14 @@ async def build_live_party_rows(campaign_id: str, database=None) -> List[Dict[st
     """Build active real character rows, with legacy GM-roster fallback."""
     source_db = default_db if database is None else database
     members = await source_db.campaign_members.find(
-        {"campaign_id": campaign_id, "status": {"$in": ["active", None]}},
+        {"campaign_id": campaign_id, "status": {"$in": ACTIVE_LINK_STATUSES}},
         {"_id": 0},
     ).to_list(1000)
     character_ids = [member.get("character_id") for member in members if member.get("character_id")]
     characters = []
     if character_ids:
         characters = await source_db.player_characters.find(
-            {"id": {"$in": character_ids}},
+            {"id": {"$in": character_ids}, "campaign_join_status": {"$in": ACTIVE_LINK_STATUSES}},
             {"_id": 0},
         ).to_list(1000)
     character_by_id = {character.get("id"): character for character in characters}
@@ -144,7 +144,8 @@ async def build_live_party_rows(campaign_id: str, database=None) -> List[Dict[st
     }
     if member_by_user:
         orphaned = await source_db.player_characters.find(
-            {"campaign_id": campaign_id, "user_id": {"$in": list(member_by_user)}},
+            {"campaign_id": campaign_id, "user_id": {"$in": list(member_by_user)},
+             "campaign_join_status": {"$in": ACTIVE_LINK_STATUSES}},
             {"_id": 0},
         ).to_list(1000)
         for character in orphaned:
@@ -158,7 +159,8 @@ async def build_live_party_rows(campaign_id: str, database=None) -> List[Dict[st
     campaign = await source_db.campaigns.find_one({"id": campaign_id}, {"dm_user_id": 1})
     if campaign and campaign.get("dm_user_id"):
         gm_sheets = await source_db.player_characters.find(
-            {"campaign_id": campaign_id, "user_id": campaign["dm_user_id"]},
+            {"campaign_id": campaign_id, "user_id": campaign["dm_user_id"],
+             "campaign_join_status": {"$in": ACTIVE_LINK_STATUSES}},
             {"_id": 0},
         ).to_list(1000)
         for character in gm_sheets:
