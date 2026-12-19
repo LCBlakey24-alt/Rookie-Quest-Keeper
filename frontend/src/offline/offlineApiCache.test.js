@@ -13,6 +13,11 @@ describe('offline API cache boundaries', () => {
     expect(isCacheableOfflineGet({ method: 'get', url: '/campaign-invites/abc' })).toBe(false);
   });
 
+  test('TV link codes are never stored or restored from the offline cache', () => {
+    expect(isCacheableOfflineGet({ method: 'get', url: '/campaigns/abc/tv-link' })).toBe(false);
+    expect(isCacheableOfflineGet({ method: 'get', url: '/campaigns/abc/tv-link/?refresh=1' })).toBe(false);
+  });
+
   test('never treats mutations as offline-cacheable', () => {
     expect(isCacheableOfflineGet({ method: 'post', url: '/campaigns/abc/quests' })).toBe(false);
     expect(isCacheableOfflineGet({ method: 'put', url: '/campaigns/abc/quests/q1' })).toBe(false);
