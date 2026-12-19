@@ -91,6 +91,11 @@ class Collection:
         self.rows = [row for row in self.rows if not matches(row, query)]
         return SimpleNamespace(deleted_count=previous - len(self.rows))
 
+    async def find_one_and_update(self, query, update):
+        previous = await self.find_one(query)
+        await self.update_one(query, update)
+        return previous
+
     async def update_one(self, query, update):
         for row in self.rows:
             if matches(row, query):
@@ -295,6 +300,106 @@ class PlayerWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.db.campaign_members.rows[0]['status'] = 'removed'
         result = await invites.get_joined_campaigns('player')
         self.assertEqual(result, [])
+
+    def setup_invite_caller(self):
+        self.db.users = Collection([{'username': 'new', '_id': 'new-account'}])
+        self.db.custom_rulesets.rows.append({'id': 'restricted', 'shared_campaigns': ['c1']})
+        self.db.player_characters.rows.append({'id': 'new-hero', 'user_id': 'new', 'name': 'Ranger'})
+
+    async def test_disabled_invites_are_rejected_without_reserving_a_membership(self):
+        self.setup_invite_caller()
+        self.db.campaigns.rows[0]['join_code_enabled'] = False
+        with self.assertRaises(HTTPException) as error:
+            await campaigns.join_campaign_by_invite('ABC123', 'new')
+        self.assertEqual(error.exception.status_code, 403)
+        self.assertIsNone(await self.db.campaign_members.find_one({'user_id': 'new'}))
+        self.assertEqual(self.db.campaign_invites.rows[0].get('uses', 0), 0)
+
+    async def test_invite_links_wait_for_approval_before_campaign_access_or_rule_sharing(self):
+        self.setup_invite_caller()
+        with patch.object(campaigns.ws_manager, 'send_to_user') as notify:
+            result = await campaigns.join_campaign_by_invite('ABC123', 'new')
+        self.assertEqual(result['status'], 'pending')
+        self.assertEqual(result['shared_rulesets'], [])
+        self.assertNotIn('joined', result['message'].lower())
+        notify.assert_not_called()
+        member = await self.db.campaign_members.find_one({'user_id': 'new'})
+        self.assertEqual(member['status'], 'pending')
+        self.assertEqual(member['shared_rulesets'], [])
+        self.db.campaigns.rows[0]['description'] = 'Player-only information'
+        listing = await invites.get_joined_campaigns('new')
+        self.assertEqual(listing[0]['member_status'], 'pending')
+        self.assertEqual(listing[0]['name'], 'Test table')
+        self.assertNotIn('description', listing[0])
+        self.assertNotIn('environment', listing[0])
+        self.assertEqual(self.db.campaign_invites.rows[0]['uses'], 1)
+        with self.assertRaises(HTTPException) as error:
+            await players.get_player_campaign('c1', 'new')
+        self.assertEqual(error.exception.status_code, 403)
+        await invites.update_campaign_member_status('c1', member['id'], {'status': 'active'}, 'gm')
+        self.assertEqual((await players.get_player_campaign('c1', 'new'))['name'], 'Test table')
+
+    async def test_explicit_auto_accept_preserves_invite_links_and_initial_character_selection(self):
+        self.setup_invite_caller()
+        self.db.campaigns.rows[0]['join_mode'] = 'auto_accept'
+        with patch.object(campaigns.ws_manager, 'send_to_user') as notify:
+            result = await campaigns.join_campaign_by_invite('ABC123', 'new')
+        self.assertEqual(result['status'], 'active')
+        self.assertEqual(set(result['shared_rulesets']), {'rules-1', 'restricted'})
+        notify.assert_awaited_once()
+        await characters.link_character_to_campaign('new-hero', {'campaign_id': 'c1'}, 'new')
+        member = await self.db.campaign_members.find_one({'user_id': 'new'})
+        self.assertEqual(member['character_id'], 'new-hero')
+
+    async def test_direct_character_link_cannot_replace_an_approved_or_released_character(self):
+        self.db.player_characters.rows.append({'id': 'next', 'user_id': 'player', 'campaign_id': 'c2'})
+        for released in (False, True):
+            with self.subTest(released=released):
+                if released:
+                    self.db.campaign_members.rows[0].update({'released_character_id': 'p1', 'character_id': None})
+                with self.assertRaises(HTTPException) as error:
+                    await characters.link_character_to_campaign('next', {'campaign_id': 'c1'}, 'player')
+                self.assertEqual(error.exception.status_code, 409)
+                self.assertEqual(self.db.player_characters.rows[-1]['campaign_id'], 'c2')
+
+    async def test_direct_link_preserves_gm_party_and_pending_offers(self):
+        self.db.player_characters.rows.append({'id': 'gm-hero', 'user_id': 'gm', 'prepared_for_campaign_id': 'c1'})
+        with self.assertRaises(HTTPException) as error:
+            await characters.link_character_to_campaign('gm-hero', {'campaign_id': 'c1'}, 'gm')
+        self.assertEqual(error.exception.status_code, 409)
+        self.db.player_characters.rows[-1]['prepared_for_campaign_id'] = None
+        await characters.link_character_to_campaign('gm-hero', {'campaign_id': 'c1'}, 'gm')
+        self.assertEqual(self.db.player_characters.rows[-1]['campaign_id'], 'c1')
+        self.assertIsNone(await self.db.campaign_members.find_one({'user_id': 'gm'}))
+
+    async def test_direct_link_keeps_the_old_roster_if_the_sheet_changed(self):
+        self.setup_invite_caller()
+        self.db.campaign_members.rows.append({'user_id': 'new', 'campaign_id': 'c1', 'status': 'active'})
+        with patch.object(self.db.player_characters, 'update_one', return_value=SimpleNamespace(matched_count=0)):
+            with self.assertRaises(HTTPException) as error:
+                await characters.link_character_to_campaign('new-hero', {'campaign_id': 'c1'}, 'new')
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIsNone(self.db.campaign_members.rows[-1].get('character_id'))
+
+    async def test_direct_link_requires_a_string_campaign_id(self):
+        with self.assertRaises(HTTPException) as error:
+            await characters.link_character_to_campaign('p1', {'campaign_id': ['c1']}, 'player')
+        self.assertEqual(error.exception.status_code, 400)
+
+    async def test_malformed_or_expired_dates_fail_closed_on_all_join_paths(self):
+        self.setup_invite_caller()
+        for expiry in ('2000-01-01T00:00:00', 'invalid-date', 1234):
+            self.db.campaign_invites.rows[0]['expires_at'] = expiry
+            for route, arg in (
+                (campaigns.join_campaign_by_invite, 'ABC123'),
+                (invites.preview_campaign_by_code, {'join_code': 'ABC123'}),
+                (invites.join_campaign_by_code, {'join_code': 'ABC123', 'character_id': 'new-hero'}),
+            ):
+                with self.subTest(expiry=expiry, route=route.__name__):
+                    with self.assertRaises(HTTPException) as error:
+                        await route(arg, 'new')
+                    self.assertEqual(error.exception.status_code, 400)
+        self.assertIsNone(await self.db.campaign_members.find_one({'user_id': 'new'}))
 
     async def test_reusing_join_code_keeps_existing_live_membership_status_in_sync(self):
         self.db.campaign_members.rows[0].update({'id': 'm1', 'status': 'active'})

@@ -84,10 +84,6 @@ RATE_LIMITS = [
     ("/api/account/change-password", 8, 60 * 60),
     ("/api/account/update", 10, 60 * 60),
     ("/api/account", 3, 60 * 60),
-    # Join codes are short: limit tries so codes (and the characters a GM has
-    # prepared) cannot be found by guessing.
-    ("/api/campaign-invites/preview", 30, 15 * 60),
-    ("/api/campaign-invites/join", 30, 15 * 60),
     # The TV link is read without signing in: limit lookups so codes cannot
     # be guessed. A TV polls every 2.5s (24 a minute), well under this.
     ("/api/tv/", 120, 60),
@@ -102,7 +98,12 @@ RATE_LIMITS = [
 
 # Exact path + method rules for routes whose read method must stay unlimited.
 # The frontend maps /account/update and /account/delete onto these.
+JOIN_LIMIT = ("/api/campaign-invites/join", 30, 15 * 60)
 METHOD_RATE_LIMITS = {
+    # Match the join action exactly. Reading /joined/list must never spend
+    # the allowance for trying a code.
+    ("POST", "/api/campaign-invites/join"): JOIN_LIMIT,
+    ("POST", "/api/campaign-invites/preview"): ("/api/campaign-invites/preview", 30, 15 * 60),
     ("PATCH", "/api/auth/me"): ("/api/auth/me:update", 10, 60 * 60),
     ("DELETE", "/api/auth/me"): ("/api/auth/me:delete", 3, 60 * 60),
     # Avoid high-volume privacy request submissions.
@@ -121,6 +122,8 @@ ANONYMOUS_PREFIXES = (
 
 
 def match_rule(method: str, path: str) -> Optional[Tuple[str, int, int]]:
+    if method.upper() == "POST" and path.startswith("/api/campaigns/join/"):
+        return JOIN_LIMIT
     exact = METHOD_RATE_LIMITS.get((method.upper(), path.rstrip("/") or "/"))
     if exact:
         return exact

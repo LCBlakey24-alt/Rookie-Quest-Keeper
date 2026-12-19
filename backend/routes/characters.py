@@ -2,7 +2,7 @@
 import re
 from fastapi import APIRouter, HTTPException, Depends, status, Request
 from config import db, HIT_DICE, get_subclass_unlock_level
-from utils.character_campaign_link import release_character_from_other_campaigns
+from utils.character_campaign_link import ACTIVE_LINK_STATUSES, release_character_from_other_campaigns
 from utils.auth import get_current_user, verify_campaign_membership
 from data.spell_slot_rules import spell_slots_for_class_mix
 from models import (
@@ -654,29 +654,50 @@ async def multiclass_character(character_id: str, level_up: LevelUpRequest, user
 @router.post("/characters/{character_id}/join-campaign")
 async def link_character_to_campaign(character_id: str, join_data: Dict[str, Any], username: str = Depends(get_current_user)):
     """Link a character to a campaign by direct campaign id. Join-code support lives on campaign routes."""
-    await get_owned_character(character_id, username)
+    character = await get_owned_character(character_id, username)
     campaign_id = join_data.get('campaign_id')
-    if not campaign_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="campaign_id is required")
-    await verify_campaign_membership(campaign_id, username)
-    now = datetime.now(timezone.utc).isoformat()
-    # The character now belongs here: release it from any other campaign's roster.
-    await release_character_from_other_campaigns(db, character_id, campaign_id)
-    await db.player_characters.update_one(
-        {'id': character_id, 'user_id': username},
-        {'$set': {'campaign_id': campaign_id, 'updated_at': now}},
-    )
+    if not isinstance(campaign_id, str) or not campaign_id.strip():
+        raise HTTPException(status_code=400, detail="campaign_id is required")
+    campaign = await verify_campaign_membership(campaign_id, username)
+    if character.get('claim_pending_by') or character.get('prepared_for_campaign_id'):
+        raise HTTPException(status_code=409, detail="Withdraw the character offer before linking it.")
 
-    # The live party is built from member records, so setting campaign_id
-    # alone linked the character everywhere except the one place the GM
-    # looks during a session. verify_campaign_membership above has already
-    # established that this user belongs here, so this points their
-    # existing membership at the character rather than creating one, and
-    # cannot add anybody to a campaign they were not already in.
-    await db.campaign_members.update_one(
-        {'campaign_id': campaign_id, 'user_id': username},
-        {'$set': {'character_id': character_id, 'updated_at': now}},
+    now = datetime.now(timezone.utc).isoformat()
+    previous = None
+    if campaign.get('dm_user_id') != username:
+        # This route attaches the first character to an approved membership.
+        # Replacements must follow the GM's approval flow. Claim the empty
+        # pointer conditionally so two tabs cannot each attach a character.
+        previous = await db.campaign_members.find_one_and_update(
+            {'campaign_id': campaign_id, 'user_id': username,
+             'status': {'$in': ACTIVE_LINK_STATUSES},
+             'character_id': {'$in': [None, character_id]},
+             'released_character_id': {'$in': [None, character_id]}},
+            {'$set': {'character_id': character_id, 'released_character_id': None, 'updated_at': now}},
+        )
+        if previous is None:
+            # A pre-membership sheet is already linked. Don't create a new
+            # membership or change the status of an inactive character.
+            if character.get('campaign_id') == campaign_id and character.get('campaign_join_status') in ACTIVE_LINK_STATUSES:
+                return {"message": "Character already linked", "campaign_id": campaign_id}
+            raise HTTPException(status_code=409, detail="Use the campaign join code to request a different character.")
+
+    linked = await db.player_characters.update_one(
+        {'id': character_id, 'user_id': username, 'campaign_id': character.get('campaign_id'),
+         'prepared_for_campaign_id': None, 'claim_pending_by': None},
+        {'$set': {'campaign_id': campaign_id, 'campaign_name': campaign.get('name', ''),
+                  'campaign_join_status': 'active', 'updated_at': now}},
     )
+    if not linked.matched_count:
+        if previous is not None:
+            # The sheet moved before the write. Restore only our reservation,
+            # leaving any newer GM decision or re-link untouched.
+            await db.campaign_members.update_one(
+                {'campaign_id': campaign_id, 'user_id': username, 'character_id': character_id, 'updated_at': now},
+                {'$set': {key: previous.get(key) for key in ('character_id', 'released_character_id', 'updated_at')}},
+            )
+        raise HTTPException(status_code=409, detail="Character changed. Refresh before linking again.")
+    await release_character_from_other_campaigns(db, character_id, campaign_id)
     return {"message": "Character linked to campaign", "campaign_id": campaign_id}
 
 

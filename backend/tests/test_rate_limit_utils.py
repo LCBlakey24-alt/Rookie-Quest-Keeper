@@ -161,3 +161,8 @@ def test_join_code_lookups_are_rate_limited():
     from utils.rate_limit import match_rule
     assert match_rule('POST', '/api/campaign-invites/preview')[1:] == (30, 15 * 60)
     assert match_rule('POST', '/api/campaign-invites/join')[1:] == (30, 15 * 60)
+
+
+def test_legacy_invite_uses_the_same_limit_and_reading_joined_campaigns_does_not_spend_it():
+    assert match_rule('POST', '/api/campaigns/join/ABC123') == match_rule('POST', '/api/campaign-invites/join')
+    assert match_rule('GET', '/api/campaign-invites/joined/list') is None
