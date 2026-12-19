@@ -1,19 +1,19 @@
 import asyncio
 import importlib.util
+import os
+import secrets
 import sys
-import types
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.modules.setdefault('config', types.SimpleNamespace(db=None))
-sys.modules.setdefault('utils', types.ModuleType('utils'))
-sys.modules.setdefault('utils.auth', types.SimpleNamespace(get_current_user=lambda: None, verify_campaign_ownership=None))
+os.environ.setdefault('MONGO_URL', 'mongodb://localhost:27017')
+os.environ.setdefault('DB_NAME', 'test')
+os.environ.setdefault('JWT_SECRET_KEY', secrets.token_hex(32))
+os.environ.setdefault('APP_URL', 'http://localhost:3000')
+os.environ.setdefault('CORS_ORIGINS', 'http://localhost:3000')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-util_spec = importlib.util.spec_from_file_location('live_party_utils_under_test', Path(__file__).resolve().parents[1] / 'utils' / 'live_party.py')
-live_party_utils = importlib.util.module_from_spec(util_spec)
-assert util_spec and util_spec.loader
-util_spec.loader.exec_module(live_party_utils)
-sys.modules['utils.live_party'] = live_party_utils
+from utils import live_party as live_party_utils  # noqa: E402
 
 spec = importlib.util.spec_from_file_location('live_party_under_test', Path(__file__).resolve().parents[1] / 'routes' / 'live_party.py')
 live_party = importlib.util.module_from_spec(spec)
@@ -203,6 +203,22 @@ def test_characters_linked_without_a_member_pointer_still_reach_the_party():
     assert rowan['ac'] == 15
     assert rowan['source'] == 'character'
     assert all(row['name'] != 'Other Campaign' for row in rows)
+
+
+def test_an_active_account_does_not_bring_inactive_characters_back_into_play():
+    database = SimpleNamespace(
+        campaigns=_Collection([{'id': 'camp', 'dm_user_id': 'gm'}]),
+        campaign_members=_Collection([{'campaign_id': 'camp', 'user_id': 'hero', 'status': 'active',
+                                       'character_id': 'stale'}]),
+        player_characters=_Collection([
+            {'id': 'stale', 'campaign_id': 'camp', 'user_id': 'hero', 'campaign_join_status': 'removed'},
+            {'id': 'old', 'campaign_id': 'camp', 'user_id': 'hero', 'campaign_join_status': 'retired'},
+            {'id': 'new', 'campaign_id': 'camp', 'user_id': 'hero', 'name': 'Current'},
+        ]),
+        players=_Collection([]),
+    )
+    rows = asyncio.run(live_party.build_live_party_rows('camp', database))
+    assert [row['name'] for row in rows] == ['Current']
 
 
 def test_repairing_the_link_does_not_bypass_approval():

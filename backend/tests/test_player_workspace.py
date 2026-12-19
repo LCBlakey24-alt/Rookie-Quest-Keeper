@@ -245,6 +245,46 @@ class PlayerWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         result = await players.get_player_campaign('c1', 'player')
         self.assertEqual(result['name'], 'Test table')
 
+    async def test_link_without_membership_requires_an_active_or_legacy_character(self):
+        self.db.campaign_members.rows = []
+        sheet = self.db.player_characters.rows[0]
+        for state in ('pending', 'removed', 'dead', 'retired', 'unknown', ''):
+            with self.subTest(state=state):
+                sheet['campaign_join_status'] = state
+                with self.assertRaises(HTTPException) as error:
+                    await players.get_player_campaign('c1', 'player')
+                self.assertEqual(error.exception.status_code, 403)
+
+        # An old sheet must not hide a second, active character for the same owner.
+        self.db.player_characters.rows.append({**sheet, 'id': 'next', 'campaign_join_status': 'active'})
+        result = await players.get_player_campaign('c1', 'player')
+        self.assertEqual({row['id'] for row in result['party']}, {'next', 'legacy'})
+
+    async def test_player_party_excludes_inactive_sheets_and_stale_membership_links(self):
+        self.db.player_characters.rows.extend([
+            {'id': 'pending', 'campaign_id': 'c1', 'user_id': 'new', 'campaign_join_status': 'pending'},
+            {'id': 'stale', 'campaign_id': 'c1', 'user_id': 'gone', 'campaign_join_status': 'active'},
+            {'id': 'legacy-link', 'campaign_id': 'c1', 'user_id': 'early', 'campaign_join_status': None},
+        ])
+        self.db.campaign_members.rows.extend([
+            {'campaign_id': 'c1', 'user_id': 'gone', 'status': 'removed'},
+            {'campaign_id': 'c2', 'user_id': 'early', 'status': 'removed'},
+        ])
+        result = await players.get_player_campaign('c1', 'player')
+        self.assertEqual({row['id'] for row in result['party']}, {'p1', 'legacy', 'legacy-link'})
+        self.assertNotIn('user_id', str(result))
+        self.assertNotIn('campaign_join_status', str(result))
+
+    async def test_member_directory_keeps_pending_accounts_and_internal_fields_for_gm_only(self):
+        self.db.users = Collection([{'username': 'gm'}])
+        self.db.campaign_members.rows[0]['shared_rulesets'] = ['private']
+        self.db.campaign_members.rows.append({'user_id': 'waiting', 'status': 'pending', 'campaign_id': 'c1'})
+        view = await campaigns.get_campaign_members('c1', 'player')
+        self.assertEqual([row['user_id'] for row in view['members']], ['player'])
+        self.assertNotIn('shared_rulesets', view['members'][0])
+        gm = await campaigns.get_campaign_members('c1', 'gm')
+        self.assertEqual(len(gm['members']), 2)
+
     async def test_joined_campaigns_do_not_return_gm_documents(self):
         result = await invites.get_joined_campaigns('player')
         self.assertEqual(result[0]['character_id'], 'p1')
