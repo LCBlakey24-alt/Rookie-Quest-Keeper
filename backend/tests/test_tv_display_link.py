@@ -65,10 +65,22 @@ class Collection:
         return Cursor([{k: d[k] for k in fields if k in d} if fields else copy.deepcopy(d) for d in found])
 
     async def insert_one(self, doc):
+        from pymongo.errors import DuplicateKeyError
+        if '_id' in doc and any(d.get('_id') == doc['_id'] for d in self.docs):
+            raise DuplicateKeyError('Duplicate test link')
         self.docs.append(copy.deepcopy(doc))
 
+    async def replace_one(self, query, replacement):
+        for index, doc in enumerate(self.docs):
+            if self._match(doc, query):
+                self.docs[index] = {'_id': doc['_id'], **copy.deepcopy(replacement)}
+                return SimpleNamespace(matched_count=1)
+        return SimpleNamespace(matched_count=0)
+
     async def delete_many(self, query):
+        before = len(self.docs)
         self.docs = [d for d in self.docs if not self._match(d, query)]
+        return SimpleNamespace(deleted_count=before - len(self.docs))
 
 
 @pytest.fixture
@@ -131,6 +143,40 @@ def test_tv_does_not_serve_leftover_state_after_the_campaign_is_gone(db):
     with pytest.raises(HTTPException) as error:
         run(tv.tv_display_state(code))
     assert error.value.status_code == 404
+
+
+def test_failed_rotation_leaves_the_existing_link_live(db, monkeypatch):
+    first = run(tv.reset_tv_link('camp', username='gm'))['code']
+
+    async def unavailable(*args, **kwargs):
+        raise RuntimeError('Store unavailable')
+
+    monkeypatch.setattr(tv, '_new_code', unavailable)
+    with pytest.raises(RuntimeError):
+        run(tv.reset_tv_link('camp', username='gm'))
+    assert run(tv.tv_display_state(first))['campaign_name'] == 'Synthetic One'
+
+
+def test_stale_tab_cannot_reset_or_disable_a_newer_code(db):
+    first = run(tv.reset_tv_link('camp', username='gm', change={'expected_code': None}))['code']
+    second = run(tv.reset_tv_link('camp', username='gm', change={'expected_code': first}))['code']
+    for action, previous in ((tv.reset_tv_link, None), (tv.reset_tv_link, first), (tv.disable_tv_link, first)):
+        with pytest.raises(HTTPException) as error:
+            run(action('camp', username='gm', change={'expected_code': previous}))
+        assert error.value.status_code == 409
+        assert run(tv.get_tv_link('camp', username='gm'))['code'] == second
+    run(tv.disable_tv_link('camp', username='gm', change={'expected_code': second}))
+    assert run(tv.get_tv_link('camp', username='gm')) == {'code': None}
+
+
+def test_in_place_rotation_replaces_legacy_link_and_removes_any_old_receipt(db):
+    db.tv_display_links.docs.append({'_id': 'old', 'code': 'ABCDEFGH', 'campaign_id': 'camp',
+                                      'last_receipt': {'sync_id': 'old'}})
+    result = run(tv.reset_tv_link('camp', username='gm', change={'expected_code': 'ABCDEFGH'}))
+    assert result['code'] != 'ABCDEFGH'
+    assert len(db.tv_display_links.docs) == 1
+    assert db.tv_display_links.docs[0]['_id'] == 'old'
+    assert 'last_receipt' not in db.tv_display_links.docs[0]
 
 
 def test_resetting_or_turning_off_stops_the_old_code(db):

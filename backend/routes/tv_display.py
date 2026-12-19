@@ -10,6 +10,7 @@ import secrets
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pymongo.errors import DuplicateKeyError
 
 from config import db
 from utils.auth import get_current_user, verify_campaign_ownership
@@ -41,10 +42,30 @@ async def _new_code() -> str:
     raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail='Could not make a TV code')
 
 
-async def _replace_link(campaign_id: str, username: str) -> dict:
-    await db.tv_display_links.delete_many({'campaign_id': campaign_id})
+def _changed():
+    return HTTPException(status_code=409, detail='The TV link changed. Check the current code before trying again.')
+
+
+async def _replace_link(campaign_id: str, username: str, change: dict | None) -> dict:
+    current = await db.tv_display_links.find_one({'campaign_id': campaign_id})
+    # Older clients omit the body. A new client explicitly sends null to make
+    # a first link, or the exact code it is asking to replace.
+    if change is not None and ('expected_code' not in change or change['expected_code'] != (current or {}).get('code')):
+        raise _changed()
     link = {'code': await _new_code(), 'campaign_id': campaign_id, 'created_by': username, 'created_at': _now()}
-    await db.tv_display_links.insert_one(dict(link))
+    if current is None:
+        # The built-in _id constraint also covers two simultaneous first
+        # requests. Existing ObjectId-based links keep their original _id.
+        try:
+            await db.tv_display_links.insert_one({'_id': f'tv:{campaign_id}', **link})
+        except DuplicateKeyError:
+            raise _changed() from None
+    else:
+        result = await db.tv_display_links.replace_one(
+            {'_id': current['_id'], 'campaign_id': campaign_id, 'code': current['code']}, link,
+        )
+        if not result.matched_count:
+            raise _changed()
     return link
 
 
@@ -60,16 +81,24 @@ async def get_tv_link(campaign_id: str, username: str = Depends(get_current_user
 
 
 @router.post('/campaigns/{campaign_id}/tv-link')
-async def reset_tv_link(campaign_id: str, username: str = Depends(get_current_user)):
+async def reset_tv_link(campaign_id: str, username: str = Depends(get_current_user), change: dict | None = None):
     """Make a new TV code. Any old code stops working."""
     await verify_campaign_ownership(campaign_id, username)
-    return _link_view(await _replace_link(campaign_id, username))
+    return _link_view(await _replace_link(campaign_id, username, change))
 
 
 @router.delete('/campaigns/{campaign_id}/tv-link')
-async def disable_tv_link(campaign_id: str, username: str = Depends(get_current_user)):
+async def disable_tv_link(campaign_id: str, username: str = Depends(get_current_user), change: dict | None = None):
     await verify_campaign_ownership(campaign_id, username)
-    await db.tv_display_links.delete_many({'campaign_id': campaign_id})
+    query = {'campaign_id': campaign_id}
+    if change is not None:
+        expected = change.get('expected_code')
+        if not isinstance(expected, str) or not expected:
+            raise _changed()
+        query['code'] = expected
+    result = await db.tv_display_links.delete_many(query)
+    if change is not None and not result.deleted_count:
+        raise _changed()
     return {'code': None}
 
 
