@@ -51,5 +51,5 @@ def pytest_collection_modifyitems(config, items):
         # Older smoke suites use the real requests library and require a live
         # backend URL/seeded data. Treat them as integration tests by default so
         # the local unit run stays deterministic.
-        if "integration" in item.keywords or "requests" in module_text:
+        if "integration" in item.keywords or ("requests" in module_text and "isolated" not in item.keywords):
             item.add_marker(skip_integration)
