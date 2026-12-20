@@ -10,6 +10,7 @@ jest.mock('@/lib/apiClient', () => ({
   default: { get: jest.fn() },
 }));
 jest.mock('@/lib/liveDisplayBus', () => ({
+  isOfflineResponse: () => false,
   currentDisplayAccount: () => 'synthetic-account',
   loadDisplayState: jest.fn(),
   subscribeDisplayState: () => () => {},
@@ -39,7 +40,7 @@ function renderTable(mapUrl, tokens = [
 describe('visible map token alignment', () => {
   beforeEach(() => {
     apiClient.get.mockReset();
-    apiClient.get.mockResolvedValue({ data: [] });
+    apiClient.get.mockResolvedValue({ data: { id: 'example', party: [] } });
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -58,9 +59,10 @@ describe('visible map token alignment', () => {
     renderTable('');
     expect(screen.getByTestId('virtual-table-combat-hud')).toBeInTheDocument();
     expect(screen.getByText('Battle map waiting')).toBeInTheDocument();
+    expect(apiClient.get).not.toHaveBeenCalled();
   });
 
-  test('a scene image can be retried without losing its public caption', () => {
+  test('a scene image can be retried without losing its public caption', async () => {
     loadDisplayState.mockReturnValue({
       mode: 'image',
       payload: { image_url: '/fixture-scene.png', title: 'Harbour', caption: 'At low tide' },
@@ -68,7 +70,7 @@ describe('visible map token alignment', () => {
     render(<MemoryRouter initialEntries={['/campaign/example/player-display']}>
       <Routes><Route path="/campaign/:campaignId/player-display" element={<PlayerDisplayPage />} /></Routes>
     </MemoryRouter>);
-    fireEvent.error(screen.getByRole('img', { name: 'Harbour' }));
+    fireEvent.error(await screen.findByRole('img', { name: 'Harbour' }));
     expect(screen.getByText('Scene image unavailable')).toBeVisible();
     expect(screen.getByText('At low tide')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Retry image' }));
@@ -151,7 +153,7 @@ describe('visible map token alignment', () => {
 describe('generic battlefield on the player display', () => {
   beforeEach(() => {
     apiClient.get.mockReset();
-    apiClient.get.mockResolvedValue({ data: [] });
+    apiClient.get.mockResolvedValue({ data: { id: 'example', party: [] } });
     jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, left: 0, top: 0, right: 960, bottom: 540, width: 960, height: 540,
     });

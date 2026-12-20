@@ -139,11 +139,16 @@ test('Player Display shows no app buttons, and Fullscreen never covers its secur
     }
     window.WebSocket = QuietWebSocket as unknown as typeof WebSocket;
   }, syntheticDisplayToken);
+  let denied = false;
   await page.route('**/api/**', route => {
     const url = route.request().url();
     if (url.endsWith('/auth/me')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"username":"responsive-display-user"}' });
-    if (url.endsWith('/display-state')) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"detail":"Forbidden"}' });
-    if (url.endsWith('/players')) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"detail":"Synthetic party outage"}' });
+    if (url.endsWith('/display-state') && denied) return route.fulfill({ status: 403, json: { detail: 'Forbidden' } });
+    if (url.endsWith('/display-state')) return route.fulfill({ json: {
+      campaign_id: 'responsive-campaign', mode: 'title', payload: { title: 'Synthetic scene' },
+      updated_at: '2026-12-01T00:00:00Z', sync_id: 'synthetic-scene',
+    } });
+    if (url.endsWith('/player/campaign/responsive-campaign')) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"detail":"Synthetic party outage"}' });
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
 
@@ -155,7 +160,7 @@ test('Player Display shows no app buttons, and Fullscreen never covers its secur
   const syncStatus = page.getByTestId('player-display-sync-status');
   const feedback = page.getByTestId('global-feedback-btn');
   const dice = page.locator('.rq-floating-dice');
-  await expect(syncStatus).toContainText('No access');
+  await expect(syncStatus).toContainText('Synced');
   await expect(warning).toBeVisible();
   await expect(footerContext).toBeVisible();
   // The TV is for the whole table: Rook, dice and Feedback stay off it.
@@ -165,6 +170,13 @@ test('Player Display shows no app buttons, and Fullscreen never covers its secur
   const [fullscreenBox, warningBox] = await Promise.all([fullscreen.boundingBox(), warning.boundingBox()]);
   expect(await fullscreen.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   expect(rectanglesOverlap(fullscreenBox, warningBox), 'Fullscreen covered the party-sync warning').toBe(false);
+  await assertFitsViewport(page, 1024);
+
+  denied = true;
+  await page.reload();
+  await expect(syncStatus).toContainText('No access');
+  await expect(display.getByText('Synthetic scene')).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
   await assertFitsViewport(page, 1024);
 });
 

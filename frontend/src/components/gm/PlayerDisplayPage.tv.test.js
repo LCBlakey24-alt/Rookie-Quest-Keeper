@@ -15,7 +15,11 @@ test('the TV link reads the public display by code, with no sign-in', async () =
   render(<MemoryRouter><PlayerDisplayPage tvCode="ABCD2345" /></MemoryRouter>);
   expect(await screen.findByText('The Gilded Anchor')).toBeInTheDocument();
   expect(apiClient.post).toHaveBeenCalledWith('/tv/display-state', { code: 'ABCD2345' });
-  expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining('/campaigns/'));
+  expect(apiClient.get).not.toHaveBeenCalled();
+  const roster = screen.getByTestId('standing-tv-party-sidebar');
+  expect(roster).toHaveTextContent('Synthetic Ranger');
+  expect(roster).toHaveTextContent('Lv 3');
+  expect(roster).not.toHaveTextContent(/HP|AC|INIT|0\/0/);
 });
 
 test('a code that is no longer active shows a clear notice', async () => {
