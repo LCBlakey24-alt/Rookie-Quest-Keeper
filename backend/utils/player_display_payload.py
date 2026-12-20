@@ -230,7 +230,6 @@ def public_display_state(state: Dict[str, Any]) -> Dict[str, Any]:
     return {
         **{key: state[key] for key in (
             'campaign_id', 'sync_id', 'sequence', 'updated_at',
-            'updated_by', 'delivery_ack', 'source_tab',
         ) if key in state},
         'mode': mode,
         'payload': {} if unsupported_legacy_mode else sanitize_player_display_payload(mode, state.get('payload')),

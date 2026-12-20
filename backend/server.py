@@ -54,7 +54,9 @@ app.add_middleware(
 @app.exception_handler(PyMongoError)
 async def database_unavailable_handler(request: Request, exc: PyMongoError):
     """Keep infrastructure failures distinct from bad credentials/user errors."""
-    logger.warning("Database unavailable while handling %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    # A legacy TV or invitation path can contain a live bearer code.
+    route = getattr(request.scope.get("route"), "path", "unmatched route")
+    logger.warning("Database unavailable while handling %s %s: %s", request.method, route, type(exc).__name__)
     return JSONResponse(
         status_code=503,
         content={
