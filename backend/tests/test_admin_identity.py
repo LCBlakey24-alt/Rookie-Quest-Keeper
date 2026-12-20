@@ -96,7 +96,8 @@ def configured():
 
 def with_users(docs):
     users = FakeUsers(docs)
-    return users, patch.object(admin_identity, 'db', SimpleNamespace(users=users))
+    library = SimpleNamespace(find_one=AsyncMock(return_value=None))
+    return users, patch.object(admin_identity, 'db', SimpleNamespace(users=users, rule_systems=library))
 
 
 def test_admin_and_reserved_names_match_in_any_case(configured):
@@ -225,3 +226,52 @@ def test_register_accepts_a_new_name(configured):
         result = run(auth_routes.register(UserRegister(username='NewRook', email='new-rook@example.com', password='long-enough-1', adult_self_attested=True)))
     assert result.username == 'NewRook'
     users.insert_one.assert_awaited_once()
+
+
+def test_rules_still_bound_to_a_handle_prevent_password_and_google_reassignment(configured):
+    import secrets
+    from models import UserRegister
+    from routes import auth, auth_login_fast as google
+
+    users = SimpleNamespace(find_one=AsyncMock(return_value=None), insert_one=AsyncMock())
+    library = SimpleNamespace(find_one=AsyncMock(return_value={'_id': 'retained'}))
+    fixture = SimpleNamespace(users=users, rule_systems=library)
+    with patch.object(admin_identity, 'db', fixture), patch.object(auth, 'db', fixture), \
+         patch.object(google, 'db', fixture), patch.object(auth, 'require_signups_enabled', AsyncMock()), \
+         patch.object(auth, 'hash_password', return_value='unused'), \
+         patch.object(google, 'require_signups_enabled', AsyncMock()), \
+         patch.object(google, 'GOOGLE_CLIENT_ID', 'test'), \
+         patch.object(google, 'verify_google_credential', return_value={
+             'email': 'person@example.com', 'email_verified': True, 'sub': 'synthetic-subject',
+         }):
+        with pytest.raises(HTTPException) as rejected:
+            run(auth.register(UserRegister(username='oldtable', email='fresh@example.com',
+                                           password=secrets.token_urlsafe(20), adult_self_attested=True)))
+        assert rejected.value.detail == admin_identity.USERNAME_UNAVAILABLE
+        with pytest.raises(HTTPException) as rejected:
+            run(google.login_google(google.GoogleLoginRequest(
+                credential=secrets.token_urlsafe(20), username='OldTable', adult_self_attested=True,
+            )))
+        assert rejected.value.detail == admin_identity.USERNAME_UNAVAILABLE
+        users.insert_one.assert_not_awaited()
+        assert library.find_one.await_count == 2
+        assert library.find_one.await_args.args == (
+            {'owner_id': {'$regex': '^OldTable$', '$options': 'i'}}, {'_id': 1},
+        )
+
+
+def test_automatic_name_moves_past_a_retained_library(configured):
+    import secrets
+    from models import UserRegister
+    from routes import auth
+
+    users = SimpleNamespace(find_one=AsyncMock(return_value=None), insert_one=AsyncMock())
+    library = SimpleNamespace(find_one=AsyncMock(side_effect=[{'_id': 'retained'}, None]))
+    fixture = SimpleNamespace(users=users, rule_systems=library)
+    with patch.object(admin_identity, 'db', fixture), patch.object(auth, 'db', fixture), \
+         patch.object(auth, 'require_signups_enabled', AsyncMock()), \
+         patch.object(auth, 'hash_password', return_value='unused'):
+        result = run(auth.register(UserRegister(email='person@example.com', password=secrets.token_urlsafe(20),
+                                                adult_self_attested=True)))
+        assert result.username == 'person2'
+        users.insert_one.assert_awaited_once()
