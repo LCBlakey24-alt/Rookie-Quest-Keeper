@@ -16,7 +16,6 @@ import { installSafeToasts } from "@/utils/safeToast";
 import { registerPwaServiceWorker } from "@/pwa/registerServiceWorker";
 import { installQueuedCombatPartyOverlay } from "@/offline/queuedCombatPartyOverlay";
 import { installRookAiConsentGate } from "@/privacy/rookAiConsent";
-import { installAccountDeletionLocalCleanup } from "@/privacy/accountDeletionCleanup";
 import { installStaleAssetRecovery } from "@/utils/staleAssetRecovery";
 import { isLocalPreview } from '@/preview/previewMode';
 import { installQueuedRollSync } from '@/lib/sessionRollStats';
@@ -48,7 +47,6 @@ if (!isLocalPreview()) {
   installRookAiConsentGate();
   installQueuedRollSync();
 }
-installAccountDeletionLocalCleanup();
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(

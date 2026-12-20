@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { API_BASE } from '@/lib/api';
-import { clearAuthToken, getAuthToken } from '@/lib/auth';
+import { clearAuthToken, getAuthToken, sessionSubject } from '@/lib/auth';
 
 import { formatApiErrorDetail } from '@/lib/apiErrors';
 import { isLocalPreview } from '@/preview/previewMode';
@@ -139,11 +139,6 @@ function warmBackend({ retry = false } = {}) {
   });
 }
 
-function isAuthProbeNetworkFailure(error) {
-  const url = String(error?.config?.url || '');
-  return url === '/auth/me' && !error?.response;
-}
-
 function isLoginNetworkFailure(error) {
   return String(error?.config?.url || '') === '/auth/login' && !error?.response;
 }
@@ -193,6 +188,12 @@ apiClient.interceptors.request.use(async (incomingConfig) => {
     }
   }
   const token = getAuthToken();
+  if (config.rqkExpectedAccount !== undefined && (!config.rqkExpectedAccount
+      || sessionSubject(token) !== config.rqkExpectedAccount)) {
+    const error = new Error('The signed-in account changed before dispatch.');
+    error.rqkAuthScopeChanged = true;
+    throw error;
+  }
   if (token) config.headers.Authorization = `Bearer ${token}`;
 
   return config;
@@ -201,6 +202,15 @@ apiClient.interceptors.request.use(async (incomingConfig) => {
 apiClient.interceptors.response.use(
   async (response) => {
     if (isLocalPreview()) return response;
+
+    if (response.config?.rqkExpectedAccount) {
+      const token = getAuthToken();
+      if (!token || response.config.headers?.Authorization !== 'Bearer ' + token) {
+        const error = new Error('The session changed during the account request.');
+        error.rqkAuthScopeChanged = true;
+        throw error;
+      }
+    }
 
     // Guard the caller as well as the cache. A reply that belongs to the
     // previous session must not reach the next account's mounted screen.
@@ -221,18 +231,9 @@ apiClient.interceptors.response.use(
         : 'Could not reach the Rookie Quest Keeper server. Check your connection and try signing in again.';
     }
 
-    // /auth/me is an online validity probe, not the source of the local
-    // installed-app session. A network outage must not eject a player or GM
-    // from an already signed-in PWA/desktop shell. A real 401 still clears it.
-    if (isAuthProbeNetworkFailure(error)) {
-      return {
-        data: { offline: true },
-        status: 200,
-        statusText: 'Offline',
-        headers: {},
-        config: error.config,
-      };
-    }
+    // AppRoutes already preserves sign-in on a failed validity check.
+    // /auth/me also handles profile edits and deletion. Never synthesize
+    // a successful response on a network failure.
 
     // GET-only offline fallback. Mutations still fail normally: they will not
     // be queued until the dedicated sync/conflict layer is implemented. Import
@@ -251,7 +252,11 @@ apiClient.interceptors.response.use(
       }
     }
 
-    if (error?.response?.status === 401) {
+    // A wrong current password rejects the change without revoking the
+    // existing session. An expired session on this same route still signs out.
+    const incorrectPassword = error.config?.url === '/auth/change-password'
+      && error.response?.data?.detail === 'Current password is incorrect';
+    if (error?.response?.status === 401 && !incorrectPassword) {
       const authorization = error.config?.headers?.Authorization;
       const currentToken = getAuthToken();
       // Failed sign-in and late requests from an old account must not clear a

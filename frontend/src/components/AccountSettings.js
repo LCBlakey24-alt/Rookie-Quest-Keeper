@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import apiClient from '@/lib/apiClient';
-import { setAuthToken } from '@/lib/auth';
+import { getAuthToken, isAuthTokenExpired, sessionSubject, setAuthToken } from '@/lib/auth';
+import { clearDeletedAccountDeviceData } from '@/privacy/accountDeletionCleanup';
 import '@/styles/guildTokens.css';
 import {
   User, Mail, Lock, ArrowLeft, Save, Trash2, Shield,
@@ -15,7 +16,13 @@ import PrivacyRightsPanel from '@/components/privacy/PrivacyRightsPanel';
 import DiceRollerStylePicker from '@/components/dice3d/DiceRollerStylePicker';
 import DiceRollFlicker from '@/components/DiceRollFlicker';
 
-function AccountSettings({ username, onLogout, onUsernameChange }) {
+function confirmed(reply) {
+  if (reply?.status !== 200 || reply.rqkOffline || reply.headers?.['x-rqk-offline-cache'] === '1'
+    || !reply.data || reply.data.offline) throw new Error('Account response unconfirmed');
+  return reply.data;
+}
+
+function AccountSettings({ username, onLogout }) {
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   // A practice roll to see the chosen dice animation. Settings is not a
@@ -25,7 +32,6 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
   const [loading, setLoading] = useState(true);
   const [savingAction, setSavingAction] = useState('');
 
-  const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -44,82 +50,86 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
   const googleOnlyAccount = profile?.auth_provider === 'google' && profile?.password_login_enabled === false;
   const profileChanged = useMemo(() => newEmail.trim() !== profileEmail, [newEmail, profileEmail]);
 
-  useEffect(() => {
-    fetchProfile();
-  }, []);
+  const [attempt, setAttempt] = useState(0);
+  const pending = useRef(false);
+  const request = { rqkExpectedAccount: username };
 
-  const fetchProfile = async () => {
-    try {
-      setLoading(true);
-      const response = await apiClient.get('/account/profile');
-      setProfile(response.data);
-      setNewUsername(response.data.username || username || '');
-      setNewEmail(response.data.email || '');
-    } catch (error) {
-      toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Failed to load profile');
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setProfile(null);
+    apiClient.get('/account/profile', { rqkExpectedAccount: username }).then(reply => {
+      if (!active) return;
+      const data = confirmed(reply);
+      if (!username || data.username !== username
+        || (data.email != null && typeof data.email !== 'string')
+        || (data.auth_provider != null && typeof data.auth_provider !== 'string')
+        || (data.password_login_enabled != null && typeof data.password_login_enabled !== 'boolean')) {
+        throw new Error('Profile could not be verified');
+      }
+      setProfile(data);
+      setNewEmail(data.email || '');
+    }).catch(() => {
+      if (active) setProfile(null);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [username, attempt]);
+
+  // Hold a synchronous lock across confirmation and any device cleanup.
+  // Never apply a delayed result to another sign-in on a shared device.
+  const begin = action => {
+    const token = getAuthToken();
+    if (!profile || profile.username !== username || pending.current || !token || sessionSubject(token) !== username) return null;
+    pending.current = true;
+    setSavingAction(action);
+    return () => getAuthToken() === token;
+  };
+  const finish = () => {
+    pending.current = false;
+    setSavingAction('');
   };
 
-  const handleUpdateProfile = async (e) => {
-    e.preventDefault();
-
-    const updates = {};
-    if (newEmail.trim() !== profileEmail) updates.email = newEmail.trim();
-
-    if (Object.keys(updates).length === 0) {
-      toast.info('No changes to save');
-      return;
-    }
-
-    setSavingAction('profile');
+  const handleUpdateProfile = async event => {
+    event.preventDefault();
+    const email = newEmail.trim();
+    if (email === profileEmail) return;
+    const current = begin('profile');
+    if (!current) return;
     try {
-      const response = await apiClient.put('/account/update', updates);
-      const nextProfile = {
-        ...profile,
-        username: response.data.username || profile?.username || newUsername,
-        email: response.data.email || '',
-      };
-      setProfile(nextProfile);
-      setNewEmail(nextProfile.email || '');
-      if (response.data.username && response.data.username !== username) onUsernameChange?.(response.data.username);
+      const data = confirmed(await apiClient.put('/account/update', { email }, request));
+      if (!current()) return;
+      if (data.message !== 'Account updated successfully' || data.email !== (email.toLowerCase() || null)
+          || (data.username != null && data.username !== username)) throw new Error();
+      setProfile({ ...profile, email: data.email });
+      setNewEmail(data.email || '');
       toast.success('Profile updated successfully!');
     } catch (error) {
-      toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Failed to update profile');
+      if (current()) toast.error(error?.formattedDetail || 'Profile update unconfirmed. Your edit is still here. Check your connection and try again.');
     } finally {
-      setSavingAction('');
+      finish();
     }
   };
 
-  const handleChangePassword = async (e) => {
-    e.preventDefault();
+  const handleChangePassword = async event => {
+    event.preventDefault();
+    if (!currentPassword || !newPassword) return toast.error('Please fill in all password fields');
+    if (newPassword !== confirmPassword) return toast.error('New passwords do not match');
+    if (newPassword.length < 8) return toast.error('Password must be at least 8 characters');
 
-    if (!currentPassword || !newPassword) {
-      toast.error('Please fill in all password fields');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      toast.error('New passwords do not match');
-      return;
-    }
-
-    if (newPassword.length < 8) {
-      toast.error('Password must be at least 8 characters');
-      return;
-    }
-
-    setSavingAction('password');
+    const current = begin('password');
+    if (!current) return;
     try {
-      const response = await apiClient.post('/account/change-password', {
-        current_password: currentPassword,
-        new_password: newPassword,
-      });
-      // Changing the password signs out every other device; keep this one
-      // signed in with the fresh token the server returns.
-      if (response?.data?.token) setAuthToken(response.data.token);
-
+      const data = confirmed(await apiClient.post('/account/change-password', {
+        current_password: currentPassword, new_password: newPassword,
+      }, request));
+      if (!current()) return;
+      if (data.message !== 'Password changed successfully' || typeof data.token !== 'string'
+        || data.token === getAuthToken() || sessionSubject(data.token) !== username || isAuthTokenExpired(data.token)) {
+        throw new Error();
+      }
+      setAuthToken(data.token);
       toast.success('Password changed successfully!');
       setCurrentPassword('');
       setNewPassword('');
@@ -127,45 +137,51 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
       setShowCurrentPassword(false);
       setShowNewPassword(false);
     } catch (error) {
-      toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Failed to change password');
+      if (current()) toast.error(error?.formattedDetail || 'Password change unconfirmed. Check your sign-in before retrying.');
     } finally {
-      setSavingAction('');
+      finish();
     }
   };
 
   const handleSendPasswordSetup = async () => {
-    if (!profileEmail) {
-      toast.error('Add and save a recovery email first');
-      return;
-    }
-
-    setSavingAction('password-setup');
+    if (!profileEmail || profileChanged) return;
+    const current = begin('password-setup');
+    if (!current) return;
     try {
-      await apiClient.post('/auth/forgot-password', { email: profileEmail });
-      toast.success('Password setup email sent. Check your inbox for the reset link.');
+      const data = confirmed(await apiClient.post('/auth/forgot-password', { email: profileEmail }, request));
+      if (!current()) return;
+      if (data.message !== 'If an account exists with this email, a reset link will be sent') throw new Error();
+      toast.info('Setup link requested. Check your recovery inbox and spam folder.');
     } catch (error) {
-      toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Failed to send password setup email');
+      if (current()) toast.error(error?.formattedDetail || 'Could not confirm the password setup request.');
     } finally {
-      setSavingAction('');
+      finish();
     }
   };
 
   const handleDeleteAccount = async () => {
-    if (deleteConfirmText !== 'DELETE') {
-      toast.error('Please type DELETE to confirm');
+    if (deleteConfirmText !== 'DELETE' || !showDeleteConfirm) return;
+    const current = begin('delete');
+    if (!current) return;
+    try {
+      const data = confirmed(await apiClient.delete('/account/delete', request));
+      if (!current()) return;
+      if (data.message !== 'Account deleted' || data.username !== username || data.deleted?.users !== 1) throw new Error();
+    } catch {
+      if (current()) {
+        setDeleteConfirmText('');
+        toast.error('Account deletion unconfirmed. Check your account before trying again.');
+      }
+      finish();
       return;
     }
-
-    setSavingAction('delete');
-    try {
-      await apiClient.delete('/account/delete');
-      toast.success('Account deleted. Farewell, adventurer!');
-      onLogout();
-      navigate('/');
-    } catch (error) {
-      toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Failed to delete account');
-      setSavingAction('');
-    }
+    // A device storage problem cannot undo an acknowledged server deletion.
+    const cleared = await clearDeletedAccountDeviceData().catch(() => false);
+    if (!current()) return;
+    toast.success('Account deleted. Farewell, adventurer!');
+    if (!cleared) toast.info('Some offline data may remain on this device.');
+    onLogout();
+    navigate('/');
   };
 
   if (loading) return <AccountSettingsLoading />;
@@ -187,25 +203,32 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
           )}
         </div>
 
-        <section className="account-settings-panel" style={panelStyle} aria-busy={profileSaving ? 'true' : 'false'}>
-          <SectionHeader icon={User} title="Profile Information" />
-          <form onSubmit={handleUpdateProfile}>
-            <div style={{ display: 'grid', gap: '20px' }}>
-              <FieldLabel icon={User} text="Username" />
-              <Input type="text" value={newUsername} disabled readOnly placeholder="Username" data-testid="profile-username" />
-              <p style={helpTextStyle}>Usernames can’t be changed yet.</p>
+        {!profile ? (
+          <section className="account-settings-panel" style={panelStyle}>
+            <p role="alert">Could not load your profile. Check your connection and try again.</p>
+            <Button onClick={() => setAttempt(value => value + 1)} className="btn-outline" style={logoutButtonStyle}>Retry profile</Button>
+          </section>
+        ) : (
+          <section className="account-settings-panel" style={panelStyle} aria-busy={profileSaving ? 'true' : 'false'}>
+            <SectionHeader icon={User} title="Profile Information" />
+            <form onSubmit={handleUpdateProfile}>
+              <div style={{ display: 'grid', gap: '20px' }}>
+                <FieldLabel icon={User} text="Username" htmlFor="profile-username" />
+                <Input type="text" value={profile.username} disabled readOnly placeholder="Username" id="profile-username" data-testid="profile-username" />
+                <p style={helpTextStyle}>Usernames can’t be changed yet.</p>
 
-              <FieldLabel icon={Mail} text="Recovery Email (optional)" />
-              <Input type="email" value={newEmail} disabled={saving} onChange={(e) => setNewEmail(e.target.value)} placeholder="parent-or-guardian@email.com" data-testid="profile-email" />
-              <p style={helpTextStyle}>Used to reset your password if you forget it.</p>
+                <FieldLabel icon={Mail} text="Recovery Email (optional)" htmlFor="profile-email" />
+                <Input type="email" value={newEmail} disabled={saving} onChange={(e) => setNewEmail(e.target.value)} placeholder="you@example.com" id="profile-email" data-testid="profile-email" />
+                <p style={helpTextStyle}>Used to reset your password if you forget it.</p>
 
-              <Button type="submit" disabled={saving || !profileChanged} className="btn-primary account-settings-primary" style={busyButtonStyle(profileSaving, !profileChanged)} data-testid="save-profile-btn">
-                {profileSaving ? <RefreshCw size={16} style={spinStyle} /> : <Save size={16} />}
-                {profileSaving ? 'Saving profile…' : profileChanged ? 'Save profile changes' : 'Profile up to date'}
-              </Button>
-            </div>
-          </form>
-        </section>
+                <Button type="submit" disabled={saving || !profileChanged} className="btn-primary account-settings-primary" style={busyButtonStyle(profileSaving, !profileChanged)} data-testid="save-profile-btn">
+                  {profileSaving ? <RefreshCw size={16} style={spinStyle} /> : <Save size={16} />}
+                  {profileSaving ? 'Saving profile…' : profileChanged ? 'Save profile changes' : 'Profile up to date'}
+                </Button>
+              </div>
+            </form>
+          </section>
+        )}
 
         <section className="account-settings-panel" style={panelStyle} data-testid="dice-roller-settings">
           <SectionHeader icon={Dices} title="Dice roller" />
@@ -225,57 +248,59 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
           )}
         </section>
 
-        <section className="account-settings-panel" style={panelStyle} aria-busy={passwordSaving || passwordSetupSaving ? 'true' : 'false'}>
-          <SectionHeader icon={Shield} title={googleOnlyAccount ? "Password & Google Sign-in" : "Change Password"} />
-          {googleOnlyAccount ? (
-            <div style={{ display: 'grid', gap: '16px' }}>
-              <p style={helpTextStyle}>
-                This account signs in with Google, so there is no current Rookie Quest password to enter.
-                {profileEmail ? ' You can create a password by sending a secure setup link to your recovery email.' : ' Add and save a recovery email above if you also want to create a Rookie Quest password.'}
-              </p>
-              <Button
-                type="button"
-                onClick={handleSendPasswordSetup}
-                disabled={saving || !profileEmail}
-                className="btn-primary account-settings-primary"
-                style={busyButtonStyle(passwordSetupSaving, !profileEmail)}
-                data-testid="google-password-setup-btn"
-              >
-                {passwordSetupSaving ? <RefreshCw size={16} style={spinStyle} /> : <Mail size={16} />}
-                {passwordSetupSaving ? 'Sending setup email…' : profileEmail ? 'Email me a password setup link' : 'Add a recovery email first'}
-              </Button>
-            </div>
-          ) : (
-            <form onSubmit={handleChangePassword}>
-              <div style={{ display: 'grid', gap: '20px' }}>
-                <div>
-                  <FieldLabel icon={Lock} text="Current Password" />
-                  <PasswordInput value={currentPassword} setValue={setCurrentPassword} show={showCurrentPassword} setShow={setShowCurrentPassword} placeholder="Enter current password" testId="current-password" disabled={saving} />
-                </div>
-
-                <div>
-                  <FieldLabel icon={Lock} text="New Password" />
-                  <PasswordInput value={newPassword} setValue={setNewPassword} show={showNewPassword} setShow={setShowNewPassword} placeholder="Enter new password (min. 8 characters)" testId="new-password" disabled={saving} />
-                </div>
-
-                <div>
-                  <FieldLabel icon={CheckCircle} text="Confirm New Password" />
-                  <Input type="password" value={confirmPassword} disabled={saving} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm new password" data-testid="confirm-password" />
-                  {newPassword && confirmPassword && (
-                    <div style={{ marginTop: '8px', fontSize: '12px', color: newPassword === confirmPassword ? 'var(--rq-success, #2E8B57)' : 'var(--rq-danger, #C1121F)', fontWeight: 800 }}>
-                      {newPassword === confirmPassword ? '✓ Passwords match' : '✗ Passwords do not match'}
-                    </div>
-                  )}
-                </div>
-
-                <Button type="submit" disabled={saving || !currentPassword || !newPassword || newPassword !== confirmPassword} className="btn-primary account-settings-primary" style={busyButtonStyle(passwordSaving)} data-testid="change-password-btn">
-                  {passwordSaving ? <RefreshCw size={16} style={spinStyle} /> : <Lock size={16} />}
-                  {passwordSaving ? 'Changing password…' : 'Change Password'}
+        {profile && (
+          <section className="account-settings-panel" style={panelStyle} aria-busy={passwordSaving || passwordSetupSaving ? 'true' : 'false'}>
+            <SectionHeader icon={Shield} title={googleOnlyAccount ? "Password & Google Sign-in" : "Change Password"} />
+            {googleOnlyAccount ? (
+              <div style={{ display: 'grid', gap: '16px' }}>
+                <p style={helpTextStyle}>
+                  This account signs in with Google, so there is no current Rookie Quest password to enter.
+                  {profileEmail ? ' You can create a password by sending a secure setup link to your recovery email.' : ' Add and save a recovery email above if you also want to create a Rookie Quest password.'}
+                </p>
+                <Button
+                  type="button"
+                  onClick={handleSendPasswordSetup}
+                  disabled={saving || !profileEmail || profileChanged}
+                  className="btn-primary account-settings-primary"
+                  style={busyButtonStyle(passwordSetupSaving, !profileEmail || profileChanged)}
+                  data-testid="google-password-setup-btn"
+                >
+                  {passwordSetupSaving ? <RefreshCw size={16} style={spinStyle} /> : <Mail size={16} />}
+                  {passwordSetupSaving ? 'Sending setup email…' : profileChanged ? 'Save your email first' : profileEmail ? 'Email me a password setup link' : 'Add a recovery email first'}
                 </Button>
               </div>
-            </form>
-          )}
-        </section>
+            ) : (
+              <form onSubmit={handleChangePassword}>
+                <div style={{ display: 'grid', gap: '20px' }}>
+                  <div>
+                    <FieldLabel icon={Lock} text="Current Password" htmlFor="current-password" />
+                    <PasswordInput value={currentPassword} setValue={setCurrentPassword} show={showCurrentPassword} setShow={setShowCurrentPassword} placeholder="Enter current password" testId="current-password" disabled={saving} />
+                  </div>
+
+                  <div>
+                    <FieldLabel icon={Lock} text="New Password" htmlFor="new-password" />
+                    <PasswordInput value={newPassword} setValue={setNewPassword} show={showNewPassword} setShow={setShowNewPassword} placeholder="Enter new password (min. 8 characters)" testId="new-password" disabled={saving} />
+                  </div>
+
+                  <div>
+                    <FieldLabel icon={CheckCircle} text="Confirm New Password" htmlFor="confirm-password" />
+                    <Input type="password" value={confirmPassword} disabled={saving} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm new password" id="confirm-password" data-testid="confirm-password" />
+                    {newPassword && confirmPassword && (
+                      <div style={{ marginTop: '8px', fontSize: '12px', color: newPassword === confirmPassword ? 'var(--rq-success, #2E8B57)' : 'var(--rq-danger, #C1121F)', fontWeight: 800 }}>
+                        {newPassword === confirmPassword ? '✓ Passwords match' : '✗ Passwords do not match'}
+                      </div>
+                    )}
+                  </div>
+
+                  <Button type="submit" disabled={saving || !currentPassword || !newPassword || newPassword !== confirmPassword} className="btn-primary account-settings-primary" style={busyButtonStyle(passwordSaving)} data-testid="change-password-btn">
+                    {passwordSaving ? <RefreshCw size={16} style={spinStyle} /> : <Lock size={16} />}
+                    {passwordSaving ? 'Changing password…' : 'Change Password'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
 
         <PrivacyRightsPanel key={profile?.username || username} username={profile?.username || username} />
 
@@ -283,35 +308,38 @@ function AccountSettings({ username, onLogout, onUsernameChange }) {
             so account deletion is always the last thing on the page. */}
         <div className="account-settings-privacy-slot" data-testid="account-privacy-slot" />
 
-        <section className="account-settings-panel account-settings-danger" style={dangerPanelStyle} aria-busy={deleteSaving ? 'true' : 'false'}>
-          <SectionHeader icon={AlertTriangle} title="Danger Zone" danger />
-          <p style={dangerTextStyle}>
-            Once you delete your account, there is no going back. All your campaigns, characters, and data will be permanently removed. Please be certain.
-          </p>
+        {profile && (
+          <section className="account-settings-panel account-settings-danger" style={dangerPanelStyle} aria-busy={deleteSaving ? 'true' : 'false'}>
+            <SectionHeader icon={AlertTriangle} title="Danger Zone" danger />
+            <p style={dangerTextStyle}>
+              Deleting your account permanently removes your characters and campaigns you own, including shared campaign content. This cannot be undone. Backups, downloaded copies and some support records may remain.
+            </p>
 
-          {!showDeleteConfirm ? (
-            <Button onClick={() => setShowDeleteConfirm(true)} disabled={saving} className="account-settings-danger-button" style={dangerButtonStyle} data-testid="delete-account-btn">
-              <Trash2 size={16} style={{ marginRight: '8px' }} />
-              Delete Account
-            </Button>
-          ) : (
-            <div style={confirmBoxStyle}>
-              <p style={{ color: 'var(--rq-danger, #C1121F)', marginBottom: '12px', fontWeight: 900 }}>
-                Type "DELETE" to confirm:
-              </p>
-              <Input type="text" value={deleteConfirmText} disabled={saving} onChange={(e) => setDeleteConfirmText(e.target.value.toUpperCase())} placeholder="Type DELETE" style={{ marginBottom: '12px' }} data-testid="delete-confirm-input" />
-              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                <Button onClick={handleDeleteAccount} disabled={saving || deleteConfirmText !== 'DELETE'} className="account-settings-danger-button" style={busyDeleteButtonStyle(deleteSaving)} data-testid="confirm-delete-btn">
-                  {deleteSaving ? <RefreshCw size={16} style={spinStyle} /> : <Trash2 size={16} />}
-                  {deleteSaving ? 'Deleting account…' : 'Permanently Delete'}
-                </Button>
-                <Button onClick={() => { setShowDeleteConfirm(false); setDeleteConfirmText(''); }} disabled={saving} className="btn-outline">
-                  Cancel
-                </Button>
+            {!showDeleteConfirm ? (
+              <Button onClick={() => setShowDeleteConfirm(true)} disabled={saving} className="account-settings-danger-button" style={dangerButtonStyle} data-testid="delete-account-btn">
+                <Trash2 size={16} style={{ marginRight: '8px' }} />
+                Delete Account
+              </Button>
+            ) : (
+              <div style={confirmBoxStyle}>
+                <p style={{ color: 'var(--rq-danger, #C1121F)', marginBottom: '12px', fontWeight: 900 }}>
+                  Type "DELETE" to confirm.
+                </p>
+                <Input type="text" value={deleteConfirmText} disabled={saving} onChange={(e) => setDeleteConfirmText(e.target.value.toUpperCase())} placeholder="Type DELETE" style={{ marginBottom: '12px' }} aria-label="Type DELETE to confirm" data-testid="delete-confirm-input" />
+                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                  <Button onClick={handleDeleteAccount} disabled={saving || deleteConfirmText !== 'DELETE'} className="account-settings-danger-button" style={busyDeleteButtonStyle(deleteSaving)} data-testid="confirm-delete-btn">
+                    {deleteSaving ? <RefreshCw size={16} style={spinStyle} /> : <Trash2 size={16} />}
+                    {deleteSaving ? 'Deleting account…' : 'Permanently Delete'}
+                  </Button>
+                  <Button onClick={() => { setShowDeleteConfirm(false); setDeleteConfirmText(''); }} disabled={saving} className="btn-outline">
+                    Cancel
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
-        </section>
+            )}
+          </section>
+        )}
+
         <p style={{ ...helpTextStyle, margin: '8px 0 0', textAlign: 'center' }}>
           <a href="/credits" onClick={(event) => { event.preventDefault(); navigate('/credits'); }} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 8px', color: 'var(--guild-hi)' }} data-testid="account-credits-link">Credits &amp; licences</a>
         </p>
@@ -340,9 +368,9 @@ function SectionHeader({ icon: Icon, title, danger = false }) {
   );
 }
 
-function FieldLabel({ icon: Icon, text }) {
+function FieldLabel({ icon: Icon, text, htmlFor }) {
   return (
-    <label style={labelStyle}>
+    <label htmlFor={htmlFor} style={labelStyle}>
       <Icon size={14} />
       {text}
     </label>
@@ -352,7 +380,7 @@ function FieldLabel({ icon: Icon, text }) {
 function PasswordInput({ value, setValue, show, setShow, placeholder, testId, disabled = false }) {
   return (
     <div className="account-password-wrap" style={{ position: 'relative' }}>
-      <Input type={show ? 'text' : 'password'} value={value} disabled={disabled} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} data-testid={testId} />
+      <Input type={show ? 'text' : 'password'} value={value} disabled={disabled} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} id={testId} data-testid={testId} />
       <button type="button" onClick={() => setShow(!show)} disabled={disabled} className="account-password-toggle" style={eyeButtonStyle} aria-label={show ? 'Hide password' : 'Show password'}>
         {show ? <EyeOff size={18} /> : <Eye size={18} />}
       </button>
@@ -360,8 +388,6 @@ function PasswordInput({ value, setValue, show, setShow, placeholder, testId, di
   );
 }
 
-// Neon Coast on a Dusk sky (DESIGN_SYSTEM §3): panels are the deep blue with
-// a thin edge and a soft glow inside; the danger zone keeps its semantic red.
 const pageStyle = { minHeight: '100vh', background: 'transparent', padding: '20px', color: 'var(--guild-text)' };
 const containerStyle = { maxWidth: '800px', margin: '0 auto' };
 const headerStyle = { display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '28px' };
