@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Mail, Lock, User, ArrowLeft, ShieldCheck, Eye, EyeOff, BookOpen, Sparkles } from 'lucide-react';
+import { getAuthToken } from '@/lib/auth';
 import apiClient from '@/lib/apiClient';
 import { getErrorMessage } from '@/lib/errorMessage';
 import { getSignInDestination } from '@/components/auth/SignInRedirect';
@@ -33,7 +34,7 @@ const AUTH_COPY = {
   forgot: {
     eyebrow: 'Account recovery',
     title: 'Reset your password',
-    subtitle: 'Enter your recovery email and we will send a reset link so you can get back to the table.',
+    subtitle: 'Enter your recovery email to request a one-time link.',
     notice: (
       <>
         Only the recovery email linked to your account can receive a password reset.
@@ -83,9 +84,9 @@ const AUTH_TAB_IDS = {
 
 const AUTH_TAB_ORDER = ['login', 'register'];
 
-function getInitialMode(initialToken, queryMode) {
-  if (initialToken) return 'reset';
-  return URL_MODES.has(queryMode) ? queryMode : 'login';
+function recoveryReply(response, message) {
+  return response?.status === 200 && response.data?.message === message
+    && !response.rqkOffline && response.headers?.['x-rqk-offline-cache'] !== '1';
 }
 
 function getAuthModePath(nextMode) {
@@ -150,17 +151,23 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
   const location = useLocation();
   const destination = getSignInDestination(location.state?.from);
 
-  const initialToken = searchParams.get('token');
+  const linkTokens = [...searchParams.getAll('token'), ...new URLSearchParams(location.hash.slice(1)).getAll('token')];
+  const initialToken = linkTokens.length === 1 ? linkTokens[0].trim() : '';
+  const hasLink = linkTokens.length > 0;
+  const recoveryRoute = /^\/reset-password\/*$/i.test(location.pathname);
   const queryMode = searchParams.get('mode');
-  const initialMode = getInitialMode(initialToken, queryMode);
-
-  const [mode, setMode] = useState(initialMode);
+  const [resetData, setResetData] = useState({ token: initialToken, new_password: '' });
+  const [recoveryError, setRecoveryError] = useState('');
+  const active = useRef(false);
+  const pending = useRef(false);
+  const reset = hasLink ? initialToken : location.state?.rqkRecovery && resetData.token;
+  const tab = URL_MODES.has(queryMode) ? queryMode : 'login';
+  const mode = reset ? 'reset' : (recoveryRoute || hasLink ? 'forgot' : tab);
   const [loginData, setLoginData] = useState({ username: '', password: '' });
   const [registerData, setRegisterData] = useState({ username: '', password: '', confirmPassword: '', email: '' });
   const [adultSelfAttested, setAdultSelfAttested] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [recoveryRequested, setRecoveryRequested] = useState(false);
-  const [resetData, setResetData] = useState({ token: initialToken || '', new_password: '' });
   const [loading, setLoading] = useState(false);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showAdditionalAccess, setShowAdditionalAccess] = useState(false);
@@ -169,14 +176,18 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
   const [stagingCredentials] = useState(() => createStagingCredentials());
 
   useEffect(() => {
-    if (initialToken) {
-      setMode('reset');
-      setResetData(prev => ({ ...prev, token: initialToken }));
-      return;
-    }
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
-    setMode(URL_MODES.has(queryMode) ? queryMode : 'login');
-  }, [initialToken, queryMode]);
+  useEffect(() => {
+    if (!hasLink) return;
+    // Keep the secret in memory only. History gets a boolean marker, never
+    // the fragment, query, password, or a copy of the address from the email.
+    setResetData({ token: initialToken, new_password: '' });
+    setRecoveryError('');
+    navigate(location.pathname, { replace: true, state: { rqkRecovery: Boolean(initialToken) } });
+  }, [hasLink, initialToken, location.pathname, navigate]);
 
   useEffect(() => {
     setAdultSelfAttested(false);
@@ -186,12 +197,12 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
   }, [mode]);
 
   const goToMode = (nextMode, { replace = false } = {}) => {
-    const safeMode = nextMode === 'reset' ? 'reset' : URL_MODES.has(nextMode) ? nextMode : 'login';
-    setMode(safeMode);
-
-    if (safeMode !== 'reset') {
-      navigate(getAuthModePath(safeMode), { replace, state: location.state });
-    }
+    if (pending.current) return;
+    setResetData({ token: '', new_password: '' });
+    setRecoveryError('');
+    setRecoveryRequested(false);
+    const path = nextMode === 'forgot' && recoveryRoute ? '/reset-password' : getAuthModePath(nextMode);
+    navigate(path, { replace, state: recoveryRoute ? null : { from: location.state?.from } });
   };
 
   const handleAuthTabKeyDown = (event) => {
@@ -320,6 +331,7 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
 
   const handleForgotPassword = async (e) => {
     e.preventDefault();
+    if (pending.current) return;
     const recoveryEmail = forgotEmail.trim();
 
     if (!recoveryEmail) {
@@ -327,19 +339,33 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
       return;
     }
 
+    pending.current = true;
+    setRecoveryRequested(false);
+    setRecoveryError('');
     setLoading(true);
     try {
-      await apiClient.post('/auth/forgot-password', { email: recoveryEmail });
+      const reply = await apiClient.post('/auth/forgot-password', { email: recoveryEmail });
+      if (!active.current) return;
+      if (!recoveryReply(reply, 'If an account exists with this email, a reset link will be sent')) {
+        throw new Error('Unconfirmed recovery request');
+      }
       setRecoveryRequested(true);
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Failed to send reset email'));
+      if (!active.current) return;
+      const message = error.response?.status === 503
+        ? 'Password recovery is temporarily unavailable. Please try again later.'
+        : 'Could not confirm the recovery request. Check your connection and try again.';
+      setRecoveryError(message);
+      toast.error(message);
     } finally {
-      setLoading(false);
+      pending.current = false;
+      if (active.current) setLoading(false);
     }
   };
 
   const handleResetPassword = async (e) => {
     e.preventDefault();
+    if (pending.current) return;
 
     if (!resetData.token || !resetData.new_password) {
       toast.error('Please fill in all fields');
@@ -351,18 +377,34 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
       return;
     }
 
+    if (new Blob([resetData.new_password]).size > 72) {
+      setRecoveryError('Choose a shorter password. The limit is 72 bytes and some characters use more than one byte.');
+      return;
+    }
+
+    const session = getAuthToken();
+    pending.current = true;
+    setRecoveryError('');
     setLoading(true);
     try {
-      await apiClient.post('/auth/reset-password', resetData);
-      // The backend invalidates existing sessions on reset. Clear this browser's
-      // previous login before returning to the sign-in page.
-      onPasswordReset();
+      const reply = await apiClient.post('/auth/reset-password', resetData);
+      if (!active.current) return;
+      if (!recoveryReply(reply, 'Password reset successful')) throw new Error('Unconfirmed reset');
+      // Another tab may have signed in while the original session was being retired.
+      if (getAuthToken() === session) onPasswordReset();
       toast.success('Password reset successful!');
+      pending.current = false;
       goToMode('login', { replace: true });
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Password reset failed'));
+      if (!active.current) return;
+      const message = error.response?.status === 400
+        ? 'This link or password was rejected. Check your password or request a fresh link.'
+        : 'Password change unconfirmed. Check your connection or request a fresh link.';
+      setRecoveryError(message);
+      toast.error(message);
     } finally {
-      setLoading(false);
+      pending.current = false;
+      if (active.current) setLoading(false);
     }
   };
 
@@ -677,7 +719,7 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
                   type="email"
                   placeholder="Enter your recovery email"
                   value={forgotEmail}
-                  onChange={(value) => { setForgotEmail(value); setRecoveryRequested(false); }}
+                  onChange={(value) => { setForgotEmail(value); setRecoveryRequested(false); setRecoveryError(''); }}
                   autoComplete="email"
                   inputMode="email"
                   enterKeyHint="send"
@@ -690,9 +732,10 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
                 </PrimaryButton>
                 {recoveryRequested && (
                   <p role="status" className="rqk-auth-recovery-confirmation">
-                    If an account uses that email address, a reset link will arrive shortly. Check your inbox and junk folder. The link expires after 1 hour.
+                    Request received. If an account uses that email address, check your inbox and junk folder for a link. Links expire after 1 hour.
                   </p>
                 )}
+                {recoveryError && <p role="alert">{recoveryError}</p>}
                 <SubmitStatus loading={loading}>{submitStatus}</SubmitStatus>
 
                 <SecondaryButton type="button" onClick={() => goToMode('login')} disabled={loading}>
@@ -717,7 +760,7 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
                   type={showResetPassword ? 'text' : 'password'}
                   placeholder="Enter a new password"
                   value={resetData.new_password}
-                  onChange={(value) => setResetData({ ...resetData, new_password: value })}
+                  onChange={(value) => { setResetData({ ...resetData, new_password: value }); setRecoveryError(''); }}
                   autoComplete="new-password"
                   enterKeyHint="done"
                   describedBy="reset-password-readiness"
@@ -741,7 +784,11 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
                 <PrimaryButton type="submit" disabled={loading} loading={loading}>
                   {loading ? 'Resetting password...' : 'Reset password'}
                 </PrimaryButton>
+                {recoveryError && <p role="alert">{recoveryError}</p>}
                 <SubmitStatus loading={loading}>{submitStatus}</SubmitStatus>
+                <SecondaryButton type="button" onClick={() => goToMode('forgot', { replace: true })} disabled={loading}>
+                  Request a fresh link
+                </SecondaryButton>
               </form>
             )}
 

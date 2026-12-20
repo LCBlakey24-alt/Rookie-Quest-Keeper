@@ -129,7 +129,10 @@ async function matchActiveMedia(request, cacheName, clientId) {
 async function networkFirstNavigation(request, cacheName, clientId) {
   try {
     const response = await fetch(request);
-    if (response?.ok && response.headers.get('content-type')?.toLowerCase().includes('text/html')) {
+    // A cloned Response retains its original URL, even when cached under '/'.
+    const url = new URL(request.url);
+    const recovery = /^\/reset-password(?:\/|$)/i.test(url.pathname) || url.searchParams.has('token');
+    if (!recovery && response?.ok && response.headers.get('content-type')?.toLowerCase().includes('text/html')) {
       const cache = await caches.open(SHELL_CACHE);
       cache.put('/', response.clone()).catch(() => undefined);
     }
