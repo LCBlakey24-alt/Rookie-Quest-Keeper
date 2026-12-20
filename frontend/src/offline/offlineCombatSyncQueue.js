@@ -1,4 +1,4 @@
-import { getOfflineCacheScope } from '@/offline/offlineApiCache';
+import { getOfflineDataScope } from '@/offline/offlineApiCache';
 
 const DB_NAME = 'rookie-quest-keeper-offline-sync';
 const DB_VERSION = 1;
@@ -63,11 +63,29 @@ function lootOperationKey(scope, campaignId, operationId) {
   return `${scope}::combat-loot:${campaignId}:${operationId}`;
 }
 
+function belongsToAccount(record, scope) {
+  if (!record || !scope || record.scope !== scope || !record.campaignId) return false;
+  switch (record.type) {
+    case 'character-combat-state':
+      return Boolean(record.characterId) && record.key === operationKey(scope, record.campaignId, record.characterId);
+    case 'combat-close':
+      return record.key === closeOperationKey(scope, record.campaignId);
+    case 'combat-loot-create':
+      return Boolean(record.operationId) && record.key === lootOperationKey(scope, record.campaignId, record.operationId);
+    default:
+      return false;
+  }
+}
+
 async function readOperation(db, key) {
   return new Promise(resolve => {
     const transaction = db.transaction(STORE, 'readonly');
     const request = transaction.objectStore(STORE).get(key);
-    request.onsuccess = () => resolve(request.result || null);
+    request.onsuccess = () => {
+      const record = request.result;
+      if (record === undefined) resolve(null);
+      else resolve(record?.key === key && belongsToAccount(record, getOfflineDataScope()) ? record : READ_FAILED);
+    };
     request.onerror = () => resolve(READ_FAILED);
   });
 }
@@ -95,70 +113,62 @@ async function putOperationsAtomically(db, records) {
 }
 
 async function listOperations(type) {
-  const scope = getOfflineCacheScope();
-  const db = await openDb().catch(() => null);
-  if (!db) return [];
-  if (scope !== getOfflineCacheScope()) {
+  const scope = getOfflineDataScope();
+  if (!scope) return [];
+  const db = await openDb();
+  const unavailable = () => new Error('Could not read offline changes on this device.');
+  if (!db) throw unavailable();
+  try {
+    if (scope !== getOfflineDataScope()) return [];
+    const records = await new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE, 'readonly');
+      const request = transaction.objectStore(STORE).index('scope').getAll(scope);
+      const failed = () => reject(unavailable());
+      transaction.onabort = transaction.onerror = request.onerror = failed;
+      request.onsuccess = () => {
+        if (!Array.isArray(request.result) || request.result.some(item => !belongsToAccount(item, scope))) {
+          failed();
+          return;
+        }
+        resolve(request.result.filter(item => item.type === type));
+      };
+    });
+    if (scope !== getOfflineDataScope()) return [];
+    return records.sort((a, b) => Number(a.queuedAt || 0) - Number(b.queuedAt || 0));
+  } finally {
     db.close();
-    return [];
   }
-  const records = await new Promise(resolve => {
-    const transaction = db.transaction(STORE, 'readonly');
-    const request = transaction.objectStore(STORE).getAll();
-    request.onsuccess = () => resolve(Array.isArray(request.result)
-      ? request.result.filter(item => item.scope === scope && item.type === type)
-      : []);
-    request.onerror = () => resolve([]);
-  });
-  db.close();
-  if (scope !== getOfflineCacheScope()) return [];
-  return records.sort((a, b) => Number(a.queuedAt || 0) - Number(b.queuedAt || 0));
 }
 
 // A sync request may finish after a later offline edit replaced its record.
 // Only mutate the exact version that was sent to the server.
-function isExpectedRecord(current, expected) {
-  return !expected || JSON.stringify(current) === JSON.stringify(expected);
-}
-
-async function updateOperation(key, updater, expected) {
+async function editOperation(key, updater, expected) {
+  const scope = getOfflineDataScope();
+  if (!key || key !== expected?.key || !belongsToAccount(expected, scope)) return false;
   const db = await openDb().catch(() => null);
-  if (!db) return;
-  await new Promise(resolve => {
-    const transaction = db.transaction(STORE, 'readwrite');
-    const store = transaction.objectStore(STORE);
-    const request = store.get(key);
-    request.onsuccess = () => {
-      const current = request.result;
-      if (current && isExpectedRecord(current, expected)) store.put(updater(current));
-    };
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => resolve();
-    transaction.onabort = () => resolve();
-  });
-  db.close();
-}
-
-async function removeOperation(key, expected) {
-  if (!key) return;
-  const db = await openDb().catch(() => null);
-  if (!db) return;
-  await new Promise(resolve => {
-    const transaction = db.transaction(STORE, 'readwrite');
-    const store = transaction.objectStore(STORE);
-    if (expected) {
+  if (!db) return false;
+  try {
+    return await new Promise(resolve => {
+      let changed = false;
+      const transaction = db.transaction(STORE, 'readwrite');
+      const store = transaction.objectStore(STORE);
       const request = store.get(key);
       request.onsuccess = () => {
-        if (request.result && isExpectedRecord(request.result, expected)) store.delete(key);
+        const current = request.result;
+        if (getOfflineDataScope() !== scope || !belongsToAccount(current, scope)
+            || JSON.stringify(current) !== JSON.stringify(expected)) return;
+        if (updater) store.put(updater(current));
+        else store.delete(key);
+        changed = true;
       };
-    } else {
-      store.delete(key);
-    }
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => resolve();
-    transaction.onabort = () => resolve();
-  });
-  db.close();
+      transaction.oncomplete = () => resolve(changed);
+      transaction.onerror = transaction.onabort = () => resolve(false);
+    });
+  } catch {
+    return false;
+  } finally {
+    db.close();
+  }
 }
 
 function buildCombatStateRecord({ scope, campaignId, characterId, characterName, baseState, state, existing }) {
@@ -217,7 +227,8 @@ function buildLootRecord({ scope, campaignId, operationId, item, itemName, exist
 
 export async function queueOfflineCombatState({ campaignId, characterId, characterName, baseState, state }) {
   if (!campaignId || !characterId) return null;
-  const scope = getOfflineCacheScope();
+  const scope = getOfflineDataScope();
+  if (!scope) return null;
   const db = await openDb().catch(() => null);
   if (!db) return null;
   const key = operationKey(scope, campaignId, characterId);
@@ -226,32 +237,34 @@ export async function queueOfflineCombatState({ campaignId, characterId, charact
   const record = buildCombatStateRecord({
     scope, campaignId, characterId, characterName, baseState, state, existing,
   });
-  const successful = scope === getOfflineCacheScope() && await putOperation(db, record);
+  const successful = scope === getOfflineDataScope() && await putOperation(db, record);
   db.close();
-  if (!successful) return null;
+  if (!successful || scope !== getOfflineDataScope()) return null;
   dispatchQueued();
   return record;
 }
 
 export async function queueOfflineCombatClose({ campaignId, battleId, displayState } = {}) {
   if (!campaignId) return null;
-  const scope = getOfflineCacheScope();
+  const scope = getOfflineDataScope();
+  if (!scope) return null;
   const db = await openDb().catch(() => null);
   if (!db) return null;
   const key = closeOperationKey(scope, campaignId);
   const existing = await readOperation(db, key);
   if (existing === READ_FAILED) { db.close(); return null; }
   const record = buildCloseRecord({ scope, campaignId, battleId, displayState, existing });
-  const successful = scope === getOfflineCacheScope() && await putOperation(db, record);
+  const successful = scope === getOfflineDataScope() && await putOperation(db, record);
   db.close();
-  if (!successful) return null;
+  if (!successful || scope !== getOfflineDataScope()) return null;
   dispatchQueued();
   return record;
 }
 
 export async function queueOfflineCombatEnd({ campaignId, battleId, characters = [], loot = [], displayState } = {}) {
   if (!campaignId) return null;
-  const scope = getOfflineCacheScope();
+  const scope = getOfflineDataScope();
+  if (!scope) return null;
   const safeCharacters = Array.isArray(characters)
     ? characters.filter(item => item?.characterId && item?.baseState && item?.state)
     : [];
@@ -295,10 +308,10 @@ export async function queueOfflineCombatEnd({ campaignId, battleId, characters =
   const existingClose = await readOperation(db, closeKey);
   if (existingClose === READ_FAILED) { db.close(); return null; }
   const closeRecord = buildCloseRecord({ scope, campaignId, battleId, displayState, existing: existingClose });
-  const successful = scope === getOfflineCacheScope()
+  const successful = scope === getOfflineDataScope()
     && await putOperationsAtomically(db, [...characterRecords, ...lootRecords, closeRecord]);
   db.close();
-  if (!successful) return null;
+  if (!successful || scope !== getOfflineDataScope()) return null;
   dispatchQueued();
   return { characterRecords, lootRecords, closeRecord };
 }
@@ -316,7 +329,7 @@ export async function listOfflineCombatLootSyncs() {
 }
 
 export async function markOfflineCombatConflict(key, serverState, message = '', expected) {
-  await updateOperation(key, current => ({
+  return editOperation(key, current => ({
     ...current,
     status: 'conflict',
     serverState: combatStateSnapshot(serverState),
@@ -326,7 +339,7 @@ export async function markOfflineCombatConflict(key, serverState, message = '', 
 }
 
 export async function markOfflineCombatError(key, message = '', expected) {
-  await updateOperation(key, current => ({
+  return editOperation(key, current => ({
     ...current,
     status: 'pending',
     lastError: String(message || ''),
@@ -335,7 +348,7 @@ export async function markOfflineCombatError(key, message = '', expected) {
 }
 
 export async function markOfflineCombatCloseError(key, message = '', expected) {
-  await updateOperation(key, current => ({
+  return editOperation(key, current => ({
     ...current,
     status: 'pending',
     lastError: String(message || ''),
@@ -344,7 +357,7 @@ export async function markOfflineCombatCloseError(key, message = '', expected) {
 }
 
 export async function markOfflineCombatLootError(key, message = '', expected) {
-  await updateOperation(key, current => ({
+  return editOperation(key, current => ({
     ...current,
     status: 'pending',
     lastError: String(message || ''),
@@ -353,13 +366,13 @@ export async function markOfflineCombatLootError(key, message = '', expected) {
 }
 
 export async function removeOfflineCombatSync(key, expected) {
-  return removeOperation(key, expected);
+  return editOperation(key, null, expected);
 }
 
 export async function removeOfflineCombatClose(key, expected) {
-  return removeOperation(key, expected);
+  return editOperation(key, null, expected);
 }
 
 export async function removeOfflineCombatLootSync(key, expected) {
-  return removeOperation(key, expected);
+  return editOperation(key, null, expected);
 }

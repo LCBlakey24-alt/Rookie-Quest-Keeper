@@ -176,9 +176,15 @@ apiClient.interceptors.request.use(async (incomingConfig) => {
   // account's credentials and another account's cache key.
   const cacheRead = shouldUseOfflineCache(config);
   if (cacheRead || config.rqkExpectedAuthScope) {
-    const { getOfflineCacheScope, getOfflineReadScope, stampOfflineCacheScope } = await import('@/offline/offlineApiCache');
-    const scope = getOfflineCacheScope();
-    assertExpectedAuthScope(config, scope);
+    const {
+      getOfflineCacheScope, getOfflineDataScope, getOfflineReadScope, stampOfflineCacheScope,
+    } = await import('@/offline/offlineApiCache');
+    // Durable changes require the permanent ID of the original account.
+    // Existing live-only callers can still bind a request to a username.
+    if (config.rqkExpectedAuthScope) {
+      const permanent = String(config.rqkExpectedAuthScope).startsWith('account:');
+      assertExpectedAuthScope(config, permanent ? getOfflineDataScope() : getOfflineCacheScope());
+    }
     if (cacheRead) {
       config = stampOfflineCacheScope(config);
       assertReadOwner(config, getOfflineReadScope());

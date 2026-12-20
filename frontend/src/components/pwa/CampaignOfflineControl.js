@@ -208,6 +208,7 @@ function OfflinePanel({ scope, campaignId, audience }) {
             <div className="rqk-offline-copy">
               <strong>{loadFailed ? 'Offline storage unavailable' : pack?.campaignName || 'Save this campaign to this device'}</strong>
               <p>{description}</p>
+              <p>Changes saved before account IDs were added stay on this device. They won’t sync automatically. Check the current campaign before re-entering an older change.</p>
               {scope && !pack && !loadingPack && !loadFailed && (
                 <p>Older downloads without an account ID stay separate. Download again before playing offline.</p>
               )}

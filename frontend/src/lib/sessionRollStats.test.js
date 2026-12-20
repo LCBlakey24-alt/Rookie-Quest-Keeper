@@ -19,7 +19,7 @@ jest.mock('./apiClient', () => ({
   default: { post: jest.fn(), get: jest.fn() },
 }));
 jest.mock('./liveDisplayBus', () => ({ loadDisplayState: jest.fn(() => null), isOfflineResponse: response => response?.rqkOffline }));
-jest.mock('@/offline/offlineApiCache', () => ({ getOfflineCacheScope: jest.fn(() => 'user:player-a') }));
+jest.mock('@/offline/offlineApiCache', () => ({ getOfflineDataScope: jest.fn(() => 'account:player-a') }));
 jest.mock('@/offline/offlineRollSyncQueue', () => ({
   listPendingRolls: jest.fn(() => []),
   queuePendingRoll: jest.fn(({ scope, campaignId, event }) => ({
@@ -32,7 +32,7 @@ jest.mock('@/offline/offlineRollSyncQueue', () => ({
 }));
 const { loadDisplayState } = require('./liveDisplayBus');
 const apiClient = require('./apiClient').default;
-const { getOfflineCacheScope } = require('@/offline/offlineApiCache');
+const { getOfflineDataScope } = require('@/offline/offlineApiCache');
 const {
   listPendingRolls,
   queuePendingRoll,
@@ -73,7 +73,7 @@ async function settleMicrotasks(rounds = 12) {
 
 function signIn(sub) {
   localStorage.setItem('dm_token', ['fixture', btoa(JSON.stringify({ sub })), 'fixture'].join('.'));
-  getOfflineCacheScope.mockReturnValue('user:' + sub.toLowerCase());
+  getOfflineDataScope.mockReturnValue('account:' + sub.toLowerCase());
 }
 
 beforeEach(() => {
@@ -81,7 +81,7 @@ beforeEach(() => {
   apiClient.post.mockReset();
   loadDisplayState.mockReset();
   loadDisplayState.mockReturnValue(null);
-  getOfflineCacheScope.mockReset();
+  getOfflineDataScope.mockReset();
   signIn('player-a');
   listPendingRolls.mockReset();
   listPendingRolls.mockReturnValue([]);
@@ -162,8 +162,8 @@ test('a roll is queued before its first request and remains queued after bounded
 test('a queued roll is replayed after reconnect and removed after idempotent acceptance', async () => {
   const event = normaliseRollEvent(roll({ id: 'roll-interrupted-1' }));
   listPendingRolls.mockReturnValue([{
-    key: 'user:player-a:synthetic-campaign:roll-interrupted-1',
-    scope: 'user:player-a',
+    key: 'account:player-a:synthetic-campaign:roll-interrupted-1',
+    scope: 'account:player-a',
     campaignId: CAMPAIGN,
     event,
   }]);
@@ -174,16 +174,16 @@ test('a queued roll is replayed after reconnect and removed after idempotent acc
   expect(apiClient.post).toHaveBeenCalledWith(
     `/campaigns/${CAMPAIGN}/roll-events`,
     event,
-    { rqkExpectedAuthScope: 'user:player-a' },
+    { rqkExpectedAuthScope: 'account:player-a' },
   );
-  expect(removePendingRoll).toHaveBeenCalledWith('user:player-a:synthetic-campaign:roll-interrupted-1');
+  expect(removePendingRoll).toHaveBeenCalledWith('account:player-a:synthetic-campaign:roll-interrupted-1');
 });
 
 test('an older queued character roll is delivered before a newer roll from that character', async () => {
   const olderEvent = normaliseRollEvent(roll({ id: 'roll-older-1', total: 9 }));
   const records = [{
-    key: 'user:player-a:synthetic-campaign:roll-older-1',
-    scope: 'user:player-a',
+    key: 'account:player-a:synthetic-campaign:roll-older-1',
+    scope: 'account:player-a',
     campaignId: CAMPAIGN,
     event: olderEvent,
     queuedAt: 1,
@@ -218,8 +218,8 @@ test('an older queued character roll is delivered before a newer roll from that 
 test('a queued roll is never replayed through a different signed-in account', async () => {
   const event = normaliseRollEvent(roll({ id: 'roll-player-a-1' }));
   listPendingRolls.mockReturnValue([{
-    key: 'user:player-a:synthetic-campaign:roll-player-a-1',
-    scope: 'user:player-a',
+    key: 'account:player-a:synthetic-campaign:roll-player-a-1',
+    scope: 'account:player-a',
     campaignId: CAMPAIGN,
     event,
   }]);
@@ -376,7 +376,7 @@ test('ownerless legacy histories are never adopted or overwritten', () => {
 test('logged out with a stale username cannot append or replay private rolls', async () => {
   recordSessionRoll(CAMPAIGN, roll());
   const pending = normaliseRollEvent(roll());
-  listPendingRolls.mockReturnValue([{ scope: 'user:player-a', campaignId: CAMPAIGN, event: pending }]);
+  listPendingRolls.mockReturnValue([{ scope: 'account:player-a', campaignId: CAMPAIGN, event: pending }]);
   localStorage.removeItem('dm_token');
   localStorage.setItem('dm_username', 'player-a');
   expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(0);
@@ -442,7 +442,7 @@ test('a confirmed GM roll needs no character and does not enter the player recap
 test.each(['success', 'refusal'])('a late %s from a replay cannot remove another session’s roll', async outcome => {
   let finish;
   const event = normaliseRollEvent(roll());
-  listPendingRolls.mockReturnValue([{ scope: 'user:player-a', key: 'pending', campaignId: CAMPAIGN, event }]);
+  listPendingRolls.mockReturnValue([{ scope: 'account:player-a', key: 'pending', campaignId: CAMPAIGN, event }]);
   apiClient.post.mockImplementation((path, body) => new Promise((resolve, reject) => {
     finish = () => outcome === 'success' ? resolve(acceptRoll(path, body)) : reject({ response: { status: 403 } });
   }));
@@ -451,4 +451,30 @@ test.each(['success', 'refusal'])('a late %s from a replay cannot remove another
   finish();
   await expect(sent).resolves.toEqual({ delivered: 0, remaining: 1 });
   expect(removePendingRoll).not.toHaveBeenCalled();
+});
+
+test('a reused username cannot access earlier roll summaries or replay its pending records', async () => {
+  recordSessionRoll(CAMPAIGN, roll());
+  const first = getOfflineDataScope();
+  listPendingRolls.mockReturnValue([{ scope: first, key: 'pending', campaignId: CAMPAIGN, event: normaliseRollEvent(roll()) }]);
+  getOfflineDataScope.mockReturnValue('account:replacement');
+  expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(0);
+  await flushPendingRemoteRolls();
+  expect(apiClient.post).not.toHaveBeenCalled();
+  expect(removePendingRoll).not.toHaveBeenCalled();
+  getOfflineDataScope.mockReturnValue(first);
+  expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(1);
+});
+
+test('a legacy session can still make a live roll without storing a shared history', async () => {
+  localStorage.setItem('dm_token', ['fixture', btoa(JSON.stringify({ sub: 'player-a', exp: 4102444800 })), 'fixture'].join('.'));
+  getOfflineDataScope.mockReturnValue('');
+  apiClient.post.mockImplementation(async (path, event) => acceptRoll(path, event));
+  await expect(recordRemoteRoll(CAMPAIGN, roll())).resolves.toMatchObject({ id: 'roll-server' });
+  expect(queuePendingRoll).not.toHaveBeenCalled();
+  expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(0);
+  const { rqkSessionCurrent } = apiClient.post.mock.calls[0][2];
+  expect(rqkSessionCurrent()).toBe(true);
+  signIn('player-b');
+  expect(rqkSessionCurrent()).toBe(false);
 });
