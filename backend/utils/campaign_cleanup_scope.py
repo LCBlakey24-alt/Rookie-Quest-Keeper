@@ -39,6 +39,26 @@ CAMPAIGN_SWEEP_EXCLUSIONS = {
     'user_custom_rules',
     'homebrew_items',
     'character_templates',
+    # A rule import can carry a campaign_id in its original data. Only its
+    # system determines access. A campaign sweep cannot remove that library.
+    'rule_systems',
+    'game_classes',
+    'game_subclasses',
+    'game_races',
+    'game_spells',
+    'game_items',
+    'game_feats',
+    'game_monsters',
+    'class_level_features',
+    'progression_classes',
+    'progression_races',
+    'progression_features',
+    'class_level_progressions',
+    'feature_choices',
+    'character_features',
+    'admin_audit_log',
+    'privacy_rights_requests',
+    'site_updates',
 }
 
 # A player's own notes and journals may reference a campaign. Cleaning up the

@@ -24,5 +24,7 @@ def test_account_deletion_covers_newer_user_owned_collections():
         "user_monsters",
         "user_custom_rules",
         "improvement_feedback",
-        "players",
     }.issubset(collections)
+    # The GM's manual roster belongs to the campaign. A player's username
+    # in a legacy roster entry never makes that entry a personal record.
+    assert "players" not in collections

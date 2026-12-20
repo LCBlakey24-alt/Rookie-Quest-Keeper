@@ -21,7 +21,7 @@ import hashlib
 import uuid
 import secrets
 import re
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from starlette.concurrency import run_in_threadpool
 from datetime import datetime, timezone, timedelta
 import resend
@@ -79,42 +79,37 @@ async def update_rook_ai_consent(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     return await get_ai_consent_status(username)
 
-# These collections can reference an owned campaign but contain records that
-# belong to another person. Keep them, then unlink them explicitly below.
-# Personal records that should be removed when the account itself is deleted,
-# even when they belong to a campaign owned by somebody else.
-USER_OWNED_COLLECTIONS = [
-    'player_characters',
-    'player_journal',
-    # Character journals are written here (routes/characters.py), not to player_journal.
-    'journal_entries',
-    'player_notes',
-    'player_handouts',
-    'session_recaps',
-    'custom_creatures',
-    'reviews',
-    'user_rulesets',
-    'user_playtest_packs',
-    'user_playtest_content',
-    'user_races',
-    'user_classes',
-    'user_subclasses',
-    'user_backgrounds',
-    'user_feats',
-    'user_spells',
-    'user_magic_items',
-    'user_npcs',
-    'user_monsters',
-    'user_custom_rules',
-    'homebrew_items',
-    'character_templates',
-    'improvement_feedback',
-    'players',
-    'campaign_invites',
-    'combat_initiative_submissions',
-    'roll_events',
-    'ai_usage',
-]
+# The field used to read the record also controls its removal. Creators,
+# display names and old assignment metadata can name someone else. Players,
+# custom creatures and invitations belong to a campaign and are swept by
+# campaign_id. Staff-managed templates are independent of a personal account.
+USER_OWNED_COLLECTIONS = {
+    'player_characters': 'user_id',
+    'player_journal': 'user_id',
+    'journal_entries': 'user_id',
+    'player_notes': 'user_id',
+    'player_handouts': 'username',
+    'session_recaps': 'user_id',
+    'reviews': 'username',
+    'user_rulesets': 'user_id',
+    'user_playtest_packs': 'user_id',
+    'user_playtest_content': 'user_id',
+    'user_races': 'user_id',
+    'user_classes': 'user_id',
+    'user_subclasses': 'user_id',
+    'user_backgrounds': 'user_id',
+    'user_feats': 'user_id',
+    'user_spells': 'user_id',
+    'user_magic_items': 'user_id',
+    'user_npcs': 'user_id',
+    'user_monsters': 'user_id',
+    'user_custom_rules': 'user_id',
+    'homebrew_items': 'user_id',
+    'improvement_feedback': 'username',
+    'combat_initiative_submissions': 'user_id',
+    'roll_events': 'user_id',
+    'ai_usage': 'username',
+}
 
 
 def normalize_username_for_auth(username: str) -> str:
@@ -136,128 +131,100 @@ def username_stem_from_email(email: str) -> str:
     return (stem or 'player').ljust(3, '0')
 
 
-async def cleanup_user_account(username: str) -> dict:
-    """Delete the account, its personal records, and all data owned by its campaigns.
+async def cleanup_user_account(account: SessionAccount, collections: list, session) -> dict:
+    """Only run inside the account deletion transaction. Never match a creator or display name as an owner."""
+    if session is None or not account.record_id:
+        raise HTTPException(status_code=503, detail="Account cleanup unavailable.")
+    username = account.username
+    # Claim this exact sign-in first. A concurrent password change, second
+    # deletion or recreated handle must abort before touching personal data.
+    user = await db.users.find_one_and_delete(
+        {'_id': account.record_id, 'username': username, 'token_version': {'$eq': account.credential_revision}},
+        {'email': 1}, session=session,
+    )
+    if not user:
+        raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+    if await db.users.find_one({'username': username}, {'_id': 1}, session=session):
+        raise HTTPException(status_code=409, detail="Account ownership needs review.")
 
-    Campaign data is swept by campaign_id across the live database rather than
-    relying on a brittle hand-written feature list. This keeps account deletion
-    correct when new campaign collections are added. Other users' character
-    sheets and personal notes are protected from the sweep and unlinked instead.
-    """
-    # Keep Mongo's stable _id as well as the email. Older custom_rulesets
-    # reference str(_id), whereas the rest of Keeper usually uses username.
-    user = await db.users.find_one({'username': username}, {'email': 1})
-    email = ((user or {}).get('email') or '').lower()
-    mongo_user_id = str(user['_id']) if user and user.get('_id') is not None else None
+    owned_campaigns = await db.campaigns.find(
+        {'dm_user_id': username}, {'_id': 0, 'id': 1}, session=session,
+    ).to_list(None)
+    campaign_ids = [row.get('id') for row in owned_campaigns]
+    if any(not isinstance(cid, str) or not cid.strip() for cid in campaign_ids):
+        raise HTTPException(status_code=409, detail="Campaign ownership needs review.")
+    if len(set(campaign_ids)) != len(campaign_ids) or (
+        campaign_ids and await db.campaigns.find_one(
+            {'id': {'$in': campaign_ids}, 'dm_user_id': {'$ne': username}}, {'_id': 1}, session=session,
+        )
+    ):
+        raise HTTPException(status_code=409, detail="Campaign ownership needs review.")
 
-    owned_campaigns = await db.campaigns.find({
-        '$or': [
-            {'dm_user_id': username},
-            {'user_id': username},
-            {'created_by': username},
-        ]
-    }, {'_id': 0, 'id': 1}).to_list(None)
-    campaign_ids = [c.get('id') for c in owned_campaigns if c.get('id')]
-
-    deleted = {}
+    deleted = {'users': 1}
 
     async def delete_many(collection_name: str, query: dict):
-        result = await db[collection_name].delete_many(query)
+        result = await db[collection_name].delete_many(query, session=session)
         deleted[collection_name] = deleted.get(collection_name, 0) + result.deleted_count
 
-    user_query = {
-        '$or': [
-            {'user_id': username},
-            {'username': username},
-            {'created_by': username},
-            {'owner_id': username},
-            {'dm_user_id': username},
-        ]
-    }
-    for collection in USER_OWNED_COLLECTIONS:
-        await delete_many(collection, user_query)
+    for collection, owner_field in USER_OWNED_COLLECTIONS.items():
+        await delete_many(collection, {owner_field: username})
 
-    if mongo_user_id:
-        # Include links issued to the former address, without touching a
-        # different account that now uses it. Legacy links had email only.
-        reset_filters = [{'account_id': user['_id']}]
-        if email:
-            reset_filters.append({'email': email, 'account_id': None})
-        await delete_many('password_resets', {'$or': reset_filters})
+    # Reset links and legacy custom rulesets use different forms of the DB id.
+    reset_filters = [{'account_id': account.record_id}]
+    email = (user.get('email') or '').lower()
+    if email:
+        reset_filters.append({'email': email, 'account_id': None})
+    await delete_many('password_resets', {'$or': reset_filters})
 
-    if mongo_user_id:
-        # Legacy custom rulesets store Mongo user IDs, not the JWT username.
-        # Delete the user's own uploads and unlink them from other users' shares.
-        await delete_many('custom_rulesets', {'owner_id': mongo_user_id})
-        await db.custom_rulesets.update_many(
-            {'shared_with': mongo_user_id},
-            {'$pull': {'shared_with': mongo_user_id}},
-        )
+    mongo_user_id = str(account.record_id)
+    await delete_many('custom_rulesets', {'owner_id': mongo_user_id})
+    await db.custom_rulesets.update_many(
+        {'shared_with': mongo_user_id}, {'$pull': {'shared_with': mongo_user_id}}, session=session,
+    )
 
-    # Remove this user's membership records even for campaigns they do not own.
     await delete_many('campaign_members', {
-        '$or': [{'user_id': username}, {'username': username}]
+        '$or': [{'user_id': username}, {'user_id': None, 'username': username}],
     })
+    now = datetime.now(timezone.utc).isoformat()
+    await db.player_characters.update_many(
+        {'claim_pending_by': username},
+        {'$set': {'claim_pending_by': None, 'claim_pending_at': None, 'updated_at': now}},
+        session=session,
+    )
 
     if campaign_ids:
         campaign_query = {'campaign_id': {'$in': campaign_ids}}
-
-        # Remove every campaign-scoped record, including newer features such as
-        # quests, story arcs, tables, display/live state, roll events, event
-        # economy, current inventory and future campaign-scoped collections.
-        collection_names = await db.list_collection_names()
-        for collection_name in collection_names:
-            if collection_name in CAMPAIGN_SWEEP_EXCLUSIONS:
+        for collection_name in collections:
+            if collection_name in CAMPAIGN_SWEEP_EXCLUSIONS or collection_name.startswith('system.'):
                 continue
             await delete_many(collection_name, campaign_query)
 
-        # Other players own their character sheets. Detach them instead of
-        # deleting them when the GM removes their account/campaign.
         await db.player_characters.update_many(
-            {'campaign_id': {'$in': campaign_ids}},
-            {
-                '$set': {
-                    'campaign_id': None,
-                    'campaign_name': None,
-                    'campaign_join_status': 'removed',
-                    'updated_at': datetime.now(timezone.utc).isoformat(),
-                }
-            }
+            campaign_query,
+            {'$set': {'campaign_id': None, 'campaign_name': None, 'campaign_join_status': 'removed', 'updated_at': now}},
+            session=session,
         )
-
-        # Personal player notes and journals remain personal; only their live
-        # campaign link is removed so they cannot point at a deleted campaign id.
-        now = datetime.now(timezone.utc).isoformat()
-        for collection_name in PERSONAL_CAMPAIGN_REFERENCES:
-            await db[collection_name].update_many(
-                {'campaign_id': {'$in': campaign_ids}},
-                {'$set': {'campaign_id': None, 'updated_at': now}}
+        await db.player_characters.update_many(
+            {'prepared_for_campaign_id': {'$in': campaign_ids}},
+            {'$set': {'prepared_for_campaign_id': None, 'claim_pending_by': None, 'claim_pending_at': None,
+                      'updated_at': now}},
+            session=session,
+        )
+        for name in (*PERSONAL_CAMPAIGN_REFERENCES, *USER_PLAYTEST_CAMPAIGN_REFERENCES):
+            await db[name].update_many(
+                campaign_query, {'$set': {'campaign_id': None, 'updated_at': now}}, session=session,
+            )
+        for name in USER_HOMEBREW_CAMPAIGN_REFERENCES:
+            await db[name].update_many(
+                campaign_query, {'$set': {'campaign_id': None, 'visibility': 'private', 'updated_at': now}},
+                session=session,
             )
 
-        # Other users' homebrew and playtest content only references these
-        # campaigns: it stays theirs. Homebrew becomes private and unscoped,
-        # playtest content is unlinked -- exactly as campaign deletion does.
-        # (This account's own copies were already deleted above.)
-        for collection_name in USER_HOMEBREW_CAMPAIGN_REFERENCES:
-            await db[collection_name].update_many(
-                {'campaign_id': {'$in': campaign_ids}},
-                {'$set': {'campaign_id': None, 'visibility': 'private', 'updated_at': now}}
-            )
-        for collection_name in USER_PLAYTEST_CAMPAIGN_REFERENCES:
-            await db[collection_name].update_many(
-                {'campaign_id': {'$in': campaign_ids}},
-                {'$set': {'campaign_id': None, 'updated_at': now}}
-            )
+        await delete_many('campaigns', {'id': {'$in': campaign_ids}, 'dm_user_id': username})
+        if deleted['campaigns'] != len(campaign_ids):
+            raise HTTPException(status_code=409, detail="Campaign list changed. Review before retrying.")
 
-        await delete_many('campaigns', {'id': {'$in': campaign_ids}})
-
-    await delete_many('users', {'username': username})
-
-    return {
-        'username': username,
-        'campaign_ids': campaign_ids,
-        'deleted': deleted,
-    }
+    return {'username': username, 'campaign_ids': campaign_ids, 'deleted': deleted}
 
 
 @router.post("/auth/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -580,7 +547,24 @@ async def update_me(request: UpdateAccountRequest, account: SessionAccount = Dep
 
 
 @router.delete("/auth/me")
-async def delete_me(current_username: str = Depends(get_current_user)):
-    """Delete the authenticated user's account and owned content."""
-    result = await cleanup_user_account(current_username)
+async def delete_me(account: SessionAccount = Depends(get_session_account)):
+    """Commit one self-service deletion or preserve the account for a safe retry."""
+    if not account.record_id:
+        raise HTTPException(status_code=401, detail="Account unavailable")
+    try:
+        # MongoDB cannot list collections inside a transaction. Restrict
+        # discovery to names and pass the same set to each transaction retry.
+        collections = await db.list_collection_names()
+
+        async def remove(session):
+            return await cleanup_user_account(account, collections, session)
+
+        async with await db.client.start_session() as session:
+            result = await session.with_transaction(remove)
+    except PyMongoError:
+        # A failed commit acknowledgement can be ambiguous. Never fall back
+        # to a sequence of independent writes, including on standalone DBs.
+        raise HTTPException(status_code=503, detail="Deletion unconfirmed. Check your account before retrying.") from None
+
+    await end_live_sessions(account.username)
     return {"message": "Account deleted", **result}
