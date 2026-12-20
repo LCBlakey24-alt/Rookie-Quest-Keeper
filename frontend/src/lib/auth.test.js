@@ -1,4 +1,4 @@
-import { AUTH_TOKEN_KEY, clearAuthToken, getAuthToken, getStoredAuthUsername, isAuthTokenExpired, setAuthToken, setStoredAuthUsername } from './auth';
+import { AUTH_TOKEN_KEY, retireLegacySupportSession, clearAuthToken, getAuthToken, getStoredAuthUsername, isAuthTokenExpired, setAuthToken, setStoredAuthUsername } from './auth';
 
 function fakeJwt(exp) {
   const encode = (value) => window.btoa(JSON.stringify(value))
@@ -12,6 +12,36 @@ describe('auth helpers', () => {
   beforeEach(() => {
     clearAuthToken();
     localStorage.clear();
+  });
+
+  test('old support tabs require a fresh login and cannot restore staff access', () => {
+    const disposable = () => require('crypto').randomBytes(24).toString('hex');
+    setAuthToken(disposable());
+    setStoredAuthUsername('Fixture');
+    sessionStorage.setItem('rq_admin_token_stash', disposable());
+    sessionStorage.setItem('rq_admin_username_stash', 'Support');
+    sessionStorage.setItem('unrelated-layout', 'compact');
+    retireLegacySupportSession();
+    expect(getAuthToken()).toBeNull();
+    expect(getStoredAuthUsername()).toBe('');
+    expect(sessionStorage.getItem('rq_admin_token_stash')).toBeNull();
+    expect(sessionStorage.getItem('rq_admin_username_stash')).toBeNull();
+    expect(sessionStorage.getItem('unrelated-layout')).toBe('compact');
+    sessionStorage.removeItem('unrelated-layout');
+  });
+
+  test('ordinary and storage-restricted sessions stay signed in', () => {
+    const session = require('crypto').randomBytes(24).toString('hex');
+    setAuthToken(session);
+    sessionStorage.setItem('rq_admin_username_stash', 'Support');
+    retireLegacySupportSession();
+    expect(sessionStorage.getItem('rq_admin_username_stash')).toBeNull();
+    expect(getAuthToken() === session).toBe(true);
+    const blocked = jest.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => { throw new Error(); });
+    try {
+      retireLegacySupportSession();
+      expect(getAuthToken() === session).toBe(true);
+    } finally { blocked.mockRestore(); }
   });
 
   test('migrates legacy token key to AUTH_TOKEN_KEY', () => {

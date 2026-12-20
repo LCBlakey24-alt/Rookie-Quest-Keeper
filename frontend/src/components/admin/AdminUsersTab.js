@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Download, LogIn, RefreshCw, Search, Users as UsersIcon } from 'lucide-react';
+import { Download, RefreshCw, Search, Users as UsersIcon } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
-import { AUTH_USERNAME_KEY, getAuthToken, setAuthToken } from '@/lib/auth';
 import './AdminUsersTab.css';
 
 const rq = {
@@ -30,27 +29,13 @@ const buttonStyle = {
   cursor: 'pointer'
 };
 
-const subtleButtonStyle = {
-  display: 'inline-flex', alignItems: 'center', gap: 6,
-  background: 'transparent',
-  border: `1px solid ${rq.border}`,
-  color: rq.textSecondary,
-  padding: '7px 10px', borderRadius: rq.radiusSm,
-  fontSize: 11, fontWeight: 800, cursor: 'pointer'
-};
-
-/**
- * AdminUsersTab — user account list + email visibility + usage counts + CSV exports + impersonation.
- * Impersonation stashes the admin's current token in sessionStorage so the
- * admin can restore their session later via the top-banner "Stop impersonating" button.
- */
+// Support uses account summaries. The signed-in identity never changes here.
 export default function AdminUsersTab() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
   const [exportingKind, setExportingKind] = useState('');
-  const [impersonatingUser, setImpersonatingUser] = useState('');
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches);
 
   useEffect(() => {
@@ -99,27 +84,6 @@ export default function AdminUsersTab() {
     }
   };
 
-  const impersonate = async (targetUsername) => {
-    if (!window.confirm(`Impersonate ${targetUsername}? Your current session will be stashed and restorable via the top banner.`)) return;
-    try {
-      setImpersonatingUser(targetUsername);
-      const res = await apiClient.post(`/admin/users/${encodeURIComponent(targetUsername)}/impersonate`, {});
-      const { token, username } = res.data || {};
-      if (!token) throw new Error('No token returned');
-      const adminToken = getAuthToken();
-      const adminUsername = localStorage.getItem(AUTH_USERNAME_KEY);
-      sessionStorage.setItem('rq_admin_token_stash', adminToken || '');
-      sessionStorage.setItem('rq_admin_username_stash', adminUsername || '');
-      setAuthToken(token);
-      localStorage.setItem(AUTH_USERNAME_KEY, username);
-      toast.success(`Now viewing as ${username}`);
-      window.location.assign('/home');
-    } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Impersonation failed');
-      setImpersonatingUser('');
-    }
-  };
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return users;
@@ -147,7 +111,7 @@ export default function AdminUsersTab() {
       <div style={headerStyle}>
         <div>
           <h2 style={titleStyle}><UsersIcon size={20} /> Member Accounts</h2>
-          <p style={subtitleStyle}>View registration, verified site permissions, subscription plan and usage. Campaigns and character details remain private to their owners.</p>
+          <p style={subtitleStyle}>Check account access and activity counts. Support can review these summaries without signing in as a member.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" onClick={loadUsers} disabled={loading} style={busyButtonStyle(loading)} aria-busy={loading ? 'true' : 'false'}><RefreshCw size={14} style={loading ? usersSpinStyle : undefined} /> {loading ? 'Refreshing…' : 'Refresh'}</button>
@@ -189,9 +153,8 @@ export default function AdminUsersTab() {
           {filtered.length === 0 ? (
             <div style={emptyStyle}>No users match</div>
           ) : filtered.map(user => {
-            const impersonating = impersonatingUser === user.username;
             return (
-              <article className="rqk-admin-users__card" key={user.username || user.email} data-testid={`user-row-${user.username}`} style={userCardStyle} aria-busy={impersonating ? 'true' : 'false'}>
+              <article className="rqk-admin-users__card" key={user.username || user.email} data-testid={`user-row-${user.username}`} style={userCardStyle}>
                 <div style={userCardHeaderStyle}>
                   <div style={{ minWidth: 0 }}>
                     <strong style={userNameStyle}>{user.username || 'Unnamed user'}</strong>
@@ -199,15 +162,6 @@ export default function AdminUsersTab() {
                     <span style={userMetaStyle}>{user.email || 'No recovery email'}</span>
                     <span style={userMetaStyle}>Plan: {formatSubscription(user)}</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => impersonate(user.username)}
-                    data-testid={`impersonate-${user.username}`}
-                    style={busySubtleStyle(impersonating)}
-                    disabled={!user.username || Boolean(impersonatingUser)}
-                  >
-                    {impersonating ? <RefreshCw size={12} style={usersSpinStyle} /> : <LogIn size={12} />} {impersonating ? 'Opening…' : 'Impersonate'}
-                  </button>
                 </div>
                 <div style={userStatsGridStyle}>
                   <MiniStat label="Registered" value={formatDate(user.created_at)} />
@@ -224,7 +178,7 @@ export default function AdminUsersTab() {
         </div>
       ) : (
         <div className="rqk-admin-users__table-scroll" style={tableScrollStyle}>
-          <table className="rqk-admin-users__table" style={{ minWidth: 1180, width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <table className="rqk-admin-users__table" style={{ minWidth: 1030, width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
               <tr style={{ color: rq.muted, textAlign: 'left', letterSpacing: 1, fontWeight: 900 }}>
                 <th style={thStyle}>Username</th>
@@ -238,17 +192,15 @@ export default function AdminUsersTab() {
                 <th style={thStyle}>Joined</th>
                 <th style={thStyle}>Feedback</th>
                 <th style={thStyle}>Reviews</th>
-                <th style={{ ...thStyle, width: 150 }}></th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan="12" style={{ color: rq.muted, padding: 24, textAlign: 'center' }}>No users match</td></tr>
+                <tr><td colSpan="11" style={{ color: rq.muted, padding: 24, textAlign: 'center' }}>No users match</td></tr>
               ) : (
                 filtered.map(user => {
-                  const impersonating = impersonatingUser === user.username;
                   return (
-                    <tr key={user.username || user.email} data-testid={`user-row-${user.username}`} style={trStyle} aria-busy={impersonating ? 'true' : 'false'}>
+                    <tr key={user.username || user.email} data-testid={`user-row-${user.username}`} style={trStyle}>
                       <td style={tdStrongStyle}>{user.username || '-'}</td>
                       <td style={tdStyle}><AccessBadge value={user.access_level} /></td>
                       <td style={tdStyle}>{user.email || '-'}</td>
@@ -260,17 +212,6 @@ export default function AdminUsersTab() {
                       <td style={tdNumberStyle}>{user.joined_campaign_count || 0}</td>
                       <td style={tdNumberStyle}>{user.feedback_count || 0}</td>
                       <td style={tdNumberStyle}>{user.review_count || 0}</td>
-                      <td style={{ padding: '10px', textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          onClick={() => impersonate(user.username)}
-                          data-testid={`impersonate-${user.username}`}
-                          style={busySubtleStyle(impersonating)}
-                          disabled={!user.username || Boolean(impersonatingUser)}
-                        >
-                          {impersonating ? <RefreshCw size={12} style={usersSpinStyle} /> : <LogIn size={12} />} {impersonating ? 'Opening…' : 'Impersonate'}
-                        </button>
-                      </td>
                     </tr>
                   );
                 })
@@ -369,8 +310,4 @@ const usersTabCss = `
 
 function busyButtonStyle(isBusy) {
   return { ...buttonStyle, opacity: isBusy ? 0.72 : 1, cursor: isBusy ? 'progress' : 'pointer' };
-}
-
-function busySubtleStyle(isBusy) {
-  return { ...subtleButtonStyle, opacity: isBusy ? 0.72 : 1, cursor: isBusy ? 'progress' : 'pointer' };
 }

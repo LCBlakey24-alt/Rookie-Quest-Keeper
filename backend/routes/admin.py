@@ -6,7 +6,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel, Field
 
-from config import db, logger
+from config import db
 from utils.auth import get_current_user
 from utils.admin_identity import is_admin_username, require_admin
 from models import (
@@ -560,29 +560,11 @@ async def check_admin_status(username: str = Depends(get_current_user)):
     """Check if current user is admin"""
     return {"is_admin": await is_admin_username(username)}
 
-# ==================== IMPERSONATION ====================
-
-@router.post("/admin/users/{target_username}/impersonate")
+@router.post("/admin/users/{target_username}/impersonate", include_in_schema=False)
 async def admin_impersonate_user(target_username: str, username: str = Depends(get_current_user)):
-    """Admin-only: issue a short-lived JWT for the target user so support can
-    reproduce their view. The client should stash its current token before swapping."""
+    """Old clients must never receive a member session, even from a staff account."""
     await verify_admin(username)
-    target = await db.users.find_one({'username': target_username}, {'_id': 0})
-    if not target:
-        # Try by email as a fallback for convenience
-        target = await db.users.find_one({'email': target_username}, {'_id': 0})
-    if not target:
-        raise HTTPException(status_code=404, detail="User not found")
-    from utils.auth import create_user_token
-    # Impersonating a child account must carry the child claim too.
-    token = create_user_token(target)
-    logger.info(f"Admin {username} impersonating {target['username']}")
-    return {
-        "token": token,
-        "username": target['username'],
-        "email": target.get('email'),
-        "impersonated_by": username
-    }
+    raise HTTPException(status_code=403, detail="Member sign-in is unavailable. Use the account summary.")
 
 
 # ==================== CSV EXPORT ====================
