@@ -32,6 +32,11 @@ describe('offline API cache boundaries', () => {
     expect(isCacheableOfflineGet({ method: 'get', url: '/privacy/requests' })).toBe(false);
   });
 
+  test('never stores or replays live screen confirmations', () => {
+    expect(isCacheableOfflineGet({ method: 'get', url: '/campaigns/abc/display-status' })).toBe(false);
+    expect(isCacheableOfflineGet({ method: 'get', url: '/campaigns/abc/display-status/?refresh=1' })).toBe(false);
+  });
+
   test('allows useful rules/reference reads', () => {
     expect(isCacheableOfflineGet({ method: 'get', url: '/srd/spells' })).toBe(true);
     expect(isCacheableOfflineGet({ method: 'get', url: '/rule-systems' })).toBe(true);

@@ -175,7 +175,7 @@ export const LIVE_PLAY_TOUR = {
   steps: [
     { title: 'Your tools', body: 'Party, NPCs, encounters, notes, maps and more. Find a tool searches them all.', target: '.rqk-tool-rail, .rqk-live-grid__phone-bar' },
     { title: 'At the table', body: 'The party at a glance and what comes next. Open encounters to start a prepared battle.', target: '.rqk-live-grid__run' },
-    { title: 'Player display', body: 'Shows whether the TV or table screen is open. It is optional; open it when players should see reveals.', target: '[data-testid="player-display-delivery-status"]' },
+    { title: 'Player display', body: 'Check whether a player screen has confirmed the latest reveal. Dismiss the fullscreen prompt on the TV to start.', target: '[data-testid="player-display-delivery-status"]' },
     { title: 'Send to the players', body: 'Quick reveals, NPCs and maps go to the players’ screen from here.', target: '[data-testid="live-second-screen-dock"]' },
     { title: 'Story focus', body: 'Open it to see the current quest, story beat and checkpoints.', target: '.rqk-live-page__story-utility' },
     { title: 'Ask for a party roll', body: 'Pick a check like Perception or Stealth. It appears on the players’ screen so everyone knows what to roll.', target: '[data-testid="group-check-request-panel"]' },
