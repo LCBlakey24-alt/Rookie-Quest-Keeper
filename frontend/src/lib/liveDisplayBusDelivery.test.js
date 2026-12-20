@@ -1,3 +1,4 @@
+import { clearAuthToken, setAuthToken } from './auth';
 import apiClient from '@/lib/apiClient';
 import {
   acknowledgePlayerDisplayState,
@@ -18,7 +19,11 @@ jest.mock('@/lib/apiClient', () => ({
 describe('player display delivery acknowledgement', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    const sub = window.btoa(JSON.stringify({ sub: 'synthetic-player' }));
+    setAuthToken(`header.${sub}.sig`);
   });
+
+  afterEach(() => clearAuthToken());
 
   test('only treats the real player-display route as a display client', () => {
     expect(isPlayerDisplayPath('/campaign/c-1/player-display')).toBe(true);
@@ -27,23 +32,31 @@ describe('player display delivery acknowledgement', () => {
     expect(isPlayerDisplayPath('/campaign/c-1')).toBe(false);
   });
 
-  test('posts the exact rendered sync id from a player display client', async () => {
-    apiClient.post.mockResolvedValue({ data: { acknowledged: true, sync_id: 'sync-42' } });
-    const runtimeWindow = { location: { pathname: '/campaign/c-1/player-display' } };
-    const state = {
-      sync_id: 'sync-42',
-      mode: 'image',
-      payload: { display_target: 'standing-tv' },
-    };
+  const runtime = { location: { pathname: '/campaign/c-1/player-display' } };
+  const request = { sync_id: 'sync-42', updated_at: '2026-12-01T00:11:22.123456Z', display_target: 'virtual-table' };
+  const receipt = { acknowledged: true, ...request };
 
-    const result = await acknowledgePlayerDisplayState('c-1', state, runtimeWindow);
-
-    expect(apiClient.post).toHaveBeenCalledWith('/campaigns/c-1/display-state/ack', {
-      sync_id: 'sync-42',
-      display_target: 'standing-tv',
-      mode: 'image',
+  test('posts only the committed revision and screen type in the original account', async () => {
+    apiClient.post.mockResolvedValue({ data: receipt });
+    const result = await acknowledgePlayerDisplayState('c-1', { ...request, payload: { title: 'Not needed' } }, runtime);
+    expect(apiClient.post).toHaveBeenCalledWith('/campaigns/c-1/display-state/ack', request, {
+      rqkExpectedAuthScope: 'user:synthetic-player',
     });
-    expect(result).toEqual({ acknowledged: true, sync_id: 'sync-42' });
+    expect(result).toEqual(receipt);
+  });
+
+  test.each([
+    {}, { data: { acknowledged: true } }, { data: receipt, rqkOffline: true },
+    { data: { ...receipt, sync_id: 'different' } }, { data: { ...receipt, updated_at: 'old' } },
+  ])('never treats a missing, cached or mismatched reply as confirmation %#', async response => {
+    apiClient.post.mockResolvedValue(response);
+    expect((await acknowledgePlayerDisplayState('c-1', request, runtime)).acknowledged).toBe(false);
+  });
+
+  test('never posts after an account switch, or for an unversioned scene', async () => {
+    await acknowledgePlayerDisplayState('c-1', request, runtime, 'different-account');
+    await acknowledgePlayerDisplayState('c-1', { ...request, updated_at: '' }, runtime);
+    expect(apiClient.post).not.toHaveBeenCalled();
   });
 
   test('never acknowledges from GM or unrelated pages', async () => {
@@ -59,7 +72,7 @@ describe('player display delivery acknowledgement', () => {
     apiClient.post.mockRejectedValue(error);
     const runtimeWindow = { location: { pathname: '/campaign/c-1/player-display' } };
 
-    const result = await acknowledgePlayerDisplayState('c-1', { sync_id: 'sync-99', mode: 'combat', payload: {} }, runtimeWindow);
+    const result = await acknowledgePlayerDisplayState('c-1', request, runtimeWindow);
 
     expect(result.acknowledged).toBe(false);
     expect(result.error).toBe(error);
