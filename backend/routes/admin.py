@@ -5,6 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel, Field
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from config import db
 from utils.auth import get_current_user
@@ -126,79 +127,102 @@ async def admin_assign_character_to_user(
     assignment: Dict[str, Any],
     username: str = Depends(get_current_user),
 ):
-    """Give a copy of a character to a player's account, optionally in a campaign.
-
-    For handing someone a ready-made character instead of asking them to
-    build one: a new player, a child account, a one-shot, or a sheet the
-    GM imported from a PDF on the player's behalf.
-
-    A copy, not a transfer. The original stays where it was, so the same
-    premade can be given to several people and the admin does not lose a
-    sheet by assigning it.
-
-    When a campaign is named, both links are written: the character's
-    campaign_id and the member's character_id. Writing only the first is
-    what made characters invisible to Live Play, so this does not repeat
-    it.
-    """
+    """Give an owned, unlinked premade to a player without replacing a roster entry."""
     await verify_admin(username)
+    character_id = assignment.get('character_id')
+    campaign_id = assignment.get('campaign_id')
+    if not isinstance(character_id, str) or not character_id.strip():
+        raise HTTPException(status_code=400, detail='character_id is required')
+    if campaign_id is not None and not isinstance(campaign_id, str):
+        raise HTTPException(status_code=400, detail='Choose a campaign or omit campaign_id')
+    character_id = character_id.strip()
+    campaign_id = (campaign_id or '').strip() or None
+    if campaign_id and target_username == username:
+        raise HTTPException(status_code=409, detail='The GM cannot join their own roster as a player.')
 
-    character_id = str(assignment.get('character_id') or '').strip()
-    campaign_id = str(assignment.get('campaign_id') or '').strip()
-    if not character_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='character_id is required')
-
-    target = await db.users.find_one({'username': target_username}, {'_id': 0, 'username': 1})
-    if not target:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='No account with that username')
-
-    source = await db.player_characters.find_one({'id': character_id}, {'_id': 0})
-    if not source:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Character not found')
-
-    now = datetime.now(timezone.utc).isoformat()
-    copy = {
-        **source,
-        'id': str(uuid.uuid4()),
-        'user_id': target['username'],
-        'campaign_id': campaign_id or None,
-        'created_at': now,
-        'updated_at': now,
-        'assigned_by': username,
-        'assigned_from_character_id': character_id,
-    }
-    await db.player_characters.insert_one(copy)
-    copy.pop('_id', None)
-
-    if campaign_id:
-        campaign = await db.campaigns.find_one({'id': campaign_id}, {'_id': 0, 'id': 1})
-        if not campaign:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Campaign not found')
-
-        # Upsert so assigning into a campaign also admits the player, and
-        # so assigning a second time updates the pointer rather than
-        # leaving a duplicate membership behind.
-        await db.campaign_members.update_one(
-            {'campaign_id': campaign_id, 'user_id': target['username']},
-            {
-                '$set': {
-                    'campaign_id': campaign_id,
-                    'user_id': target['username'],
-                    'username': target['username'],
-                    'character_id': copy['id'],
-                    'status': 'active',
-                    'updated_at': now,
-                },
-                '$setOnInsert': {'id': str(uuid.uuid4()), 'role': 'player', 'joined_at': now},
-            },
-            upsert=True,
+    async def assign(session):
+        target = await db.users.find_one(
+            {'username': target_username}, {'_id': 0, 'username': 1}, session=session,
         )
+        if not target:
+            raise HTTPException(status_code=404, detail='No account with that username')
+        source = await db.player_characters.find_one(
+            {'id': character_id, 'user_id': username}, {'_id': 0}, session=session,
+        )
+        if not source:
+            raise HTTPException(status_code=404, detail='Character not found')
+        if source.get('campaign_id') or source.get('prepared_for_campaign_id') or source.get('claim_pending_by'):
+            raise HTTPException(status_code=409, detail='Use an unlinked character without an outstanding offer.')
 
-    return {
-        'message': f"Character assigned to {target['username']}",
-        'character': copy,
-        'campaign_id': campaign_id or None,
-    }
+        campaign = None
+        member = None
+        if campaign_id:
+            campaign = await db.campaigns.find_one(
+                {'id': campaign_id, 'dm_user_id': username}, {'_id': 0, 'id': 1, 'name': 1}, session=session,
+            )
+            if not campaign:
+                raise HTTPException(status_code=404, detail='Campaign not found')
+            link = {'campaign_id': campaign_id, 'user_id': target_username}
+            member = await db.campaign_members.find_one(link, session=session)
+            if member and (member.get('status') not in ('active', None) or member.get('character_id')
+                           or member.get('released_character_id') or member.get('role', 'player') != 'player'):
+                raise HTTPException(status_code=409, detail='Check the existing roster entry before assigning a sheet.')
+            if await db.player_characters.find_one(link, {'_id': 1}, session=session):
+                raise HTTPException(status_code=409, detail='This player already has a character in the campaign.')
+
+        now = datetime.now(timezone.utc).isoformat()
+        # Retain sheet fields, including homebrew, without copying stale offer
+        # or campaign metadata into the recipient's account.
+        sheet = {k: v for k, v in source.items() if k not in (
+            '_id', 'owner_id', 'username', 'created_by', 'dm_user_id', 'character_id',
+            'private_notes', 'gm_notes', 'dm_notes', 'campaign_name', 'campaign_join_status', 'prepared_for_campaign_id', 'prepared_at',
+            'claim_pending_by', 'claim_pending_at', 'prepared_by_gm', 'claimed_at',
+        )}
+        sheet.update({
+            'id': str(uuid.uuid4()), 'user_id': target_username, 'campaign_id': campaign_id,
+            'created_at': now, 'updated_at': now, 'assigned_by': username,
+            'assigned_from_character_id': character_id,
+        })
+        if campaign:
+            sheet.update({'campaign_join_status': 'active', 'campaign_name': campaign.get('name', '')})
+        written = await db.player_characters.insert_one(dict(sheet), session=session)
+        if not written.acknowledged:
+            raise HTTPException(status_code=503, detail='Assignment unconfirmed. Check the player sheet before retrying.')
+
+        if campaign:
+            changes = {'character_id': sheet['id'], 'status': 'active', 'updated_at': now}
+            if member:
+                saved = await db.campaign_members.update_one(
+                    {'_id': member['_id'], **link, 'character_id': None, 'released_character_id': None,
+                     'status': member.get('status')},
+                    {'$set': changes}, session=session,
+                )
+                if saved.matched_count != 1:
+                    raise HTTPException(status_code=409, detail='The roster changed. Refresh before assigning.')
+            else:
+                # A stable internal key makes simultaneous first assignments
+                # contend on Mongo's existing unique index, even on a retry.
+                saved = await db.campaign_members.insert_one({
+                    '_id': f'assignment:{campaign_id}:{target_username}', 'id': str(uuid.uuid4()),
+                    **link, **changes, 'username': target_username, 'role': 'player',
+                    'joined_at': now,
+                }, session=session)
+                if not saved.acknowledged:
+                    raise HTTPException(status_code=503, detail='Membership unconfirmed. Check the roster.')
+
+        return {'message': f'Character assigned to {target_username}', 'character': sheet, 'campaign_id': campaign_id}
+
+    if not campaign_id:
+        return await assign(None)
+    # Never fall back to independent writes if multi-document transactions
+    # are unavailable. Standalone installs can still give an unlinked sheet.
+    try:
+        async with await db.client.start_session() as session:
+            return await session.with_transaction(assign)
+    except DuplicateKeyError:
+        raise HTTPException(status_code=409, detail='Check the existing roster before assigning again.') from None
+    except PyMongoError:
+        raise HTTPException(status_code=503, detail='Assignment unconfirmed. Check the roster before retrying.') from None
 
 
 # ============== IMPROVEMENT FEEDBACK ==============
