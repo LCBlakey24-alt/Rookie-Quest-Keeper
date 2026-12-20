@@ -109,3 +109,22 @@ def test_nonadmin_cannot_query_account_directory(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(module.admin_get_users(username="not-admin"))
     assert exc.value.status_code == 403
+
+
+@pytest.mark.parametrize("target", ["fixture", "staff", "absent"])
+@pytest.mark.parametrize("staff", [True, False])
+def test_support_cannot_issue_member_sessions_or_look_up_targets(monkeypatch, target, staff):
+    from unittest.mock import AsyncMock
+    from utils import auth
+
+    verify = AsyncMock(return_value=None) if staff else AsyncMock(side_effect=HTTPException(status_code=403))
+    lookup = AsyncMock(side_effect=AssertionError("no target lookup is needed"))
+    monkeypatch.setattr(module, "verify_admin", verify)
+    monkeypatch.setattr(module, "db", SimpleNamespace(users=SimpleNamespace(find_one=lookup)))
+    monkeypatch.setattr(auth, "create_user_token", lambda *_: pytest.fail("no member credential may be minted"))
+    caller = "staff" if staff else "unrelated"
+    with pytest.raises(HTTPException) as rejected:
+        asyncio.run(module.admin_impersonate_user(target, username=caller))
+    assert rejected.value.status_code == 403
+    verify.assert_awaited_once_with(caller)
+    lookup.assert_not_awaited()

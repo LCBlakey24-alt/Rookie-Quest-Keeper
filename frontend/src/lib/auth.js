@@ -99,6 +99,21 @@ function currentTokenAccount() {
   return accountFromToken(safeRead(AUTH_TOKEN_KEY) || inMemoryAuthToken || '');
 }
 
+// Only an initiating support tab has this legacy marker. Require a fresh
+// sign-in there, and never restore a saved administrator credential.
+export function retireLegacySupportSession() {
+  if (isLocalPreview()) return;
+  let wasSupportSession = false;
+  try {
+    wasSupportSession = Boolean(sessionStorage.getItem('rq_admin_token_stash'));
+    sessionStorage.removeItem('rq_admin_token_stash');
+    sessionStorage.removeItem('rq_admin_username_stash');
+  } catch {
+    // Browsers may refuse session storage. There is no restore path.
+  }
+  if (wasSupportSession) clearAuthToken();
+}
+
 export function clearAuthToken() {
   if (isLocalPreview()) return;
   // Player Display content cached for this account must not outlive the

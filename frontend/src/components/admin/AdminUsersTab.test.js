@@ -8,9 +8,6 @@ jest.mock('@/lib/apiClient', () => ({
   default: { get: jest.fn(), post: jest.fn() },
 }));
 jest.mock('sonner', () => ({ toast: { error: jest.fn(), success: jest.fn(), info: jest.fn() } }));
-jest.mock('@/lib/auth', () => ({
-  AUTH_USERNAME_KEY: 'rqk_username', getAuthToken: jest.fn(), setAuthToken: jest.fn(),
-}));
 
 const accounts = [
   {
@@ -67,6 +64,14 @@ describe('Admin member directory', () => {
     expect(owner).toHaveTextContent('Plan: Pro · active');
     expect(member).toHaveTextContent('Member');
     expect(member).toHaveTextContent('Not recorded');
+  });
+
+  test.each([false, true])('the directory never offers account switching on mobile or desktop (%s)', async mobile => {
+    screenSize(mobile);
+    render(<AdminUsersTab />);
+    expect(await screen.findByTestId('user-row-member')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /impersonate|sign in as|view as/i })).toBeNull();
+    expect(apiClient.post).not.toHaveBeenCalled();
   });
 
   test('admin list failures are shown as errors rather than claiming no accounts exist', async () => {

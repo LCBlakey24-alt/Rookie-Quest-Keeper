@@ -18,6 +18,7 @@ import { installQueuedCombatPartyOverlay } from "@/offline/queuedCombatPartyOver
 import { installRookAiConsentGate } from "@/privacy/rookAiConsent";
 import { installStaleAssetRecovery } from "@/utils/staleAssetRecovery";
 import { isLocalPreview } from '@/preview/previewMode';
+import { retireLegacySupportSession } from '@/lib/auth';
 import { installQueuedRollSync } from '@/lib/sessionRollStats';
 
 // One final product-level visual authority. App Store usability fixes load first;
@@ -40,6 +41,7 @@ import "@/styles/touchTargets.css";
 // A phone held sideways: the dock moves to the side. Loaded after the shell sheets.
 import "@/styles/phoneLandscape.css";
 
+retireLegacySupportSession();
 installSafeToasts();
 installQueuedCombatPartyOverlay();
 installStaleAssetRecovery();

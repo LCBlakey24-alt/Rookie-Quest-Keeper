@@ -59,7 +59,7 @@ Domain routes live in `backend/routes/`.
 Key route areas:
 
 - `auth.py` — register, login, account updates, password reset, account deletion.
-- `admin.py` — admin dashboard, users, exports, impersonation, template management.
+- `admin.py` — admin dashboard, member summaries, exports and template management. Support cannot issue a member session. The former route denies stale clients.
 - `campaigns.py` and campaign content routes — campaign CRUD and campaign-owned data.
 - `characters.py` — core character CRUD, level-up, multiclass, character linking.
 - `character_patch.py` — lenient live character-sheet PATCH route.

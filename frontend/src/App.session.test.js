@@ -15,7 +15,6 @@ jest.mock('@/components/LandingPage', () => () => <h1>Rookie Quest Keeper landin
 jest.mock('@/components/RookGlobalAssistant', () => () => <input aria-label="Private Rook draft" />);
 jest.mock('@/components/FloatingDiceRoller', () => () => null);
 jest.mock('@/components/GlobalFeedbackButton', () => () => null);
-jest.mock('@/components/admin/ImpersonationBanner', () => () => <div>Account switch controls</div>);
 jest.mock('@/components/ui/GlobalScrollRecovery', () => () => null);
 jest.mock('@/components/ui/GlobalActionFillEffects', () => () => null);
 jest.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ setTheme: () => {} }), THEMES: {} }));
@@ -199,7 +198,6 @@ test.each(['/player-display/practice', '/campaign/practice/player-display', '/tv
     act(() => setAuthToken(sessionFor('fixture-two')));
     expect(screen.queryByText(/Dashboard for/)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Player display' })).toBeVisible();
-    expect(screen.queryByText('Account switch controls')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Private Rook draft')).not.toBeInTheDocument();
   },
 );
@@ -211,5 +209,4 @@ test('entering a TV code opens the chosen display, without a signed in account',
   fireEvent.click(screen.getByTestId('tv-layout-virtual-table'));
   fireEvent.click(screen.getByRole('button', { name: 'Show display' }));
   expect(await screen.findByRole('heading', { name: 'Player display' })).toHaveAttribute('data-code', 'ABCD2345');
-  expect(screen.queryByText('Account switch controls')).toBeNull();
 });

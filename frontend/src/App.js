@@ -19,7 +19,6 @@ import RouteLoadingScreen from '@/components/RouteLoadingScreen';
 import AppShell from '@/components/app/AppShell';
 import SignInRedirect, { PostSignInRedirect } from '@/components/auth/SignInRedirect';
 import AppErrorBoundary from '@/components/AppErrorBoundary';
-import ImpersonationBanner from '@/components/admin/ImpersonationBanner';
 import GlobalActionFillEffects from '@/components/ui/GlobalActionFillEffects';
 import GlobalScrollRecovery from '@/components/ui/GlobalScrollRecovery';
 import { ThemeProvider, useTheme, THEMES } from '@/contexts/ThemeContext';
@@ -194,7 +193,6 @@ export function AppRoutes() {
   return (
     <React.Fragment key={isPublicBrandRoute || /^\/tv(?:\/|$)/.test(location.pathname) ? 'public' : workspaceVersion}>
       <ThemeRouter />
-      {!preview && !isPlayerDisplay && <ImpersonationBanner />}
       <GlobalActionFillEffects />
       <GlobalScrollRecovery />
       <Routes>
