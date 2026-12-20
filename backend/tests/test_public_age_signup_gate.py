@@ -100,13 +100,15 @@ def test_password_signup_records_attestation_and_not_a_birth_date():
          patch.object(auth, 'require_signups_enabled', AsyncMock()), \
          patch.object(auth, 'username_is_available', AsyncMock(return_value=True)), \
          patch.object(auth, 'hash_password', return_value='hashed'), \
-         patch.object(auth, 'create_token', return_value='token'):
+         patch.object(auth, 'create_token', return_value='token') as issued:
         result = asyncio.run(auth.register(UserRegister(
             email='adult@example.com', password='a-long-password',
             adult_self_attested=True,
         )))
     assert result.email == 'adult@example.com'
     stored = db.users.insert_one.await_args.args[0]
+    assert stored['session_identity_required'] is True
+    assert issued.call_args.kwargs['account_id'] == stored['id']
     assert stored['self_declared_adult_at']
     assert stored['self_declared_adult_method'] == 'adult-self-declaration'
     assert 'dob' not in stored

@@ -192,6 +192,18 @@ def test_valid_token_connects(db, client):
         assert ping(ws) == {'type': 'pong'}
 
 
+def test_live_socket_is_closed_if_its_account_record_changes(db, client):
+    player = next(doc for doc in db.users.docs if doc['username'] == PLAYER)
+    player.update(id='fixture-one', session_identity_required=True)
+    session = auth_utils.create_user_token(player)
+    with live(client, session) as ws:
+        assert ping(ws) == {'type': 'pong'}
+        player['id'] = 'fixture-two'
+        _, code = receive_until_closed(ws)
+        assert code == 4001
+    assert expect_refused(client, session).code == 4001
+
+
 # 2, 3 --------------------------------------------------------------------------
 def test_expired_token_is_refused(db, client):
     assert expect_refused(client, token(PLAYER, minutes=-1)).code == 4001

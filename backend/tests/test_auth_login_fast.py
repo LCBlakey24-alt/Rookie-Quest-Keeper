@@ -232,6 +232,8 @@ class GoogleLoginTests(unittest.TestCase):
         self.assertEqual(result['token'], 'token-new')
         self.assertEqual(result['username'], 'TableRook')
         inserted = users.insert_one.await_args.args[0]
+        self.assertTrue(inserted['session_identity_required'])
+        self.assertTrue(inserted['id'])
         self.assertEqual(inserted['google_sub'], 'google-sub-123')
         self.assertEqual(inserted['email'], 'rqk.fixture.google.player@gmail.com')
         self.assertEqual(inserted['password_hash'], 'generated-password-hash')
