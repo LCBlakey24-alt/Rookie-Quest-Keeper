@@ -173,3 +173,22 @@ def test_deleting_a_campaign_keeps_players_character_journals_and_unlinks_them()
     assert db['quests'].docs == []
     assert [doc['id'] for doc in db['journal_entries'].docs] == ['pat-entry']
     assert db['journal_entries'].docs[0]['campaign_id'] is None
+
+
+def test_account_cleanup_only_removes_its_bound_recovery_links_and_legacy_email_records():
+    auth = _auth_module()
+    db = _Db()
+    db['users'].docs = [{'_id': 'm1', 'username': 'pat', 'email': 'pat@example.invalid'}]
+    db['password_resets'].docs = [
+        {'account_id': 'm1', 'email': 'old@example.invalid'},
+        {'account_id': 'm1', 'email': 'pat@example.invalid'},
+        {'email': 'pat@example.invalid'},
+        {'account_id': 'm2', 'email': 'pat@example.invalid'},
+        {'email': 'another@example.invalid'},
+    ]
+    with patch.object(auth, 'db', db):
+        asyncio.run(auth.cleanup_user_account('pat'))
+    assert db['password_resets'].docs == [
+        {'account_id': 'm2', 'email': 'pat@example.invalid'},
+        {'email': 'another@example.invalid'},
+    ]

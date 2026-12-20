@@ -1,5 +1,6 @@
 """Session versions, live-socket tracking and message limits."""
 import asyncio
+import secrets
 import importlib.util
 import json
 import os
@@ -245,7 +246,7 @@ def test_failed_recovery_send_does_not_invalidate_previous_good_link():
     auth_routes = _route_module('auth')
     from models import ForgotPasswordRequest
 
-    users = SimpleNamespace(find_one=AsyncMock(return_value={'email': 'player@example.com'}))
+    users = SimpleNamespace(find_one=AsyncMock(return_value={'email': 'player@example.com', '_id': 'original'}))
     resets = SimpleNamespace(
         insert_one=AsyncMock(),
         delete_one=AsyncMock(),
@@ -259,7 +260,7 @@ def test_failed_recovery_send_does_not_invalidate_previous_good_link():
     assert response['message'].startswith('If an account exists')
     resets.insert_one.assert_awaited_once()
     resets.delete_one.assert_awaited_once()
-    assert resets.delete_one.await_args.args[0]['token'] == resets.insert_one.await_args.args[0]['token']
+    assert resets.delete_one.await_args.args[0] == {'_id': resets.insert_one.await_args.args[0]['_id']}
     resets.delete_many.assert_not_awaited()
 
 
@@ -267,7 +268,7 @@ def test_accepted_recovery_send_retires_only_older_links():
     auth_routes = _route_module('auth')
     from models import ForgotPasswordRequest
 
-    users = SimpleNamespace(find_one=AsyncMock(return_value={'email': 'player@example.com'}))
+    users = SimpleNamespace(find_one=AsyncMock(return_value={'email': 'player@example.com', '_id': 'original'}))
     resets = SimpleNamespace(
         insert_one=AsyncMock(),
         delete_one=AsyncMock(),
@@ -282,16 +283,17 @@ def test_accepted_recovery_send_retires_only_older_links():
     assert response['message'].startswith('If an account exists')
     inserted = resets.insert_one.await_args.args[0]
     assert inserted['email'] == 'player@example.com'
-    assert inserted['token']
-    assert inserted['token'] in sender.call_args.args[0]['html']
-    assert 'https://rookiequestkeeper.com/reset-password?token=' in sender.call_args.args[0]['html']
+    assert 'token' not in inserted and inserted['account_id'] == 'original'
+    html = sender.call_args.args[0]['html']
+    match = re.search(r'https://rookiequestkeeper\.com/reset-password#token=([A-Za-z0-9_-]+)', html)
+    assert match is not None
+    assert 'reset-password?token=' not in html
+    assert match.group(1) not in str(inserted)
+    assert auth_routes._reset_id(match.group(1)) == inserted['_id']
     resets.delete_one.assert_not_awaited()
     resets.delete_many.assert_awaited_once_with({
-        'email': 'player@example.com',
-        '$or': [
-            {'created_at': {'$lt': inserted['created_at']}},
-            {'created_at': {'$exists': False}},
-        ],
+        'email': 'player@example.com', 'account_id': 'original', 'token_version': None, 'email_revision': None,
+        'created_at': {'$lt': inserted['created_at']},
     })
 
 
@@ -300,7 +302,7 @@ def test_overlapping_recovery_sends_leave_the_newest_link_usable():
     from models import ForgotPasswordRequest
 
     async def exercise():
-        records = [{'email': 'player@example.com', 'token': 'legacy'}]
+        records = []
         both_sending = asyncio.Event()
         first_can_finish = asyncio.Event()
         calls = 0
@@ -309,10 +311,8 @@ def test_overlapping_recovery_sends_leave_the_newest_link_usable():
             records.append(record.copy())
 
         async def delete_many(query):
-            cutoff = query['$or'][0]['created_at']['$lt']
-            records[:] = [record for record in records if record['email'] != query['email'] or (
-                'created_at' in record and record['created_at'] >= cutoff
-            )]
+            cutoff = query['created_at']['$lt']
+            records[:] = [record for record in records if record['created_at'] >= cutoff]
 
         async def send(_sender, _params):
             nonlocal calls
@@ -325,7 +325,7 @@ def test_overlapping_recovery_sends_leave_the_newest_link_usable():
             return {'id': 'accepted'}
 
         resets = SimpleNamespace(insert_one=insert_one, delete_many=delete_many, delete_one=AsyncMock())
-        users = SimpleNamespace(find_one=AsyncMock(return_value={'email': 'player@example.com'}))
+        users = SimpleNamespace(find_one=AsyncMock(return_value={'email': 'player@example.com', '_id': 'original'}))
         with patch.object(auth_routes, 'EMAIL_DELIVERY_CONFIGURED', True), \
              patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)), \
              patch.object(auth_routes, 'run_in_threadpool', side_effect=send), \
@@ -337,7 +337,7 @@ def test_overlapping_recovery_sends_leave_the_newest_link_usable():
             first_can_finish.set()
             await older
 
-        assert [record['token'] for record in records] == ['newer']
+        assert [record['_id'] for record in records] == [auth_routes._reset_id('newer')]
 
     run(exercise())
 
@@ -357,17 +357,24 @@ def test_unknown_recovery_email_never_sends_email():
     sender.assert_not_called()
 
 
+def _issued_link(**fields):
+    return {
+        'account_id': 'original', 'email': 'rook@example.com', 'token_version': None, 'email_revision': None,
+        'expires_at': '2999-01-01T00:00:00+00:00', **fields,
+    }
+
+
 def test_password_reset_signs_out_every_session():
     auth_routes = _route_module('auth')
     from models import ResetPasswordRequest
 
     resets = SimpleNamespace(
-        find_one_and_delete=AsyncMock(return_value={'email': 'rook@example.com', 'token': 't', 'expires_at': '2999-01-01T00:00:00+00:00'}),
+        find_one_and_delete=AsyncMock(return_value=_issued_link()),
     )
     users = SimpleNamespace(update_one=AsyncMock(return_value=SimpleNamespace(matched_count=1)))
     with patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)), \
          patch.object(auth_routes, 'hash_password', return_value='new-hash'):
-        run(auth_routes.reset_password(ResetPasswordRequest(token='t', new_password='new-password-1')))
+        run(auth_routes.reset_password(ResetPasswordRequest(token=secrets.token_urlsafe(32), new_password=secrets.token_urlsafe(24))))
 
     _query, update = users.update_one.await_args.args
     assert update == [{'$set': {
@@ -389,12 +396,13 @@ def test_password_reset_supports_legacy_session_versions(version, expected):
     user = {'email': 'rook@example.com', 'token_version': version}
     if version == 'missing':
         del user['token_version']
-    resets = SimpleNamespace(find_one_and_delete=AsyncMock(return_value={
-        'email': user['email'], 'expires_at': '2999-01-01T00:00:00+00:00',
-    }))
+    resets = SimpleNamespace(find_one_and_delete=AsyncMock(return_value=_issued_link(token_version=user.get('token_version'))))
 
     async def atomic_update(query, pipeline):
-        assert query == {'email': user['email']}
+        assert query == {
+            '_id': 'original', 'email': user['email'], 'token_version': {'$eq': user.get('token_version')},
+            'email_revision': {'$eq': None},
+        }
         fields = pipeline[0]['$set']
         # Evaluate the supported aggregation expressions against the value at
         # update time, as MongoDB does for an atomic pipeline update.
@@ -414,7 +422,7 @@ def test_password_reset_supports_legacy_session_versions(version, expected):
     users = SimpleNamespace(update_one=AsyncMock(side_effect=atomic_update), find_one=AsyncMock(return_value=None))
     with patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)), \
          patch.object(auth_routes, 'hash_password', return_value='$2b$example'):
-        assert run(auth_routes.reset_password(ResetPasswordRequest(token='t', new_password='new-password-1')))['message'] == 'Password reset successful'
+        assert run(auth_routes.reset_password(ResetPasswordRequest(token=secrets.token_urlsafe(32), new_password=secrets.token_urlsafe(24))))['message'] == 'Password reset successful'
     assert user['token_version'] == expected
     assert user['password_hash'] == '$2b$example'
     assert user['password_login_enabled'] is True
@@ -425,10 +433,10 @@ def test_password_reset_token_is_consumed_once_even_for_repeated_requests():
     auth_routes = _route_module('auth')
     from models import ResetPasswordRequest
 
-    record = {'email': 'rook@example.com', 'token': 'single-use', 'expires_at': '2999-01-01T00:00:00+00:00'}
+    record = _issued_link()
     resets = SimpleNamespace(find_one_and_delete=AsyncMock(side_effect=[record, None]))
     users = SimpleNamespace(update_one=AsyncMock(return_value=SimpleNamespace(matched_count=1)))
-    request = ResetPasswordRequest(token='single-use', new_password='new-password-1')
+    request = ResetPasswordRequest(token=secrets.token_urlsafe(32), new_password=secrets.token_urlsafe(24))
 
     with patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)), \
          patch.object(auth_routes, 'hash_password', return_value='new-hash'):
@@ -437,20 +445,91 @@ def test_password_reset_token_is_consumed_once_even_for_repeated_requests():
             run(auth_routes.reset_password(request))
     assert consumed.value.status_code == 400
     assert resets.find_one_and_delete.await_count == 2
+    resets.find_one_and_delete.assert_awaited_with({'_id': auth_routes._reset_id(request.token)})
     users.update_one.assert_awaited_once()
+
+
+@pytest.mark.parametrize('key,value', [
+    ('_id', 'reassigned'), ('email', 'changed@example.com'), ('token_version', 5), ('email_revision', 'restored'),
+])
+def test_newer_credentials_or_different_account_cannot_receive_a_reset(key, value):
+    auth_routes = _route_module('auth')
+    from models import ResetPasswordRequest
+
+    stored = _issued_link(token_version=4, email_revision='at-issue')
+    resets = SimpleNamespace(find_one_and_delete=AsyncMock(return_value=stored))
+    current = {'_id': 'original', 'email': stored['email'], 'token_version': 4, 'email_revision': 'at-issue', key: value}
+
+    async def guarded_update(criteria, _update):
+        matches = all(current[k] == (v['$eq'] if isinstance(v, dict) else v) for k, v in criteria.items())
+        return SimpleNamespace(matched_count=int(matches))
+
+    users = SimpleNamespace(update_one=AsyncMock(side_effect=guarded_update))
+    request = ResetPasswordRequest(token=secrets.token_urlsafe(32), new_password=secrets.token_urlsafe(24))
+    with patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)), \
+         patch.object(auth_routes, 'hash_password', return_value='unused'), \
+         patch.object(auth_routes, 'end_live_sessions', new_callable=AsyncMock) as end:
+        with pytest.raises(HTTPException) as rejected:
+            run(auth_routes.reset_password(request))
+    assert rejected.value.status_code == 400
+    users.update_one.assert_awaited_once()
+    end.assert_not_awaited()
+
+
+@pytest.mark.parametrize('record', [
+    {'email': 'rook@example.com', 'expires_at': '2999-01-01T00:00:00+00:00'},
+    _issued_link(expires_at='invalid'), _issued_link(expires_at='2999-01-01'), _issued_link(account_id=None),
+])
+def test_reset_requires_a_bound_account_and_valid_aware_expiry(record):
+    auth_routes = _route_module('auth')
+    from models import ResetPasswordRequest
+
+    resets = SimpleNamespace(find_one_and_delete=AsyncMock(return_value=record))
+    users = SimpleNamespace(update_one=AsyncMock())
+    request = ResetPasswordRequest(token=secrets.token_urlsafe(32), new_password=secrets.token_urlsafe(24))
+    with patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)):
+        with pytest.raises(HTTPException) as rejected:
+            run(auth_routes.reset_password(request))
+    assert rejected.value.status_code == 400
+    users.update_one.assert_not_awaited()
+
+
+def test_email_update_requires_a_confirmed_match_on_the_authenticated_record():
+    auth_routes = _route_module('auth')
+    from models import UpdateAccountRequest
+
+    account = auth_utils.SessionAccount('Keeper', 'public-id', None, True, 'record', '3')
+    request = UpdateAccountRequest(email='New@example.com')
+    users = SimpleNamespace(find_one=AsyncMock(return_value=None),
+                            update_one=AsyncMock(return_value=SimpleNamespace(matched_count=0)))
+    with patch.object(auth_routes, 'db', SimpleNamespace(users=users)):
+        with pytest.raises(HTTPException) as rejected:
+            run(auth_routes.update_me(request, account))
+        assert rejected.value.status_code == 401
+        criteria, pipeline = users.update_one.await_args.args
+        assert criteria == {'_id': 'record', 'username': 'Keeper', 'token_version': {'$eq': '3'}}
+        sets = pipeline[0]['$set']
+        assert sets['email'] == {'$literal': 'new@example.com'}
+        condition, unchanged, fresh = sets['email_revision']['$cond']
+        assert condition == {'$eq': ['$email', sets['email']]}
+        assert unchanged == '$email_revision' and fresh
+        users.update_one.return_value = SimpleNamespace(matched_count=1)
+        assert run(auth_routes.update_me(request, account))['email'] == 'new@example.com'
+        users.update_one.side_effect = auth_routes.DuplicateKeyError('duplicate')
+        with pytest.raises(HTTPException) as duplicate:
+            run(auth_routes.update_me(request, account))
+        assert duplicate.value.status_code == 400
 
 
 def test_expired_password_reset_token_cannot_change_password():
     auth_routes = _route_module('auth')
     from models import ResetPasswordRequest
 
-    resets = SimpleNamespace(find_one_and_delete=AsyncMock(return_value={
-        'email': 'rook@example.com', 'expires_at': '2000-01-01T00:00:00+00:00',
-    }))
+    resets = SimpleNamespace(find_one_and_delete=AsyncMock(return_value=_issued_link(expires_at='2000-01-01T00:00:00+00:00')))
     users = SimpleNamespace(update_one=AsyncMock())
     with patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)):
         with pytest.raises(HTTPException) as expired:
-            run(auth_routes.reset_password(ResetPasswordRequest(token='old', new_password='new-password-1')))
+            run(auth_routes.reset_password(ResetPasswordRequest(token=secrets.token_urlsafe(32), new_password=secrets.token_urlsafe(24))))
     assert expired.value.status_code == 400
     users.update_one.assert_not_awaited()
 
@@ -459,14 +538,12 @@ def test_token_of_deleted_account_cannot_report_a_successful_reset():
     auth_routes = _route_module('auth')
     from models import ResetPasswordRequest
 
-    resets = SimpleNamespace(find_one_and_delete=AsyncMock(return_value={
-        'email': 'missing@example.com', 'expires_at': '2999-01-01T00:00:00+00:00',
-    }))
+    resets = SimpleNamespace(find_one_and_delete=AsyncMock(return_value=_issued_link(email='missing@example.com')))
     users = SimpleNamespace(update_one=AsyncMock(return_value=SimpleNamespace(matched_count=0)))
     with patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)), \
          patch.object(auth_routes, 'hash_password', return_value='new-hash'):
         with pytest.raises(HTTPException) as missing:
-            run(auth_routes.reset_password(ResetPasswordRequest(token='orphan', new_password='new-password-1')))
+            run(auth_routes.reset_password(ResetPasswordRequest(token=secrets.token_urlsafe(32), new_password=secrets.token_urlsafe(24))))
     assert missing.value.status_code == 400
 
 
