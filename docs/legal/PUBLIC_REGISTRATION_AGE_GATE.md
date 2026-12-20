@@ -1,12 +1,12 @@
 # Public registration age gate — first technical control
 
-**Status: draft implementation; NOT a worldwide legal clearance.**
+**20 December 2026 · interim control deployed in #886.** See the [launch register](INTERNATIONAL_LAUNCH_READINESS.md) for outstanding decisions.
 
-## What this change does
+## Current behaviour
 - New password and Google sign-ups require a server-validated declaration that the registrant is at least 18 years old. Failing/missing declarations stop a new account before it is created.
 - The app shows an accessible, unchecked-by-default box on both registration flows. Google sign-in for an existing account is not blocked or asked to make a retrospective statement.
 - The database stores only that a new account self-declared being an adult, the method and the time. It does **not** ask for or store a date of birth or identity document.
-- The staging helper cannot bypass the age-gated signup endpoint by silently registering a new account.
+- Staging and any new registration provider must enforce the same server checks.
 - Existing members are not altered, deleted, relabelled or asked to re-register.
 - Current restricted child-account middleware remains unchanged. This change does **not** launch child accounts or a parental onboarding process.
 
@@ -23,6 +23,6 @@
 3. If needed, select proportionate age-assurance methods rather than collecting full dates of birth by default. Design alternative access and appeals for erroneous denials.
 4. Design a separate *verified parent-managed* child-account flow; enforce parent authority, child account type, restricted sharing, no external AI, no analytics and no payments by default.
 5. Server-enforce eligibility on **every** new account creation method (currently verified: password registration and Google first signup) and document future added providers before launch.
-6. Obtain specialist regional legal advice, complete the factual Privacy Notice/Terms work in PR #880, and run fresh production multi-account security tests.
+6. Obtain specialist regional legal advice, complete the factual Privacy Notice/Terms work in PR #880, and repeat isolation tests using disposable accounts in a controlled environment.
 
 Related: GitHub issue #881, `backend/utils/child_access.py`, and draft global compliance PR #880.

@@ -2,7 +2,7 @@
 
 > **Working vision, 15 November 2026.** Owner-requested long-term direction. This complements (and does not override) [Master Product Blueprint #439](https://github.com/LCBlakey24-alt/Rookie-Quest-Keeper/issues/439), [Launch Readiness #238](https://github.com/LCBlakey24-alt/Rookie-Quest-Keeper/issues/238), and [Ideas Backlog #905](https://github.com/LCBlakey24-alt/Rookie-Quest-Keeper/issues/905).
 >
-> **Roadmap ≠ live functionality, delivery guarantee or automatic instruction to implement.** Each idea needs a short spec, owner approval, a scoped issue/PR, tests and production verification. Keep the currently verified Neon Coast / Dusk Sky design system in `docs/DESIGN_SYSTEM.md`.
+> **Roadmap ≠ live functionality, delivery guarantee or automatic instruction to implement.** Each idea needs a short spec, owner approval, a scoped issue/PR, tests and production verification. Keep the current [Slate and Ember design system](DESIGN_SYSTEM.md).
 
 ## Product promise
 
@@ -21,11 +21,14 @@ Core principles:
 
 Existing site, open tickets and user concepts already cover far more than a minimal character app. **Before shipping new monetisation or community systems**, prioritise confirmed problems, privacy, core play and regression testing. Existing features must be tested on current `main` rather than assumed complete because a design exists.
 
-**Printable character-sheet prototype (separate from live website export):**
-- 2014 and 2024 A4 variants; colour and black-and-white; seven pages; 422 editable AcroForm text/check fields in each; first page is the play sheet, last page the edition-specific exhaustion/conditions reference.
-- **V7 prototype archived in GitHub on 15 Nov 2026:** 2014/2024 colour/BW, 8 A4 pages and 504 editable fields per PDF, exact supplied logo, separate actions page, field maps, generator source, printed-layout audit and filled example. See [V7 archive](../design/character-sheet-v7/HANDOFF.md). **Website character-to-PDF export is still unimplemented**; PR #911 targets V6 and must be migrated/retested before merge. Dynamic continuation pages, account-based export, tablet-reader/accessibility tests, US Letter and publication/licensing sign-off remain pending.
-- Proposed field map data can be imported into the eventual exporter, but it is **not a published API contract**.
-- Track implementation in [#906 printable and populated sheets](https://github.com/LCBlakey24-alt/Rookie-Quest-Keeper/issues/906).
+**Current export baseline, 20 December 2026.** The website uses [V8 Slate and Ember](CHARACTER_PDF_EXPORT_HANDOFF.md) for 2014 and 2024. The eight A4 pages have 504 editable fields in each template. The site offers a filled colour PDF, a partly filled black-and-white print sheet and a blank black-and-white form. Overflow has continuation pages. PDF edits neither recalculate statistics nor write back to Keeper. Keep the older archives for reference. Track real-reader, print, accessibility and licensing checks in [#906](https://github.com/LCBlakey24-alt/Rookie-Quest-Keeper/issues/906).
+
+Use the [launch register](GM_LAUNCH_READINESS_PLAN.md) for current evidence. Work in this order, within the priorities of #439.
+
+1. P0 · Resolve the operator, data protection, child access, content and incident checks in #421, #877 and #881–883.
+2. P1 · Confirm recovery, deployment and dependency safety (#933, #888, #889), then isolated offline replay (#567), encounter and display continuity (#915, #930), higher-level rules (#501) and #906 exports.
+3. P2 · Verify remaining issues with the live wheel and larger screens (#899, #901, #903). Preserve the current design and keep the single creator flow.
+4. P3 · Keep review-first workbook assistance (#875), spell presets (#907), level-up progression (#908), cosmetic dice (#905) and creator ideas (#910) separate from launch gates. Defer paid membership (#909).
 
 ## Stage 0 — Ship a reliable Keeper foundation (current priority)
 

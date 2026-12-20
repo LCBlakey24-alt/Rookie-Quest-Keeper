@@ -1,5 +1,21 @@
 # Rookie Quest — Business & Website Roadmap
 
+## Keeper handoff for the parent business · 20 December 2026
+
+Keeper is an independently operated free beta. The parent business has yet to incorporate. Treat later commercial plans in this file as proposals. There is no active subscription, promotion or payment system.
+
+- Owner to decide formation, ownership, rights assignments, launch countries and who will legally operate Keeper. Check similar marks using the [UK IPO search](https://www.gov.uk/search-for-trademark) and seek appropriate advice in each market. Domain control alone gives no trade mark clearance.
+- Verify an operator identity and monitored, affordable contact route, including a test reply. Keep private evidence, address, registration, financial and contract records out of GitHub. Complete the [Keeper launch checklist](legal/INTERNATIONAL_LAUNCH_READINESS.md) before claims, broad marketing or public registration expansion.
+- Parent project owns marketing, finances, tax, formation, branding and any future terms for recurring payments, cancellations and refunds. No spending or sales without owner approval. Keep core play and basic dice free.
+
+### Proposed first ten offer · design only
+
+Subject to approval, publish one start instant in UTC, eligible countries, an agreed closing instant, age rules, qualifying tier and included features before opening the offer. No start date or tier has been chosen. Suggested scope is the first ten eligible **new** verified customers after the start, one per person. Exclude pre-existing beta accounts unless the owner decides otherwise before publication.
+
+Tie redemption to a verified account. No reusable public code. Confirm eligibility, then atomically reserve one of ten numbered slots and create a unique account entitlement in server order. Retries return the original receipt. Test simultaneous claims, no eleventh success, retry after timeout, duplicate accounts and abuse appeals. Minimise fraud data and offer human review. A rejected attempt consumes no slot. Never silently reissue an awarded slot.
+
+Show the exact start and end in the receipt. Proposed duration is 365 consecutive days from confirmation. Keep the promised benefits or an agreed equivalent through restructuring. Explain expiry, reminders and access to stored data in advance. Return to free access without a charge unless a valid, separately agreed billing arrangement applies. Review competition, consumer, marketing and privacy terms and obtain approval before announcing, coding or selling this offer.
+
 ## Core rule
 Rookie Quest is the parent brand. Build one useful product at a time, and do not advertise unfinished products as finished.
 
