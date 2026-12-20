@@ -1,24 +1,4 @@
-import { useSyncExternalStore } from 'react';
-import { AUTH_TOKEN_KEY, getAuthToken, sessionSubject } from '@/lib/auth';
-import { isLocalPreview, isReadOnlyDemo } from '@/preview/previewMode';
-
-function subscribe(refresh) {
-  const check = event => { if (!event.key || event.key === AUTH_TOKEN_KEY) refresh(); };
-  window.addEventListener('rqk:auth-scope-changed', refresh);
-  window.addEventListener('storage', check);
-  return () => {
-    window.removeEventListener('rqk:auth-scope-changed', refresh);
-    window.removeEventListener('storage', check);
-  };
-}
-
-export function tableOwner() {
-  if (isLocalPreview()) return isReadOnlyDemo() ? 'demo' : 'preview';
-  const subject = sessionSubject(getAuthToken());
-  return subject ? 'user:' + subject : '';
-}
-
-export const useTableOwner = () => useSyncExternalStore(subscribe, tableOwner, () => '');
+import { campaignOwner } from './campaignOwner';
 
 export function validTable(table) {
   return typeof table?.id === 'string' && Boolean(table.id)
@@ -50,7 +30,7 @@ export function tableDraftStore(owner, campaignId) {
   try { denied = localStorage.getItem(blockedKey) === '1'; } catch { /* memory only */ }
 
   function authorised() {
-    return !denied && owner.startsWith('user:') && owner === tableOwner();
+    return !denied && owner.startsWith('user:') && owner === campaignOwner();
   }
 
   function read(checkLegacy) {
