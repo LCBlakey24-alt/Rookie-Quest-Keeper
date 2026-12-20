@@ -1,8 +1,8 @@
 """A TV link for the player display, so any browser can show it.
 
-The GM makes a code for a campaign. Anyone who opens /tv/<code> sees what
-the player display shows -- read-only, nothing else -- without signing in.
-Resetting the code (or turning it off) stops the old link at once.
+Anyone with an active code can read the public display and confirm receipt
+of its current version. No code grants campaign edits. Replacing or disabling
+a code also removes its last receipt.
 """
 from __future__ import annotations
 
@@ -14,16 +14,15 @@ from pymongo.errors import DuplicateKeyError
 
 from config import db
 from utils.auth import get_current_user, verify_campaign_ownership
+from utils.display_receipts import SCENE_FIELDS, no_store_display, receipt_for
 from utils.player_display_payload import public_display_state
 from utils.player_views import public_party_characters
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(no_store_display)])
 
 # No 0/O or 1/I/L: the code is typed on a TV remote.
 TV_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 TV_CODE_LENGTH = 8
-# Who changed the display, and which screens acknowledged it, stay private.
-PRIVATE_STATE_KEYS = ('updated_by', 'delivery_ack')
 
 
 def _now() -> str:
@@ -31,7 +30,10 @@ def _now() -> str:
 
 
 def normalise_tv_code(value) -> str:
-    return ''.join(ch for ch in str(value or '').upper() if ch in TV_CODE_ALPHABET)[:TV_CODE_LENGTH]
+    if not isinstance(value, str) or len(value) > 32:
+        return ''
+    clean = value.replace('-', '').replace(' ', '').upper()
+    return clean if all(ch in TV_CODE_ALPHABET for ch in clean) else ''
 
 
 async def _new_code() -> str:
@@ -102,9 +104,7 @@ async def disable_tv_link(campaign_id: str, username: str = Depends(get_current_
     return {'code': None}
 
 
-@router.get('/tv/{code}/display-state')
-async def tv_display_state(code: str):
-    """The player display for whoever holds the TV code. No sign-in."""
+async def _active_tv_link(code):
     clean = normalise_tv_code(code)
     link = await db.tv_display_links.find_one({'code': clean}, {'_id': 0}) if len(clean) == TV_CODE_LENGTH else None
     if not link:
@@ -113,12 +113,45 @@ async def tv_display_state(code: str):
     campaign = await db.campaigns.find_one({'id': campaign_id}, {'_id': 0, 'name': 1})
     if campaign is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='That TV code is not active')
+    return link, campaign
+
+
+@router.get('/tv/{code}/display-state')
+async def tv_display_state(code: str):
+    """The player display for whoever holds the TV code. No sign-in."""
+    link, campaign = await _active_tv_link(code)
+    campaign_id = link['campaign_id']
     stored = await db.campaign_display_states.find_one({'campaign_id': campaign_id}, {'_id': 0})
     state = public_display_state(stored) if stored else {'campaign_id': campaign_id, 'mode': 'blank', 'payload': {}}
-    for key in PRIVATE_STATE_KEYS:
-        state.pop(key, None)
     return {
         'campaign_name': campaign.get('name') or 'Campaign',
         'state': state,
         'party': await public_party_characters(db, campaign_id, limit=50),
     }
+
+
+@router.post('/tv/display-state')
+async def read_tv_display(request: dict):
+    """Keep new TV codes out of HTTP paths and access logs."""
+    return await tv_display_state(request.get('code'))
+
+
+@router.post('/tv/display-state/ack')
+async def acknowledge_tv_display(request: dict):
+    """Record receipt on this link only. Code holders cannot edit a scene."""
+    link, _ = await _active_tv_link(request.get('code'))
+    campaign_id = link['campaign_id']
+    current = await db.campaign_display_states.find_one({'campaign_id': campaign_id}, SCENE_FIELDS)
+    receipt = receipt_for(current, request, require_version=True)
+    if receipt.get('acknowledged') is False:
+        return receipt
+
+    # A reset or another screen may win this race. A delayed request must
+    # never restore a link, follow it to another campaign or undo a newer ACK.
+    result = await db.tv_display_links.update_one(
+        {'campaign_id': campaign_id, 'code': link['code'], 'delivery_ack': link.get('delivery_ack')},
+        {'$set': {'delivery_ack': receipt}},
+    )
+    if not result.matched_count:
+        return {'acknowledged': False, 'stale': True, 'sync_id': receipt['sync_id']}
+    return {'acknowledged': True, **receipt}

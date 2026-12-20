@@ -6,10 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from config import db
 from utils.auth import get_current_user, verify_campaign_membership, verify_campaign_ownership
+from utils.display_receipts import SCENE_FIELDS, latest_receipt, no_store_display, receipt_for
 from utils.ws_manager import ws_manager
 from utils.player_display_payload import DISPLAY_MODES, public_display_state, sanitize_player_display_payload
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(no_store_display)])
 
 ALLOWED_DISPLAY_MODES = DISPLAY_MODES
 
@@ -78,11 +79,34 @@ def sanitize_display_state(campaign_id: str, data: Dict[str, Any], username: str
 @router.get('/campaigns/{campaign_id}/display-state')
 async def get_campaign_display_state(campaign_id: str, username: str = Depends(get_current_user)):
     """Return the latest player-display state for campaign members."""
-    await verify_campaign_membership(campaign_id, username)
+    campaign = await verify_campaign_membership(campaign_id, username)
     state = await db.campaign_display_states.find_one({'campaign_id': campaign_id}, {'_id': 0})
-    if not state:
-        return default_display_state(campaign_id)
-    return public_display_state(state)
+    state = state or default_display_state(campaign_id)
+    public = public_display_state(state)
+    # Older GM clients still check the signed-in receipt on this endpoint.
+    if isinstance(campaign, dict) and campaign.get('dm_user_id') == username:
+        public['delivery_ack'] = latest_receipt(state)
+    return public
+
+
+@router.get('/campaigns/{campaign_id}/display-status')
+async def get_campaign_display_status(campaign_id: str, username: str = Depends(get_current_user)):
+    """GM-only status without copying a battle map on each poll."""
+    await verify_campaign_ownership(campaign_id, username)
+    state = await db.campaign_display_states.find_one(
+        {'campaign_id': campaign_id}, {**SCENE_FIELDS, 'delivery_ack': 1},
+    ) or {}
+    link = await db.tv_display_links.find_one(
+        {'campaign_id': campaign_id}, {'_id': 0, 'delivery_ack': 1},
+    ) if state else None
+    return {
+        'campaign_id': campaign_id,
+        'sync_id': state.get('sync_id'),
+        'sequence': state.get('sequence'),
+        'updated_at': state.get('updated_at'),
+        'checked_at': datetime.now(timezone.utc).isoformat(),
+        'delivery_ack': latest_receipt(state, link),
+    }
 
 
 @router.put('/campaigns/{campaign_id}/display-state')
@@ -139,8 +163,8 @@ async def update_campaign_display_state(campaign_id: str, display_state: Dict[st
         return public_display_state(current)
     await ws_manager.broadcast_to_campaign(campaign_id, {
         'type': 'player_display_update',
-        'user_id': username,
-        'data': state,
+        'user_id': '',
+        'data': public_display_state(state),
         'timestamp': state['updated_at'],
     })
     return state
@@ -151,35 +175,14 @@ async def acknowledge_campaign_display_state(campaign_id: str, acknowledgement: 
     """Record that a player display has rendered a specific synced state."""
     await verify_campaign_membership(campaign_id, username)
 
-    sync_id = str(acknowledgement.get('sync_id') or '').strip()
-    if not sync_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Display acknowledgement requires sync_id')
-
-    current = await db.campaign_display_states.find_one({'campaign_id': campaign_id}, {'_id': 0})
-    if not current:
-        return {'acknowledged': False, 'reason': 'no_display_state', 'sync_id': sync_id}
-
-    current_sync_id = str(current.get('sync_id') or '').strip()
-    if current_sync_id and current_sync_id != sync_id:
-        return {
-            'acknowledged': False,
-            'stale': True,
-            'sync_id': sync_id,
-            'current_sync_id': current_sync_id,
-        }
-
-    acknowledged_at = datetime.now(timezone.utc).isoformat()
-    delivery_ack = {
-        'sync_id': sync_id,
-        'acknowledged_at': acknowledged_at,
-        'username': username,
-        'display_target': str(acknowledgement.get('display_target') or '').strip(),
-        'mode': str(acknowledgement.get('mode') or current.get('mode') or 'blank').strip() or 'blank',
-    }
+    current = await db.campaign_display_states.find_one({'campaign_id': campaign_id}, SCENE_FIELDS)
+    receipt = receipt_for(current, acknowledgement)
+    if receipt.get('acknowledged') is False:
+        return receipt
     result = await db.campaign_display_states.update_one(
-        {'campaign_id': campaign_id, 'sync_id': sync_id},
-        {'$set': {'delivery_ack': delivery_ack}},
+        {'campaign_id': campaign_id, 'sync_id': receipt['sync_id'], 'updated_at': receipt['updated_at']},
+        {'$set': {'delivery_ack': receipt}},
     )
-    if result.matched_count == 0:
-        return {'acknowledged': False, 'stale': True, 'sync_id': sync_id}
-    return {'acknowledged': True, **delivery_ack}
+    if not result.matched_count:
+        return {'acknowledged': False, 'stale': True, 'sync_id': receipt['sync_id']}
+    return {'acknowledged': True, **receipt}

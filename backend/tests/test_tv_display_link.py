@@ -70,6 +70,13 @@ class Collection:
             raise DuplicateKeyError('Duplicate test link')
         self.docs.append(copy.deepcopy(doc))
 
+    async def update_one(self, query, update):
+        for doc in self.docs:
+            if self._match(doc, query):
+                doc.update(copy.deepcopy(update['$set']))
+                return SimpleNamespace(matched_count=1)
+        return SimpleNamespace(matched_count=0)
+
     async def replace_one(self, query, replacement):
         for index, doc in enumerate(self.docs):
             if self._match(doc, query):
@@ -202,3 +209,119 @@ def test_tv_link_lookups_are_rate_limited_by_address():
     from utils.rate_limit import ANONYMOUS_PREFIXES, match_rule
     assert match_rule('GET', '/api/tv/ABCD2345/display-state')[1:] == (120, 60)
     assert '/api/tv/' in ANONYMOUS_PREFIXES
+
+
+display = _load_route('campaign_display')
+
+
+@pytest.fixture
+def screen(db, monkeypatch):
+    monkeypatch.setattr(display, 'db', db)
+    monkeypatch.setattr(display, 'verify_campaign_ownership', tv.verify_campaign_ownership)
+
+    async def member(campaign_id, username):
+        return db.campaigns.docs[0]
+
+    monkeypatch.setattr(display, 'verify_campaign_membership', member)
+    state = db.campaign_display_states.docs[0]
+    state.update(sync_id='screen-a', source_tab='gm-tab', mode='group-check')
+    code = run(tv.reset_tv_link('camp', username='gm'))['code']
+    return {'code': code, 'sync_id': state['sync_id'], 'updated_at': state['updated_at'],
+            'display_target': 'virtual-table', 'mode': 'wrong', 'username': 'ignore-me'}
+
+
+def test_tv_and_status_routes_do_not_allow_stale_http_cache(screen):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    app = FastAPI()
+    app.include_router(tv.router)
+    app.include_router(display.router)
+    app.dependency_overrides[tv.get_current_user] = lambda: 'gm'
+    with TestClient(app) as client:
+        for response in (client.get('/campaigns/camp/tv-link'), client.get('/campaigns/camp/display-status'),
+                         client.post('/tv/display-state', json=screen), client.post('/tv/display-state/ack', json=screen)):
+            assert response.status_code == 200
+            assert 'no-store' in response.headers['cache-control']
+
+
+def test_tv_read_in_body_matches_legacy_link_and_shares_lookup_limit(screen):
+    from utils.rate_limit import match_rule
+    assert run(tv.read_tv_display(screen)) == run(tv.tv_display_state(screen['code']))
+    assert match_rule('POST', '/api/tv/display-state') == match_rule('POST', '/api/tv/display-state/ack') == (
+        '/api/tv/', 120, 60,
+    )
+    for code in (None, [], screen['code'] + 'A', {'$ne': ''}, 'too-short'):
+        with pytest.raises(HTTPException) as exc:
+            run(tv.read_tv_display({'code': code}))
+        assert exc.value.status_code == 404
+
+
+def test_display_get_does_not_expose_operator_or_screen_details(db, screen):
+    db.campaign_display_states.docs[0]['delivery_ack'] = {
+        'username': 'private', 'sync_id': screen['sync_id'], 'acknowledged_at': screen['updated_at'],
+    }
+    member = run(display.get_campaign_display_state('camp', username='member'))
+    assert member == run(tv.tv_display_state(screen['code']))['state']
+    assert set(member) == {'sync_id', 'mode', 'payload', 'campaign_id', 'updated_at', 'sequence'}
+    with pytest.raises(HTTPException):
+        run(display.get_campaign_display_status('camp', username='member'))
+
+
+def test_tv_confirmation_only_describes_current_version_and_dies_with_the_link(db, screen):
+    original = copy.deepcopy(db.campaign_display_states.docs[0])
+    ack = run(tv.acknowledge_tv_display(screen))
+    assert ack['acknowledged'] and ack['mode'] == 'group-check'
+    assert db.campaign_display_states.docs[0] == original
+    saved = db.tv_display_links.docs[0]['delivery_ack']
+    assert set(saved) == {'sync_id', 'updated_at', 'acknowledged_at', 'display_target', 'mode'}
+    status = run(display.get_campaign_display_status('camp', username='gm'))
+    assert status['delivery_ack'] == saved and saved['display_target'] == 'virtual-table'
+    assert set(status) == {'campaign_id', 'sync_id', 'updated_at', 'sequence', 'delivery_ack', 'checked_at'}
+    run(tv.reset_tv_link('camp', username='gm'))
+    assert run(display.get_campaign_display_status('camp', username='gm'))['delivery_ack'] == {}
+    with pytest.raises(HTTPException) as exc:
+        run(tv.acknowledge_tv_display(screen))
+    assert exc.value.status_code == 404
+
+
+def test_same_group_check_id_cannot_confirm_new_rolls_or_leak_identity(db, screen):
+    assert run(tv.acknowledge_tv_display(screen))['acknowledged']
+    signed = run(display.acknowledge_campaign_display_state('camp', screen, username='member'))
+    assert signed['acknowledged'] and 'username' not in signed
+    assert run(display.get_campaign_display_status('camp', username='gm'))['delivery_ack']['acknowledged_at'] == signed['acknowledged_at']
+    db.campaign_display_states.docs[0]['updated_at'] = '2026-11-18T20:00:01+00:00'
+    for stale in (screen, {'sync_id': screen['sync_id'], 'code': screen['code']}):
+        assert not run(tv.acknowledge_tv_display(stale))['acknowledged']
+        assert not run(display.acknowledge_campaign_display_state('camp', stale, username='member'))['acknowledged']
+    assert run(display.get_campaign_display_status('camp', username='gm'))['delivery_ack'] == {}
+
+
+def test_tv_receipt_cannot_reattach_after_replacement_or_save_arbitrary_fields(db, screen, monkeypatch):
+    async def replaced(query, update):
+        assert query['code'] == screen['code'] and query['campaign_id'] == 'camp'
+        assert update['$set']['delivery_ack']['display_target'] == ''
+        return SimpleNamespace(matched_count=0)
+
+    monkeypatch.setattr(db.tv_display_links, 'update_one', replaced)
+    assert not run(tv.acknowledge_tv_display({**screen, 'display_target': 'private'}))['acknowledged']
+
+
+def test_signed_receipt_checks_version_in_the_atomic_write(db, screen, monkeypatch):
+    async def newer(query, update):
+        assert query == {'campaign_id': 'camp', 'updated_at': screen['updated_at'], 'sync_id': screen['sync_id']}
+        return SimpleNamespace(matched_count=0)
+
+    monkeypatch.setattr(db.campaign_display_states, 'update_one', newer)
+    assert not run(display.acknowledge_campaign_display_state('camp', screen, username='member'))['acknowledged']
+
+
+def test_unknown_legacy_display_mode_stays_private_in_receipts(db, screen):
+    db.campaign_display_states.docs[0]['mode'] = 'private-draft'
+    assert run(tv.acknowledge_tv_display(screen))['mode'] == 'blank'
+
+
+def test_missing_scene_is_never_reported_as_received(db, screen):
+    db.campaign_display_states.docs.clear()
+    assert not run(tv.acknowledge_tv_display(screen))['acknowledged']
+    status = run(display.get_campaign_display_status('camp', username='gm'))
+    assert status['campaign_id'] == 'camp' and not status.get('sync_id') and status['delivery_ack'] == {}

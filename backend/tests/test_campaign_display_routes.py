@@ -502,6 +502,9 @@ def test_delayed_older_display_update_cannot_replace_newer_battle_or_broadcast(m
     assert fake_db.campaign_display_states.state['mode'] == 'combat'
     assert fake_db.campaign_display_states.state['sync_id'] == 'combat-now'
     assert [payload['data']['sync_id'] for _, payload in fake_ws.broadcasts] == ['combat-now']
+    event = fake_ws.broadcasts[0][1]
+    assert not event.get('user_id')
+    assert not set(event['data']).intersection({'updated_by', 'source_tab', 'delivery_ack'})
 
     try:
         asyncio.run(publish('different-same-timestamp', 1200, 'title', 'Another message'))
