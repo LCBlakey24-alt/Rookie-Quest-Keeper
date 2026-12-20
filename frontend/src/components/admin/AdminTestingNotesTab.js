@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Bug, ClipboardList, Download, Filter, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
+import useAdminCsv from './useAdminCsv';
 
 const rq = {
   panel: 'var(--rq-bg-panel, #242424)',
@@ -168,30 +169,7 @@ export default function AdminTestingNotesTab() {
     }
   };
 
-  const exportCsv = async () => {
-    try {
-      const res = await apiClient.get('/admin/export/feedback.csv', { params: { kind: 'testing' }, responseType: 'blob' });
-      const blob = new Blob([res.data], { type: 'text/csv' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'rook-testing-notes.csv';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-      await logAudit({
-        action: 'Testing notes CSV exported',
-        area: 'testing_notes',
-        target_id: '',
-        target_label: 'Testing notes export',
-        detail: 'Downloaded rook-testing-notes.csv',
-      });
-      toast.success('Testing notes CSV downloaded');
-    } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Failed to export testing notes');
-    }
-  };
+  const { exportingKind, downloadCsv } = useAdminCsv();
 
   return (
     <div style={wrapStyle} data-testid="admin-testing-notes-tab">
@@ -202,7 +180,10 @@ export default function AdminTestingNotesTab() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" onClick={load} disabled={loading} style={busyButtonStyle(loading)} aria-busy={loading ? 'true' : 'false'}><RefreshCw size={14} style={loading ? testingSpinStyle : undefined} /> {loading ? 'Refreshing…' : 'Refresh'}</button>
-          <button type="button" onClick={exportCsv} style={buttonStyle}><Download size={14} /> Export CSV</button>
+          <button type="button" onClick={() => downloadCsv('testing')} style={buttonStyle}
+            disabled={Boolean(exportingKind)} aria-busy={Boolean(exportingKind)}>
+            <Download size={14} /> {exportingKind ? 'Preparing CSV…' : 'Export CSV'}
+          </button>
         </div>
       </div>
 

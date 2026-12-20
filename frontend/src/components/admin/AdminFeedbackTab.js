@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Download, Filter, Megaphone, MessageSquare, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
+import useAdminCsv from './useAdminCsv';
 
 const rq = {
   panel: 'var(--rq-bg-panel, #242424)',
@@ -206,24 +207,7 @@ export default function AdminFeedbackTab() {
     }
   };
 
-  const exportCsv = async () => {
-    try {
-      const res = await apiClient.get('/admin/export/feedback.csv', { params: { kind: 'feedback' }, responseType: 'blob' });
-      const blob = new Blob([res.data], { type: 'text/csv' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'rook-feedback.csv';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-      await logAudit({ action: 'Feedback CSV exported', area: 'feedback', target_id: '', target_label: 'Feedback export', detail: 'Downloaded user feedback CSV only' });
-      toast.success('Feedback CSV downloaded');
-    } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Failed to export feedback');
-    }
-  };
+  const { exportingKind, downloadCsv } = useAdminCsv();
 
   return (
     <div data-testid="admin-feedback-tab" style={wrapStyle}>
@@ -234,7 +218,10 @@ export default function AdminFeedbackTab() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" onClick={load} disabled={loading} style={{ ...buttonStyle, opacity: loading ? 0.72 : 1, cursor: loading ? 'progress' : 'pointer' }} aria-busy={loading ? 'true' : 'false'}><RefreshCw size={14} style={loading ? feedbackSpinStyle : undefined} /> {loading ? 'Refreshing…' : 'Refresh'}</button>
-          <button type="button" onClick={exportCsv} style={buttonStyle}><Download size={14} /> Export CSV</button>
+          <button type="button" onClick={() => downloadCsv('feedback')} style={buttonStyle}
+            disabled={Boolean(exportingKind)} aria-busy={Boolean(exportingKind)}>
+            <Download size={14} /> {exportingKind ? 'Preparing CSV…' : 'Export CSV'}
+          </button>
         </div>
       </div>
 
