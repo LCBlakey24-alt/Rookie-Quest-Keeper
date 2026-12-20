@@ -8,6 +8,11 @@ import '@/styles/guildTokens.css';
 import '@/styles/liveGuild.css';
 
 export default function LiveSessionWithSecondScreenPage() {
+  return <LiveSessionGridPage frame={LiveDisplayFrame} />;
+}
+
+// Mount the dock and its data reads only inside a confirmed GM workspace.
+function LiveDisplayFrame({ children }) {
   const { campaignId } = useParams();
   const [displayOpen, setDisplayOpen] = useState(false);
   const triggerRef = useRef(null);
@@ -64,7 +69,7 @@ export default function LiveSessionWithSecondScreenPage() {
           {displayOpen ? 'Hide display' : 'Display controls'}
         </button>
       </div>
-      <LiveSessionGridPage key={campaignId} />
+      {children}
       {displayOpen && (
         <button
           type="button"

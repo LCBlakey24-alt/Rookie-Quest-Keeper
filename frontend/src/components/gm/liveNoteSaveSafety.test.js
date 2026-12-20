@@ -17,7 +17,7 @@
  * endpoint, and the dead handler must not sit there waiting to be connected.
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import LiveSessionGridPage from './LiveSessionGridPage';
 
@@ -48,7 +48,7 @@ async function saveNoteThroughTheUi(text) {
   // The real control NotesTab renders, found by its label rather than a
   // testid it does not have.
   const save = screen.getByRole('button', { name: /save/i });
-  fireEvent.click(save);
+  await act(async () => { fireEvent.click(save); });
 }
 
 const syncCalls = () => apiClient.post.mock.calls.filter(([url]) => String(url).includes('/sync'));
@@ -56,7 +56,9 @@ const noteCalls = () => apiClient.post.mock.calls.filter(([url]) => /\/ingame-no
 
 beforeEach(() => {
   localStorage.clear();
-  apiClient.get.mockResolvedValue({ data: [] });
+  apiClient.get.mockImplementation(async url => ({ data: url.endsWith('/live-bootstrap') ? {
+    campaign: { id: CAMPAIGN }, players: [], notes: [], scenarios: [], calendar: null,
+  } : [] }));
   apiClient.post.mockResolvedValue({ data: { id: 'note-1', content: 'x' } });
 });
 

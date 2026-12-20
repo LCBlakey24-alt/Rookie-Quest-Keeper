@@ -26,7 +26,7 @@ if (typeof window !== 'undefined') {
 
 function currentSession() {
   const owner = sessionSubject(getAuthToken());
-  if (liveSession?.owner !== owner) liveSession = { owner, extras: new Map() };
+  if (liveSession?.owner !== owner) liveSession = { owner, extras: new Map(), latest: new Map(), refused: new Set() };
   return liveSession;
 }
 
@@ -37,10 +37,11 @@ function failedLiveSession(error = new Error('Sign-in changed during Live Play l
   return { sections, errors: collectErrors(sections) };
 }
 
-async function readSection(apiClient, url) {
+async function readSection(apiClient, url, config) {
   try {
-    const response = await apiClient.get(url);
-    return { ok: true, data: response?.data };
+    const response = await (config ? apiClient.get(url, config) : apiClient.get(url));
+    if (response?.status !== undefined && response.status !== 200) return { ok: false, error: { response } };
+    return { ok: true, data: response?.data, offline: response?.rqkOffline === true };
   } catch (error) {
     return { ok: false, error };
   }
@@ -56,23 +57,69 @@ function collectErrors(sections) {
     }));
 }
 
-function sectionsFromLiveBootstrap(payload = {}) {
+const isObject = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const isList = value => Array.isArray(value) && value.every(isObject);
+function validParty(value) {
+  return isList(value) && value.every(player => {
+    const id = player.character_id || player.characterId || player.id;
+    return typeof id === 'string' && id.trim().length > 0;
+  });
+}
+const denied = error => error?.rqkAuthScopeChanged || [401, 403, 404].includes(error?.response?.status);
+const unavailable = () => ({ ok: false, error: new Error('Incomplete Live Play response.') });
+
+function sectionsFromLiveBootstrap(payload) {
+  const section = (data, valid) => valid ? { ok: true, data } : unavailable();
   return {
-    campaign: { ok: true, data: payload.campaign || null },
-    players: { ok: true, data: Array.isArray(payload.players) ? payload.players : [] },
-    scenarios: { ok: true, data: Array.isArray(payload.scenarios) ? payload.scenarios : [] },
-    calendar: { ok: true, data: payload.calendar || null },
-    notes: { ok: true, data: Array.isArray(payload.notes) ? payload.notes : [] },
+    campaign: { ok: true, data: payload.campaign },
+    players: section(payload.players, validParty(payload.players)),
+    scenarios: section(payload.scenarios, isList(payload.scenarios)),
+    calendar: section(payload.calendar, payload.calendar === null || isObject(payload.calendar)),
+    notes: section(payload.notes, isList(payload.notes)),
   };
 }
 
-function storeLiveBootstrapExtras(session, campaignId, payload = {}) {
+// Access is enforced on the server. Refuse mixed or misrouted replies before
+// mounting any GM tool, including widgets which consume data from memory.
+function matchesCampaign(payload, campaignId, owner) {
+  const campaign = payload?.campaign;
+  if (!campaignId || campaign?.id !== campaignId) return false;
+  if (owner && campaign.dm_user_id && campaign.dm_user_id !== owner) return false;
+  const belongs = row => row?.campaign_id == null || row.campaign_id === campaignId;
+  return belongs(payload.calendar) && belongs(payload.display_state) &&
+    ['players', 'scenarios', 'notes', 'maps', 'npcs', 'story_arcs'].every(key =>
+      !Array.isArray(payload[key]) || payload[key].every(belongs));
+}
+
+// Once the server refuses this GM, a connection failure must not reopen an
+// older offline copy. Retain the pack itself and unlock on a fresh owner read.
+function liveAccess(session, campaignId) {
+  const key = 'rqk.live.denied.' + JSON.stringify([session.owner, campaignId]);
+  return {
+    blocked() {
+      if (session.refused.has(campaignId)) return true;
+      try { return Boolean(session.owner && localStorage.getItem(key) === '1'); }
+      catch { return false; }
+    },
+    setBlocked(blocked) {
+      if (blocked) session.refused.add(campaignId);
+      else session.refused.delete(campaignId);
+      if (!session.owner) return;
+      try {
+        if (blocked) localStorage.setItem(key, '1');
+        else localStorage.removeItem(key);
+      } catch { /* Use the in-memory decision if device storage is unavailable. */ }
+    },
+  };
+}
+
+function storeLiveBootstrapExtras(session, campaignId, payload) {
   if (!session.owner) return;
-  session.extras.set(String(campaignId || ''), {
-    storyArcs: Array.isArray(payload.story_arcs) ? payload.story_arcs : null,
-    maps: Array.isArray(payload.maps) ? payload.maps : null,
-    npcs: Array.isArray(payload.npcs) ? payload.npcs : null,
-    displayState: payload.display_state || null,
+  session.extras.set(campaignId, {
+    storyArcs: isList(payload.story_arcs) ? payload.story_arcs : null,
+    maps: isList(payload.maps) ? payload.maps : null,
+    npcs: isList(payload.npcs) ? payload.npcs : null,
+    displayState: isObject(payload.display_state) ? payload.display_state : null,
   });
 }
 
@@ -82,37 +129,54 @@ export function getLiveBootstrapExtras(campaignId) {
 
 export async function loadLiveSessionSections(apiClient, campaignId) {
   const session = currentSession();
-  // Modern path: one ownership-checked request carries the exact sections the
-  // Live Play shell and its always-on widgets need. The widget payload is held
-  // in module memory until those children mount a moment later, avoiding prop
-  // plumbing through the large Live Play shell.
-  try {
-    const bootstrap = await apiClient.get(`/campaigns/${campaignId}/live-bootstrap`);
-    if (currentSession() !== session) return failedLiveSession();
-    const payload = bootstrap?.data || {};
-    const sections = sectionsFromLiveBootstrap(payload);
-    storeLiveBootstrapExtras(session, campaignId, payload);
-    return { sections, errors: [] };
-  } catch (error) {
-    if (currentSession() !== session) return failedLiveSession();
-    session.extras.delete(String(campaignId || ''));
-    // The ownership check deliberately uses 404 for inaccessible campaigns.
-    if (error?.rqkAuthScopeChanged || [401, 403, 404].includes(error?.response?.status)) {
-      return failedLiveSession(error);
+  const request = {};
+  session.latest.set(campaignId, request);
+  const current = () => currentSession() === session && session.latest.get(campaignId) === request;
+  const access = liveAccess(session, campaignId);
+  const refuse = error => {
+    session.extras.delete(campaignId);
+    access.setBlocked(true);
+    return { ...failedLiveSession(error), accessDenied: true };
+  };
+  const config = session.owner ? { rqkExpectedAuthScope: 'user:' + session.owner.toLowerCase() } : {};
+  const base = '/campaigns/' + encodeURIComponent(campaignId);
+  const bootstrap = await readSection(apiClient, base + '/live-bootstrap', config);
+  if (!current()) return failedLiveSession();
+  session.extras.delete(campaignId);
+  const confirmed = (payload, campaignOffline, fallback) => {
+    if (!matchesCampaign(payload, campaignId, session.owner)) {
+      return failedLiveSession(new Error('Could not confirm the selected campaign.'));
     }
-  }
+    if (campaignOffline && access.blocked()) return refuse();
+    if (!campaignOffline) access.setBlocked(false);
 
-  const [campaign, players, scenarios, calendar, notes] = await Promise.all([
-    readSection(apiClient, `/campaigns/${campaignId}`),
-    readSection(apiClient, `/campaigns/${campaignId}/players`),
-    readSection(apiClient, `/campaigns/${campaignId}/combat-scenarios`),
-    readSection(apiClient, `/campaigns/${campaignId}/calendar`),
-    readSection(apiClient, `/campaigns/${campaignId}/ingame-notes`),
-  ]);
+    const sections = sectionsFromLiveBootstrap(payload);
+    if (fallback) {
+      for (const [key, section] of Object.entries(fallback)) {
+        if (!section.ok) sections[key] = section;
+      }
+    } else {
+      storeLiveBootstrapExtras(session, campaignId, payload);
+    }
+    const offline = fallback ? Object.values(fallback).some(item => item.offline) : campaignOffline;
+    return { sections, errors: collectErrors(sections), offline };
+  };
+  if (bootstrap.ok) return confirmed(bootstrap.data, bootstrap.offline);
+  // A campaign refusal cannot be retried through older endpoints.
+  if (denied(bootstrap.error)) return refuse(bootstrap.error);
 
-  if (currentSession() !== session) return failedLiveSession();
+  // /players alone omits the linked sheets returned by the bootstrap.
+  const reads = await Promise.all(['', '/live-party', '/combat-scenarios', '/calendar', '/ingame-notes']
+    .map(path => readSection(apiClient, base + path, config)));
+  if (!current()) return failedLiveSession();
+  const [campaign, players, scenarios, calendar, notes] = reads;
+  const rejection = reads.find(item => item.error?.rqkAuthScopeChanged || [401, 403].includes(item.error?.response?.status));
+  if (rejection || denied(campaign.error)) return refuse(rejection?.error || campaign.error);
+  if (!campaign.ok) return failedLiveSession(campaign.error);
+
   const sections = { campaign, players, scenarios, calendar, notes };
-  return { sections, errors: collectErrors(sections) };
+  const payload = Object.fromEntries(Object.entries(sections).map(([key, section]) => [key, section.data]));
+  return confirmed(payload, campaign.offline, sections);
 }
 
 async function readPartyWithFallback(apiClient, campaignId) {
