@@ -148,7 +148,9 @@ describe('one account never sees another account\'s display', () => {
 
     showDisplay();
     expect(shows(A_SECRET)).toBe(false); // synchronous: before any request settles
-    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith(`/campaigns/${CAMPAIGN}/display-state`));
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith(`/campaigns/${CAMPAIGN}/display-state`, {
+      rqkExpectedAuthScope: 'user:synthetic-player-b',
+    }));
     await act(async () => { await new Promise(r => setTimeout(r, 50)); });
     expect(shows(A_SECRET)).toBe(false);
     expect(footer()).not.toMatch(/Synced/);

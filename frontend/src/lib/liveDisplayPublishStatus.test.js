@@ -1,5 +1,5 @@
 import apiClient from '@/lib/apiClient';
-import { currentDisplayAccount, loadDisplayState, publishDisplayState, reconcileRejectedDisplayState } from '@/lib/liveDisplayBus';
+import { currentDisplayAccount, readStoredDisplayState, publishDisplayState, reconcileRejectedDisplayState } from '@/lib/liveDisplayBus';
 import { publishCampaignDisplayStateWithStatus } from './liveDisplayPublishStatus';
 
 jest.mock('@/lib/apiClient', () => ({
@@ -8,9 +8,10 @@ jest.mock('@/lib/apiClient', () => ({
 }));
 
 jest.mock('@/lib/liveDisplayBus', () => ({
+  ...jest.requireActual('@/lib/liveDisplayBus'),
   currentDisplayAccount: jest.fn(),
   publishDisplayState: jest.fn(),
-  loadDisplayState: jest.fn(),
+  readStoredDisplayState: jest.fn(),
   reconcileRejectedDisplayState: jest.fn(),
 }));
 
@@ -18,18 +19,18 @@ describe('publishCampaignDisplayStateWithStatus', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     currentDisplayAccount.mockReturnValue('account-a');
-    loadDisplayState.mockReturnValue(null);
+    readStoredDisplayState.mockReturnValue(null);
   });
 
   test('publishes locally first and reports a successful remote sync', async () => {
-    const state = { sync_id: 'state-1', mode: 'title', payload: { title: 'Reveal' } };
-    const remoteState = { ...state, campaign_id: 'campaign-1', sequence: 2 };
-    apiClient.put.mockResolvedValue({ data: remoteState });
+    const state = { sync_id: 'state-1', sequence: 2, mode: 'title', payload: { title: 'Reveal' } };
+    const remoteState = { ...state, campaign_id: 'campaign-1', updated_at: '2026-11-08T19:00:00.000Z' };
+    apiClient.put.mockResolvedValue({ status: 200, data: remoteState });
 
     const result = await publishCampaignDisplayStateWithStatus('campaign-1', state);
 
     expect(publishDisplayState).toHaveBeenNthCalledWith(1, 'campaign-1', state, 'account-a');
-    expect(apiClient.put).toHaveBeenCalledWith('/campaigns/campaign-1/display-state', state);
+    expect(apiClient.put).toHaveBeenCalledWith('/campaigns/campaign-1/display-state', state, { rqkExpectedAuthScope: 'user:account-a' });
     expect(publishDisplayState).toHaveBeenNthCalledWith(2, 'campaign-1', remoteState, 'account-a');
     expect(result).toEqual({ state: remoteState, remoteSynced: true });
   });
@@ -50,8 +51,8 @@ describe('publishCampaignDisplayStateWithStatus', () => {
     const olderState = { sync_id: 'old-warning', sequence: 100, mode: 'battle-start' };
     const newerState = { sync_id: 'new-combat', sequence: 101, mode: 'combat' };
     const delayedServerState = { ...olderState, campaign_id: 'campaign-1', payload: {}, updated_at: '2026-11-08T19:00:00.000Z' };
-    loadDisplayState.mockReturnValue(newerState);
-    apiClient.put.mockResolvedValueOnce({ data: delayedServerState });
+    readStoredDisplayState.mockReturnValue(newerState);
+    apiClient.put.mockResolvedValueOnce({ status: 200, data: delayedServerState });
 
     const result = await publishCampaignDisplayStateWithStatus('campaign-1', olderState);
 
@@ -62,8 +63,8 @@ describe('publishCampaignDisplayStateWithStatus', () => {
 
   test.each([{ campaign_id: 'another' }, { sync_id: 'different' }, { mode: 'combat' }, { payload: null }])(
     'does not confirm or rebroadcast an invalid reply %p', async invalid => {
-      const state = { sync_id: 'this', mode: 'image', payload: { caption: 'City' } };
-      apiClient.put.mockResolvedValueOnce({ data: { ...state, campaign_id: 'campaign-1', ...invalid } });
+      const state = { sync_id: 'this', sequence: 42, updated_at: '2026-11-08T19:00:00.000Z', mode: 'image', payload: { caption: 'City' } };
+      apiClient.put.mockResolvedValueOnce({ status: 200, data: { ...state, campaign_id: 'campaign-1', ...invalid } });
       const result = await publishCampaignDisplayStateWithStatus('campaign-1', state);
       expect(result).toMatchObject({ remoteSynced: false, unconfirmed: true });
       expect(publishDisplayState).toHaveBeenCalledTimes(1);
@@ -79,7 +80,9 @@ describe('publishCampaignDisplayStateWithStatus', () => {
 
     const result = await publishCampaignDisplayStateWithStatus('campaign-1', proposed);
 
-    expect(reconcileRejectedDisplayState).toHaveBeenCalledWith('campaign-1', 'account-a');
+    expect(reconcileRejectedDisplayState).toHaveBeenCalledWith('campaign-1', 'account-a', expect.objectContaining({
+      superseded: false, syncId: proposed.sync_id,
+    }));
     expect(result).toEqual({
       state: authoritative,
       remoteSynced: false,
