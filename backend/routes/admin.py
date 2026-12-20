@@ -4,10 +4,11 @@ from typing import Any, Dict, Optional
 import uuid
 
 from fastapi import APIRouter, HTTPException, Depends, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from config import db
+from utils.review_moderation import PUBLIC_REVIEW, require_current_review, review_version
 from utils.auth import get_current_user
 from utils.admin_csv import admin_csv
 from utils.ruleset_sharing import ACTIVE_MEMBER_QUERY
@@ -334,7 +335,9 @@ async def create_review(review_data: ReviewCreate, username: str = Depends(get_c
         is_featured=is_featured
     )
     
-    await db.reviews.insert_one(review.model_dump())
+    saved = await db.reviews.insert_one({**review.model_dump(), 'revision': str(uuid.uuid4())})
+    if not saved.acknowledged:
+        raise HTTPException(status_code=503, detail="Review submission unconfirmed.")
     return {"message": "Thank you. Your review has been submitted for moderation.", "is_featured": is_featured}
 
 @router.put("/reviews")
@@ -356,15 +359,17 @@ async def update_review(review_data: ReviewCreate, username: str = Depends(get_c
     is_approved = False
     is_featured = False
 
-    await db.reviews.update_one(
-        {'username': username},
+    saved = await db.reviews.update_one(
+        {'username': username, 'id': existing['id'], 'revision': existing.get('revision')},
         {'$set': {
+            'revision': str(uuid.uuid4()),
             'rating': review_data.rating,
             'comment': review_data.comment,
             'is_approved': is_approved,
             'is_featured': is_featured
         }, '$unset': {'moderated_at': '', 'moderated_by': ''}}
     )
+    require_current_review(saved.matched_count)
     return {"message": "Your updated review has been submitted for moderation.", "is_featured": is_featured}
 
 @router.get("/reviews/mine")
@@ -377,11 +382,7 @@ async def get_my_review(username: str = Depends(get_current_user)):
 async def get_featured_reviews():
     """Get featured reviews for landing page (public endpoint)"""
     reviews = await db.reviews.find(
-        {
-            'is_featured': True,
-            'is_approved': True,
-            'moderated_at': {'$exists': True},
-        },
+        PUBLIC_REVIEW,
         {'_id': 0, 'username': 1, 'rating': 1, 'comment': 1, 'created_at': 1}
     ).sort('created_at', -1).limit(6).to_list(6)
     return reviews
@@ -390,48 +391,55 @@ async def get_featured_reviews():
 async def get_all_reviews(username: str = Depends(get_current_user)):
     """Get all reviews (admin only)"""
     await verify_admin(username)
-    reviews = await db.reviews.find({}, {'_id': 0}).sort('created_at', -1).to_list(100)
+    reviews = await db.reviews.find({}, {
+        '_id': 0, 'id': 1, 'username': 1, 'rating': 1, 'comment': 1, 'created_at': 1,
+        'is_approved': 1, 'is_featured': 1, 'moderated_at': 1, 'revision': 1,
+    }).sort('created_at', -1).to_list(100)
     # Previous releases auto-published only 4–5 star reviews. Do not present
     # those unreviewed records as already moderated to the administrator.
     for review in reviews:
-        if not review.get('moderated_at'):
+        review['revision'] = review.get('revision') or 'initial'
+        if not isinstance(review.get('moderated_at'), str) or not review['moderated_at']:
             review['needs_manual_review'] = True
             review['is_approved'] = False
             review['is_featured'] = False
+        review['is_approved'] = review.get('is_approved') is True and review.get('is_featured') is True
     return reviews
 
+class ReviewDecision(BaseModel):
+    expected_revision: str = Field(min_length=1, max_length=80)
+    is_approved: StrictBool
+
+
 @router.put("/reviews/{review_id}/approve")
-async def toggle_review_approval(review_id: str, username: str = Depends(get_current_user)):
-    """Toggle review approval status (admin only)"""
+async def set_review_approval(
+    review_id: str, decision: Optional[ReviewDecision] = None, username: str = Depends(get_current_user),
+):
+    """Apply an explicit staff choice only to the review that was read."""
     await verify_admin(username)
-    
-    review = await db.reviews.find_one({'id': review_id})
-    if not review:
-        raise HTTPException(status_code=404, detail="Review not found")
-    
-    # A legacy rating-based auto-approval is NOT human moderation.
-    is_manually_approved = bool(review.get('is_approved') and review.get('moderated_at'))
-    new_status = not is_manually_approved
-    await db.reviews.update_one(
-        {'id': review_id},
-        {'$set': {
-            'is_approved': new_status,
-            'is_featured': new_status,
-            'moderated_at': datetime.now(timezone.utc).isoformat(),
-            'moderated_by': username,
-        }}
-    )
-    return {"message": f"Review {'approved' if new_status else 'hidden'}", "is_approved": new_status}
+    query = review_version(review_id, decision.expected_revision if decision else None)
+    approved = decision.is_approved
+    result = await db.reviews.update_one(query, {'$set': {
+        'is_approved': approved,
+        'is_featured': approved,
+        'moderated_at': datetime.now(timezone.utc).isoformat(),
+        'moderated_by': username,
+        'revision': str(uuid.uuid4()),
+    }})
+    require_current_review(result.matched_count)
+    return {"id": review_id, "is_approved": approved, "message": "Review shown" if approved else "Review hidden"}
+
 
 @router.delete("/reviews/{review_id}")
-async def delete_review(review_id: str, username: str = Depends(get_current_user)):
-    """Delete a review (admin only)"""
+async def delete_review(
+    review_id: str, expected_revision: Optional[str] = None, username: str = Depends(get_current_user),
+):
+    """Do not delete an edit that arrived after the moderator read the review."""
     await verify_admin(username)
-    
-    result = await db.reviews.delete_one({'id': review_id})
-    if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Review not found")
-    return {"message": "Review deleted"}
+    result = await db.reviews.delete_one(review_version(review_id, expected_revision))
+    require_current_review(result.deleted_count)
+    return {"id": review_id, "deleted": True, "message": "Review deleted"}
+
 
 # ============== CUSTOM CREATURES ==============
 
@@ -544,7 +552,7 @@ async def admin_overview(username: str = Depends(get_current_user)):
     campaigns_count = await db.campaigns.count_documents({})
     characters_count = await db.player_characters.count_documents({})
     reviews_count = await db.reviews.count_documents({})
-    approved_reviews_count = await db.reviews.count_documents({'is_approved': True})
+    approved_reviews_count = await db.reviews.count_documents(PUBLIC_REVIEW)
     feedback_count = await db.improvement_feedback.count_documents({})
     new_feedback_count = await db.improvement_feedback.count_documents({'status': 'new'})
     return {

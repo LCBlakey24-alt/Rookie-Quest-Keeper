@@ -6,6 +6,7 @@ import { Activity, Archive, ArrowLeft, BookOpen, Check, ClipboardList, FlaskConi
 import RuleSystemManager from './RuleSystemManager';
 import TemplateEditor from './TemplateEditor';
 import AdminUsersTab from './admin/AdminUsersTab';
+import { submitReviewDecision } from './admin/reviewDecision';
 import AdminSiteControlTab from './admin/AdminSiteControlTab';
 import AdminSiteUpdatesTab from './admin/AdminSiteUpdatesTab';
 import AdminAuditLogTab from './admin/AdminAuditLogTab';
@@ -143,45 +144,24 @@ function AdminPage() {
     aiUsersThisMonth: overview.ai_users_this_month ?? 0,
   }), [reviews, users, overview]);
 
-  const handleToggleReview = async (reviewId) => {
+  const decisionInFlight = useRef(false);
+  const decideReview = async (reviewId, removing = false) => {
+    if (decisionInFlight.current || refreshing) return;
     const review = reviews.find(item => item.id === reviewId);
+    if (removing && !window.confirm('Permanently delete this review?')) return;
+    decisionInFlight.current = true;
+    setReviewBusyId((removing ? 'delete-' : 'toggle-') + reviewId);
     try {
-      setReviewBusyId(`toggle-${reviewId}`);
-      const response = await apiClient.put(`/reviews/${reviewId}/approve`);
-      await logAudit({
-        action: response.data?.is_approved ? 'Review shown' : 'Review hidden',
-        area: 'reviews',
-        target_id: reviewId,
-        target_label: review?.username || 'User review',
-        detail: review?.comment ? review.comment.slice(0, 300) : '',
-      });
-      toast.success(response.data.message);
-      await fetchData({ background: true });
+      const action = await submitReviewDecision(review, removing);
+      toast.success(action);
+      await logAudit({ action, area: 'reviews', target_id: reviewId, target_label: 'User review', detail: '' });
     } catch (error) {
-      toast.error('Failed to update review');
+      toast.error(error?.response?.status === 409 || !review?.revision
+        ? 'The review changed. Read the current version before deciding.'
+        : 'Review change unconfirmed. Check the latest status before trying again.');
     } finally {
-      setReviewBusyId('');
-    }
-  };
-
-  const handleDeleteReview = async (reviewId) => {
-    const review = reviews.find(item => item.id === reviewId);
-    if (!window.confirm('Delete this review?')) return;
-    try {
-      setReviewBusyId(`delete-${reviewId}`);
-      await apiClient.delete(`/reviews/${reviewId}`);
-      await logAudit({
-        action: 'Review deleted',
-        area: 'reviews',
-        target_id: reviewId,
-        target_label: review?.username || 'User review',
-        detail: review?.comment ? review.comment.slice(0, 300) : '',
-      });
-      toast.success('Review deleted');
       await fetchData({ background: true });
-    } catch (error) {
-      toast.error('Failed to delete review');
-    } finally {
+      decisionInFlight.current = false;
       setReviewBusyId('');
     }
   };
@@ -325,7 +305,7 @@ function AdminPage() {
           {activeTab === 'character-audit' && <AdminCharacterAuditTab />}
           {activeTab === 'feedback' && <AdminFeedbackTab />}
           {activeTab === 'privacy-rights' && <AdminPrivacyRequestsTab onSaved={refreshPrivacyCount} />}
-          {activeTab === 'reviews' && <ReviewsPanel reviews={reviews} busyId={reviewBusyId} onToggleReview={handleToggleReview} onDeleteReview={handleDeleteReview} />}
+          {activeTab === 'reviews' && <ReviewsPanel reviews={reviews} busyId={reviewBusyId} onToggleReview={decideReview} onDeleteReview={id => decideReview(id, true)} refreshing={refreshing} />}
           {activeTab === 'rules' && <RuleSystemManager />}
           {activeTab === 'templates' && <div className="admin-mission-control-page__templates-panel" style={adminPanelStyle}><div style={{ marginBottom: 16 }}><h2 style={{ color: theme.gold, fontSize: 18, fontWeight: 800, margin: 0 }}>Premade Character Templates</h2><p style={{ color: theme.text.muted, fontSize: 12, marginTop: 4 }}>Toggle visibility, clone to homebrew, or delete custom templates. Core templates ship with the app and can only be hidden.</p></div><TemplateEditor /></div>}
           {activeTab === 'users' && <AdminUsersTab />}
@@ -438,7 +418,7 @@ function FocusCard({ title, text, icon: Icon, onOpen }) {
   );
 }
 
-function ReviewsPanel({ reviews, busyId, onToggleReview, onDeleteReview }) {
+function ReviewsPanel({ reviews, refreshing, busyId, onToggleReview, onDeleteReview }) {
   const visibleCount = reviews.filter(review => review.is_approved).length;
 
   return (
@@ -455,19 +435,19 @@ function ReviewsPanel({ reviews, busyId, onToggleReview, onDeleteReview }) {
           {reviews.map(review => {
             const toggling = busyId === `toggle-${review.id}`;
             const deleting = busyId === `delete-${review.id}`;
-            const busy = toggling || deleting;
+            const busy = Boolean(busyId) || refreshing;
 
             return (
               <div key={review.id} aria-busy={busy ? 'true' : 'false'} style={{ ...reviewCardBaseStyle, opacity: busy ? 0.78 : 1, border: `1px solid ${review.is_approved ? theme.borderStrong : theme.border}`, borderLeft: `3px solid ${review.is_approved ? theme.gold : theme.text.muted}` }}>
                 <div style={reviewCardTopStyle}>
                   <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}><span style={{ color: theme.text.white, fontWeight: 700 }}>{review.username}</span>{review.is_approved && <span style={{ background: theme.goldSoft, color: theme.gold, padding: '2px 8px', fontSize: 10, fontWeight: 800, borderRadius: 999 }}>VISIBLE</span>}</div>
-                    <p style={{ color: theme.text.secondary, fontSize: 13, fontStyle: 'italic', margin: '0 0 8px' }}>&quot;{review.comment}&quot;</p>
+                    <p style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', color: theme.text.secondary, fontSize: 13, fontStyle: 'italic', margin: '0 0 8px' }}>&quot;{review.comment}&quot;</p>
                     <p style={{ color: theme.text.muted, fontSize: 11, margin: 0 }}>{new Date(review.created_at).toLocaleDateString()}</p>
                   </div>
                   <div style={reviewActionsStyle}>
                     <Button onClick={() => onToggleReview(review.id)} disabled={busy} style={reviewToggleButtonStyle(review, toggling)}>{toggling ? <RefreshCw size={12} style={adminInlineSpinStyle} /> : review.is_approved ? <X size={12} /> : <Check size={12} />}{toggling ? 'Updating…' : review.is_approved ? 'Hide' : 'Show'}</Button>
-                    <Button onClick={() => onDeleteReview(review.id)} disabled={busy} style={reviewDeleteButtonStyle(deleting)}>{deleting ? <RefreshCw size={14} style={adminInlineSpinStyle} /> : <Trash2 size={14} color="var(--rq-danger)" />}{deleting ? 'Deleting…' : ''}</Button>
+                    <Button aria-label="Delete review" onClick={() => onDeleteReview(review.id)} disabled={busy} style={reviewDeleteButtonStyle(deleting)}>{deleting ? <RefreshCw size={14} style={adminInlineSpinStyle} /> : <Trash2 size={14} color="var(--rq-danger)" />}{deleting ? 'Deleting…' : ''}</Button>
                   </div>
                 </div>
               </div>

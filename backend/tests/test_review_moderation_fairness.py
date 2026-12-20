@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import HTTPException
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -28,13 +29,18 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+def choice(approved, revision='initial'):
+    return module.ReviewDecision(expected_revision=revision, is_approved=approved)
+
+
 def fake_db(review=None):
     return SimpleNamespace(
         site_settings=SimpleNamespace(find_one=AsyncMock(return_value=None)),
         reviews=SimpleNamespace(
             find_one=AsyncMock(return_value=review),
             insert_one=AsyncMock(),
-            update_one=AsyncMock(),
+            update_one=AsyncMock(return_value=SimpleNamespace(matched_count=1)),
+            delete_one=AsyncMock(return_value=SimpleNamespace(deleted_count=1)),
         ),
     )
 
@@ -69,7 +75,8 @@ def test_edits_of_any_rating_return_to_moderation(monkeypatch, rating):
     ))
 
     query, update = db.reviews.update_one.await_args.args
-    assert query == {'username': 'tester'}
+    assert query == {'username': 'tester', 'id': 'r1', 'revision': None}
+    assert update['$set']['revision']
     assert update['$set']['rating'] == rating
     assert update['$set']['is_approved'] is False
     assert update['$set']['is_featured'] is False
@@ -82,9 +89,10 @@ def test_admin_can_approve_either_positive_or_critical_review(monkeypatch, ratin
     monkeypatch.setattr(module, 'db', db)
     monkeypatch.setattr(module, 'verify_admin', AsyncMock())
 
-    result = asyncio.run(module.toggle_review_approval(review_id='r1', username='site-admin'))
+    result = asyncio.run(module.set_review_approval('r1', choice(True), 'site-admin'))
     query, update = db.reviews.update_one.await_args.args
-    assert query == {'id': 'r1'}
+    assert query == {'id': 'r1', 'revision': None}
+    assert update['$set']['revision']
     assert update['$set']['is_approved'] is True
     assert update['$set']['is_featured'] is True
     assert result['is_approved'] is True
@@ -117,7 +125,7 @@ def test_public_featured_reviews_require_proof_of_manual_approval(monkeypatch):
     assert query_holder['query'] == {
         'is_featured': True,
         'is_approved': True,
-        'moderated_at': {'$exists': True},
+        'moderated_at': {'$type': 'string', '$ne': ''},
     }
 
 
@@ -134,6 +142,7 @@ def test_legacy_automatically_positive_review_returns_as_pending_to_admin(monkey
     monkeypatch.setattr(module, 'verify_admin', AsyncMock())
 
     result = asyncio.run(module.get_all_reviews(username='site-admin'))
+    assert result[0]['revision'] == 'initial'
     assert result[0]['needs_manual_review'] is True
     assert result[0]['is_approved'] is False
     assert result[0]['is_featured'] is False
@@ -150,7 +159,7 @@ def test_legacy_positive_review_can_be_manually_approved_in_one_action(monkeypat
     monkeypatch.setattr(module, 'db', db)
     monkeypatch.setattr(module, 'verify_admin', AsyncMock())
 
-    result = asyncio.run(module.toggle_review_approval(review_id='legacy5', username='site-admin'))
+    result = asyncio.run(module.set_review_approval('legacy5', choice(True), 'site-admin'))
     updated = db.reviews.update_one.await_args.args[1]['$set']
     assert result['is_approved'] is True
     assert updated['is_approved'] is True
@@ -171,3 +180,55 @@ def test_edit_clears_previous_manual_review_marker(monkeypatch):
     update = db.reviews.update_one.await_args.args[1]
     assert 'moderated_at' in update['$unset']
     assert 'moderated_by' in update['$unset']
+
+
+@pytest.mark.parametrize('removing', [True, False])
+@pytest.mark.parametrize('is_staff,expected,code', [
+    (False, 'seen', 403), (True, None, 409), (True, 'outdated', 409),
+])
+def test_review_actions_require_staff_and_match_the_seen_revision(monkeypatch, removing, is_staff, expected, code):
+    db = fake_db()
+    db.reviews.update_one.return_value.matched_count = 0
+    db.reviews.delete_one.return_value.deleted_count = 0
+    verify = AsyncMock(side_effect=None if is_staff else HTTPException(status_code=403))
+    monkeypatch.setattr(module, 'db', db)
+    monkeypatch.setattr(module, 'verify_admin', verify)
+    with pytest.raises(HTTPException) as caught:
+        if removing:
+            asyncio.run(module.delete_review('r1', expected, 'fixture'))
+        else:
+            decision = choice(True, expected) if expected else None
+            asyncio.run(module.set_review_approval('r1', decision, 'fixture'))
+    assert caught.value.status_code == code
+    verify.assert_awaited_once_with('fixture')
+    if not is_staff or not expected:
+        db.reviews.update_one.assert_not_awaited()
+        db.reviews.delete_one.assert_not_awaited()
+    else:
+        write = db.reviews.delete_one if removing else db.reviews.update_one
+        assert write.await_args.args[0] == {'id': 'r1', 'revision': 'outdated'}
+
+
+def test_hide_is_an_explicit_decision_and_confirmed_delete_returns_the_same_id(monkeypatch):
+    db = fake_db()
+    monkeypatch.setattr(module, 'db', db)
+    monkeypatch.setattr(module, 'verify_admin', AsyncMock())
+    reply = asyncio.run(module.set_review_approval('r2', choice(False, 'read'), 'staff'))
+    query, change = db.reviews.update_one.await_args.args
+    assert query == {'id': 'r2', 'revision': 'read'}
+    assert reply['id'] == 'r2' and reply['is_approved'] is False
+    saved = change['$set']
+    assert not saved['is_featured'] and not saved['is_approved']
+    assert saved['revision'] and saved['revision'] != 'read'
+    deleted = asyncio.run(module.delete_review('r2', saved['revision'], 'staff'))
+    assert deleted['deleted'] is True and deleted['id'] == 'r2'
+
+
+def test_author_edit_does_not_report_a_lost_write_as_resubmission(monkeypatch):
+    db = fake_db(review={'id': 'r1', 'revision': 'read'})
+    db.reviews.update_one.return_value.matched_count = 0
+    monkeypatch.setattr(module, 'db', db)
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(module.update_review(module.ReviewCreate(rating=4, comment='Revised'), username='owner'))
+    assert caught.value.status_code == 409
+    assert db.reviews.update_one.await_args.args[0]['revision'] == 'read'

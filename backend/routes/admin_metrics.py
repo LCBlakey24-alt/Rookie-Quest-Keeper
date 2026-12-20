@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from config import db
+from utils.review_moderation import PUBLIC_REVIEW
 from utils.admin_identity import require_admin
 from utils.auth import get_current_user
 
@@ -40,7 +41,7 @@ async def admin_mission_overview(username: str = Depends(get_current_user)):
     campaigns_count = await db.campaigns.count_documents({})
     characters_count = await db.player_characters.count_documents({})
     reviews_count = await db.reviews.count_documents({})
-    approved_reviews_count = await db.reviews.count_documents({'is_approved': True})
+    approved_reviews_count = await db.reviews.count_documents(PUBLIC_REVIEW)
     hidden_reviews_count = max(reviews_count - approved_reviews_count, 0)
 
     feedback_count = await db.improvement_feedback.count_documents(user_feedback_query)
