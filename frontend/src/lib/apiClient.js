@@ -176,12 +176,12 @@ apiClient.interceptors.request.use(async (incomingConfig) => {
   // account's credentials and another account's cache key.
   const cacheRead = shouldUseOfflineCache(config);
   if (cacheRead || config.rqkExpectedAuthScope) {
-    const { getOfflineCacheScope, stampOfflineCacheScope } = await import('@/offline/offlineApiCache');
+    const { getOfflineCacheScope, getOfflineReadScope, stampOfflineCacheScope } = await import('@/offline/offlineApiCache');
     const scope = getOfflineCacheScope();
     assertExpectedAuthScope(config, scope);
     if (cacheRead) {
       config = stampOfflineCacheScope(config);
-      assertReadOwner(config, scope);
+      assertReadOwner(config, getOfflineReadScope());
     }
   }
   const token = getAuthToken();
@@ -213,8 +213,8 @@ apiClient.interceptors.response.use(
     // Guard the caller as well as the cache. A reply that belongs to the
     // previous session must not reach the next account's mounted screen.
     if (shouldUseOfflineCache(response.config)) {
-      const { getOfflineCacheScope, storeOfflineApiResponse } = await import('@/offline/offlineApiCache');
-      assertReadOwner(response.config, getOfflineCacheScope());
+      const { getOfflineReadScope, storeOfflineApiResponse } = await import('@/offline/offlineApiCache');
+      assertReadOwner(response.config, getOfflineReadScope());
       storeOfflineApiResponse(response.config, response).catch(() => {});
     }
     return response;
@@ -237,9 +237,9 @@ apiClient.interceptors.response.use(
     // be queued until the dedicated sync/conflict layer is implemented. Import
     // the IndexedDB transport only if this request can actually use it.
     if (!error?.response && error?.config && shouldUseOfflineCache(error.config)) {
-      const { getOfflineCacheScope, readOfflineApiResponse } = await import('@/offline/offlineApiCache');
+      const { getOfflineReadScope, readOfflineApiResponse } = await import('@/offline/offlineApiCache');
       const cached = await readOfflineApiResponse(error.config).catch(() => null);
-      assertReadOwner(error.config, getOfflineCacheScope());
+      assertReadOwner(error.config, getOfflineReadScope());
       if (cached) {
         try {
           window.dispatchEvent(new CustomEvent('rqk:offline-cache-hit', {

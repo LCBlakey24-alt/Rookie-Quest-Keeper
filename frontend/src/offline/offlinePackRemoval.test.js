@@ -6,11 +6,11 @@ import { removeOfflineMediaUrls } from './offlineMediaCache';
 jest.mock('./offlineMediaCache', () => ({ removeOfflineMediaUrls: jest.fn() }));
 
 const signIn = name => localStorage.setItem(AUTH_TOKEN_KEY,
-  'fixture.' + btoa(JSON.stringify({ sub: name, exp: 4102444800 })) + '.fixture');
-const scope = 'user:fixture-one';
+  'fixture.' + btoa(JSON.stringify({ sub: name, account_id: name, exp: 4102444800 })) + '.fixture');
+const scope = 'account:fixture-one';
 const pack = {
   key: scope + '::gm:camp', scope, campaignId: 'camp', audience: 'gm', savedAt: 42,
-  recordKeys: [scope + '::/npcs', scope + '::/shared', 'user:other::/private'],
+  recordKeys: [scope + '::/npcs', scope + '::/shared', 'account:other::/private'],
   mediaUrls: ['https://example.test/portrait.png'],
 };
 const other = {

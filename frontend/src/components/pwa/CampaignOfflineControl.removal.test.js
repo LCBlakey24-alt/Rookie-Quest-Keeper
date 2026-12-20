@@ -2,21 +2,21 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { toast } from 'sonner';
 import { getCampaignOfflinePack, deleteCampaignOfflinePack } from '@/offline/offlineCampaignPack';
-import { getOfflineCacheScope } from '@/offline/offlineApiCache';
+import { getOfflineDataScope } from '@/offline/offlineApiCache';
 import CampaignOfflineControl from './CampaignOfflineControl';
 
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn() } }));
-jest.mock('@/offline/offlineApiCache', () => ({ getOfflineCacheScope: jest.fn() }));
+jest.mock('@/offline/offlineApiCache', () => ({ getOfflineDataScope: jest.fn() }));
 jest.mock('@/offline/offlineCampaignPack', () => ({
   getCampaignOfflinePack: jest.fn(), deleteCampaignOfflinePack: jest.fn(), formatOfflinePackAge: () => 'Just now',
 }));
 
-const pack = { campaignName: 'Practice table', scope: 'user:fixture-one', key: 'user:fixture-one::gm:demo', savedAt: 7 };
+const pack = { campaignName: 'Practice table', scope: 'account:fixture-one', key: 'account:fixture-one::gm:demo', savedAt: 7 };
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/gm-screen/demo');
   jest.spyOn(window, 'confirm').mockReturnValue(true);
-  getOfflineCacheScope.mockReturnValue(pack.scope);
+  getOfflineDataScope.mockReturnValue(pack.scope);
   getCampaignOfflinePack.mockResolvedValue(pack);
 });
 
@@ -49,7 +49,7 @@ test('a failed storage read offers a retry and a switch clears the loaded campai
   open();
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('Practice table')).toBeVisible();
-  getOfflineCacheScope.mockReturnValue('user:fixture-two');
+  getOfflineDataScope.mockReturnValue('account:fixture-two');
   getCampaignOfflinePack.mockResolvedValue(null);
   await act(async () => window.dispatchEvent(new Event('rqk:auth-scope-changed')));
   expect(screen.queryByText('Practice table')).toBeNull();
@@ -63,4 +63,14 @@ test('media failure shows a warning after the local records are removed', async 
   await waitFor(() => expect(toast.warning).toHaveBeenCalled());
   expect(toast.success).not.toHaveBeenCalled();
   expect(screen.queryByText('Practice table')).toBeNull();
+});
+
+test('an unbound session cannot claim a previous download or be told it is missing', () => {
+  getOfflineDataScope.mockReturnValue('');
+  getCampaignOfflinePack.mockClear();
+  open();
+  expect(getCampaignOfflinePack).not.toHaveBeenCalled();
+  expect(screen.getByText(/sign in again with your own account/i)).toBeVisible();
+  expect(screen.getByRole('button', { name: /download campaign/i })).toBeDisabled();
+  expect(screen.queryByText('Not downloaded')).not.toBeInTheDocument();
 });

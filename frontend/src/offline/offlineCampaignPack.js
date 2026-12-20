@@ -1,6 +1,6 @@
 import apiClient from '@/lib/apiClient';
 import {
-  getOfflineCacheScope,
+  getOfflineDataScope,
   getOfflineCampaignPackMetadata,
   removeOfflineCampaignPack,
   saveOfflineCampaignPackMetadata,
@@ -96,7 +96,7 @@ function sectionResult(request, status, extra = {}) {
 }
 
 function assertScope(scope) {
-  if (getOfflineCacheScope() !== scope) {
+  if (getOfflineDataScope() !== scope) {
     const error = new Error('The signed-in account changed while downloading the offline copy.');
     error.rqkAuthScopeChanged = true;
     throw error;
@@ -105,7 +105,7 @@ function assertScope(scope) {
 
 async function fetchAndPin(request, scope) {
   assertScope(scope);
-  const response = await apiClient.get(request.url, { timeout: 30000, rqkExpectedAuthScope: scope });
+  const response = await apiClient.get(request.url, { timeout: 30000, rqkCacheScope: scope });
   assertScope(scope);
   if (isOfflineResponse(response)) {
     const error = new Error('Only an older offline copy was available.');
@@ -146,7 +146,8 @@ export async function downloadCampaignOfflinePack(campaignId, options = {}) {
   }
 
   const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
-  const scope = getOfflineCacheScope();
+  const scope = getOfflineDataScope();
+  if (!scope) throw new Error('Sign in again before downloading an offline copy.');
   const sections = [];
   const recordKeys = [];
   const payloads = {};

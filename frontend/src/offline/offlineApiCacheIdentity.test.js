@@ -11,17 +11,21 @@
 import { AUTH_TOKEN_KEY, AUTH_USERNAME_KEY } from '@/lib/auth';
 import {
   getOfflineCacheKey,
-  getOfflineCacheScope,
+  getOfflineDataScope,
   stampOfflineCacheScope,
   offlineCacheScopeStillMatches,
   readOfflineApiResponse,
+  storeOfflineApiResponse,
+  getOfflineCampaignPackMetadata,
+  saveOfflineCampaignPackMetadata,
+  clearCurrentOfflineAccountData,
 } from './offlineApiCache';
 
-function tokenFor(subject) {
+function tokenFor(subject, id = subject) {
   const encode = value => window.btoa(JSON.stringify(value))
     .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
   return `${encode({ alg: 'HS256', typ: 'JWT' })}.`
-    + `${encode({ sub: subject, iat: 1, exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
+    + `${encode({ sub: subject, account_id: id, iat: 1, exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
 }
 
 function signIn(subject) {
@@ -35,7 +39,7 @@ describe('an offline cache entry belongs to the account that requested it', () =
   test('the scope is captured when the request goes out', () => {
     signIn('lewis');
     const config = stampOfflineCacheScope({ method: 'get', url: '/campaigns' });
-    expect(config.rqkCacheScope).toBe('user:lewis');
+    expect(config.rqkCacheScope).toBe('account:lewis');
   });
 
   test('a reply that arrives after an account switch is not filed under the new account', () => {
@@ -46,9 +50,9 @@ describe('an offline cache entry belongs to the account that requested it', () =
     // the campaign list is still in flight.
     signIn('rina');
 
-    expect(getOfflineCacheScope()).toBe('user:rina');
-    expect(getOfflineCacheKey(inFlight)).toContain('user:lewis');
-    expect(getOfflineCacheKey(inFlight)).not.toContain('user:rina');
+    expect(getOfflineDataScope()).toBe('account:rina');
+    expect(getOfflineCacheKey(inFlight)).toContain('account:lewis');
+    expect(getOfflineCacheKey(inFlight)).not.toContain('account:rina');
   });
 
   test('a reply that outlived its account is refused rather than stored or served', () => {
@@ -73,8 +77,7 @@ describe('an offline cache entry belongs to the account that requested it', () =
     signIn('lewis');
     const inFlight = stampOfflineCacheScope({ method: 'get', url: '/campaigns' });
     const renewed = `${tokenFor('lewis')}-renewed`;
-    localStorage.setItem(AUTH_TOKEN_KEY, tokenFor('lewis'));
-    expect(String(renewed)).not.toBe('');
+    localStorage.setItem(AUTH_TOKEN_KEY, renewed);
     expect(offlineCacheScopeStillMatches(inFlight)).toBe(true);
   });
 
@@ -82,7 +85,7 @@ describe('an offline cache entry belongs to the account that requested it', () =
     // Nothing should break for a caller that has not been updated.
     signIn('lewis');
     expect(offlineCacheScopeStillMatches({ method: 'get', url: '/campaigns' })).toBe(true);
-    expect(getOfflineCacheKey({ method: 'get', url: '/campaigns' })).toContain('user:lewis');
+    expect(getOfflineCacheKey({ method: 'get', url: '/campaigns' })).toContain('account:lewis');
   });
 });
 
@@ -129,7 +132,7 @@ test.each(['switch', 'sign out', 'same account'])('an IndexedDB read rechecks it
   const original = Object.getOwnPropertyDescriptor(window, 'indexedDB');
   const close = jest.fn();
   const get = () => {
-    const request = { result: { scope: 'user:fixture-one', data: ['fixture'] } };
+    const request = { result: { scope: 'account:fixture-one', data: ['fixture'] } };
     Promise.resolve().then(() => {
       if (change === 'switch') signIn('fixture-two');
       if (change === 'sign out') localStorage.clear();
@@ -149,6 +152,90 @@ test.each(['switch', 'sign out', 'same account'])('an IndexedDB read rechecks it
     expect(close).toHaveBeenCalled();
     if (change === 'same account') expect(response.data).toEqual(['fixture']);
     else expect(response).toBeNull();
+  } finally {
+    if (original) Object.defineProperty(window, 'indexedDB', original);
+    else delete window.indexedDB;
+    localStorage.clear();
+  }
+});
+
+test('two people with the same name cannot share response or pack keys', async () => {
+  localStorage.setItem(AUTH_TOKEN_KEY, tokenFor('Fixture', 'first'));
+  const config = stampOfflineCacheScope({ method: 'get', url: '/characters' });
+  const original = getOfflineCacheKey(config);
+  localStorage.setItem(AUTH_TOKEN_KEY, tokenFor('Fixture', 'second'));
+  expect(getOfflineCacheKey({ url: '/characters' })).not.toBe(original);
+  expect(offlineCacheScopeStillMatches(config)).toBe(false);
+  await expect(readOfflineApiResponse(config)).resolves.toBeNull();
+  await expect(storeOfflineApiResponse(config, { status: 200, data: ['old'] })).resolves.toBe('');
+  await expect(saveOfflineCampaignPackMetadata({ campaignId: 'example' }, config.rqkCacheScope)).resolves.toBeNull();
+});
+
+test.each(['remembered name', 'legacy session', 'child', 'expired', 'missing expiry'])(
+  'no persistent reads, writes or removal for an unbound session (%s)', async type => {
+    const original = Object.getOwnPropertyDescriptor(window, 'indexedDB');
+    const open = jest.fn(() => { throw new Error('Should not open storage'); });
+    Object.defineProperty(window, 'indexedDB', { configurable: true, value: { open } });
+    localStorage.setItem(AUTH_USERNAME_KEY, 'Fixture');
+    const claims = { sub: 'Fixture', account_id: 'first', exp: 4102444800 };
+    if (type === 'legacy session') delete claims.account_id;
+    if (type === 'child') claims.typ = 'child';
+    if (type === 'expired') claims.exp = 1;
+    if (type === 'missing expiry') delete claims.exp;
+    if (type !== 'remembered name') localStorage.setItem(AUTH_TOKEN_KEY, 'fixture.' + btoa(JSON.stringify(claims)) + '.fixture');
+    try {
+      expect(getOfflineDataScope()).toBe('');
+      const config = stampOfflineCacheScope({ url: '/campaigns' });
+      await expect(readOfflineApiResponse(config)).resolves.toBeNull();
+      await expect(readOfflineApiResponse({ url: '/characters' })).resolves.toBeNull();
+      await expect(storeOfflineApiResponse(config, { status: 200, data: [] })).resolves.toBe('');
+      await expect(saveOfflineCampaignPackMetadata({ campaignId: 'example' })).resolves.toBeNull();
+      await expect(getOfflineCampaignPackMetadata('example')).rejects.toThrow(/sign in/i);
+      await expect(clearCurrentOfflineAccountData()).resolves.toBe(false);
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(window, 'indexedDB', original);
+      else delete window.indexedDB;
+      localStorage.clear();
+    }
+  },
+);
+
+test.each([true, false])('cleanup captures one permanent ID and reports transaction completion (%s)', async success => {
+  const original = Object.getOwnPropertyDescriptor(window, 'indexedDB');
+  const removed = [];
+  const getAllKeys = jest.fn(scope => {
+    const key = { result: [scope + '::fixture'] };
+    Promise.resolve().then(() => key.onsuccess());
+    return key;
+  });
+  const db = {
+    close: jest.fn(),
+    transaction: () => {
+      const tx = {
+        objectStore: name => ({
+          index: () => ({ getAllKeys }),
+          delete: key => removed.push([name, key]),
+        }),
+      };
+      setTimeout(() => success ? tx.oncomplete() : tx.onabort(), 0);
+      return tx;
+    },
+  };
+  const open = () => {
+    const request = { result: db };
+    Promise.resolve().then(() => request.onsuccess());
+    return request;
+  };
+  Object.defineProperty(window, 'indexedDB', { configurable: true, value: { open } });
+  try {
+    localStorage.setItem(AUTH_TOKEN_KEY, tokenFor('Fixture', 'first'));
+    const result = clearCurrentOfflineAccountData();
+    localStorage.setItem(AUTH_TOKEN_KEY, tokenFor('Fixture', 'second'));
+    await expect(result).resolves.toBe(success);
+    expect(getAllKeys.mock.calls).toEqual([['account:first'], ['account:first']]);
+    expect(removed).toEqual([['api-responses', 'account:first::fixture'], ['campaign-packs', 'account:first::fixture']]);
+    expect(db.close).toHaveBeenCalled();
   } finally {
     if (original) Object.defineProperty(window, 'indexedDB', original);
     else delete window.indexedDB;
