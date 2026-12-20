@@ -23,13 +23,16 @@ def session_version(user: Optional[dict]) -> int:
         return 0
 
 
-def create_token(username: str, token_version: int = 0, account_type: Optional[str] = None) -> str:
+def create_token(
+    username: str, token_version: int = 0, account_type: Optional[str] = None,
+    *, account_id: Optional[str] = None,
+) -> str:
     """Mint a session token.
 
     A child account carries its type as a claim so the access gate can read
     it without a database round trip on every request. The claim is only
-    written for child accounts, so an adult's token is byte-for-byte what it
-    was before and nothing has to be reissued; an absent claim means adult.
+    written for child accounts. An absent account-type claim means adult.
+    Use the same stable Keeper account id on signup, login and renewal.
     """
     payload = {
         'sub': username,
@@ -37,6 +40,8 @@ def create_token(username: str, token_version: int = 0, account_type: Optional[s
         'exp': datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRATION_HOURS),
         'iat': datetime.now(timezone.utc)
     }
+    if account_id:
+        payload['account_id'] = str(account_id)
     if account_type and account_type != ADULT_ACCOUNT_TYPE:
         payload[ACCOUNT_TYPE_CLAIM] = account_type
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
@@ -52,7 +57,7 @@ def create_user_token(user: Optional[dict], token_version: Optional[int] = None)
     """
     user = user or {}
     version = session_version(user) if token_version is None else token_version
-    return create_token(user['username'], version, user.get(ACCOUNT_TYPE_FIELD))
+    return create_token(user['username'], version, user.get(ACCOUNT_TYPE_FIELD), account_id=user.get('id'))
 
 
 def verify_token(token: str) -> str:
@@ -63,6 +68,31 @@ def verify_token(token: str) -> str:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired")
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+
+
+def _session_matches_account(payload: Dict[str, Any], user: dict) -> bool:
+    """A handle and password version alone do not identify a particular signup."""
+    if 'account_id' in payload:
+        account_id = payload['account_id']
+        return bool(user.get('id')) and isinstance(account_id, str) and account_id == str(user['id'])
+    if user.get('session_identity_required'):
+        return False
+
+    # Older sessions did not carry the account id. Reject sessions which
+    # demonstrably predate the account. JWT timestamps use whole seconds.
+    created = user.get('created_at')
+    if not created or 'iat' not in payload:
+        return True
+    if isinstance(created, str):
+        try:
+            created = datetime.fromisoformat(created.replace('Z', '+00:00'))
+        except ValueError:
+            return True  # Legacy profile with no usable creation timestamp.
+    if not isinstance(created, datetime):
+        return True
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    return int(payload['iat']) >= int(created.timestamp())
 
 
 async def authenticate_session_token(token: Optional[str]) -> Dict[str, Any]:
@@ -86,14 +116,21 @@ async def authenticate_session_token(token: Optional[str]) -> Dict[str, Any]:
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
     username = payload.get('sub')
-    if not username:
+    if not isinstance(username, str) or not username:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
-    user = await db.users.find_one({'username': username}, {'_id': 0, 'token_version': 1})
+    user = await db.users.find_one(
+        {'username': username},
+        {'_id': 0, 'id': 1, 'created_at': 1, 'session_identity_required': 1, 'token_version': 1},
+    )
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     # Tokens issued before a password change or reset carry an older
     # version and stop working. Tokens without 'tv' predate this check.
-    if int(payload.get('tv') or 0) != session_version(user):
+    try:
+        valid = int(payload.get('tv') or 0) == session_version(user) and _session_matches_account(payload, user)
+    except (TypeError, ValueError, OverflowError):
+        valid = False
+    if not valid:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please sign in again.")
     return payload
 

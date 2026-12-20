@@ -236,6 +236,7 @@ async def login_google(request: GoogleLoginRequest):
 
     user_doc = {
         'id': str(uuid.uuid4()),
+        'session_identity_required': True,
         'username': username,
         'password_hash': password_hash,
         'google_sub': google_sub,

@@ -74,6 +74,50 @@ def test_tokens_carry_the_session_version():
     assert auth_utils.session_version({'token_version': '2'}) == 2
 
 
+def test_session_follows_the_account_record_across_credential_changes():
+    original = {'username': 'TestReader', 'id': 'original', 'token_version': 2}
+    replacement = {**original, 'id': 'replacement'}
+    for version in (2, 3):
+        session = auth_utils.create_user_token(original, version)
+        with patch.object(auth_utils, 'db', _users_db({**original, 'token_version': version})):
+            assert run(auth_utils.get_current_user(_credentials(session))) == original['username']
+        with patch.object(auth_utils, 'db', _users_db({**replacement, 'token_version': version})):
+            with pytest.raises(HTTPException) as expired:
+                run(auth_utils.get_current_user(_credentials(session)))
+            assert expired.value.status_code == 401
+
+
+def test_new_accounts_require_bound_sessions_while_existing_sign_ins_keep_working():
+    legacy = auth_utils.create_token('TestReader')
+    original = {'username': 'TestReader', 'id': 'existing', 'created_at': '2020-01-01T00:00:00+00:00'}
+    with patch.object(auth_utils, 'db', _users_db(original)):
+        assert run(auth_utils.get_current_user(_credentials(legacy))) == original['username']
+    with patch.object(auth_utils, 'db', _users_db({**original, 'session_identity_required': True})):
+        with pytest.raises(HTTPException) as expired:
+            run(auth_utils.get_current_user(_credentials(legacy)))
+        assert expired.value.status_code == 401
+        current = auth_utils.create_user_token(original)
+        assert run(auth_utils.get_current_user(_credentials(current))) == original['username']
+
+
+def test_legacy_session_cannot_predate_the_account_it_opens():
+    now = auth_utils.datetime.now(auth_utils.timezone.utc)
+    legacy = auth_utils.create_token('TestReader')
+    account = {'username': 'TestReader', 'created_at': (now + auth_utils.timedelta(seconds=5)).isoformat()}
+    with patch.object(auth_utils, 'db', _users_db(account)):
+        with pytest.raises(HTTPException) as expired:
+            run(auth_utils.get_current_user(_credentials(legacy)))
+        assert expired.value.status_code == 401
+
+
+def test_bound_session_cannot_fall_back_to_a_legacy_account():
+    session = auth_utils.create_user_token({'username': 'TestReader', 'id': 'original'})
+    with patch.object(auth_utils, 'db', _users_db({'username': 'TestReader'})):
+        with pytest.raises(HTTPException) as expired:
+            run(auth_utils.get_current_user(_credentials(session)))
+        assert expired.value.status_code == 401
+
+
 def test_token_from_before_a_password_change_is_rejected():
     old_token = auth_utils.create_token('Rook', 0)
     with patch.object(auth_utils, 'db', _users_db({'username': 'Rook', 'token_version': 1})):

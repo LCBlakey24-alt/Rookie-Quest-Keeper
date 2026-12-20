@@ -271,6 +271,7 @@ async def register(user_data: UserRegister):
     password_hash = await run_in_threadpool(hash_password, user_data.password)
     user_doc = {
         'id': str(uuid.uuid4()),
+        'session_identity_required': True,
         'email': normalized_email,
         'password_hash': password_hash,
         'password_login_enabled': True,
@@ -297,7 +298,7 @@ async def register(user_data: UserRegister):
     else:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Could not create an account handle")
 
-    token = create_token(normalized_username)
+    token = create_token(normalized_username, account_id=user_doc['id'])
     return TokenResponse(token=token, username=normalized_username, email=normalized_email)
 
 
