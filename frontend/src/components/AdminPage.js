@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -52,6 +52,7 @@ function AdminPage() {
   const [reviews, setReviews] = useState([]);
   const [users, setUsers] = useState([]);
   const [overview, setOverview] = useState({ feedback_count: 0, new_feedback_count: 0 });
+  const privacyRead = useRef(0);
   const [privacyPending, setPrivacyPending] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -88,25 +89,34 @@ function AdminPage() {
   const fetchData = async ({ background = false } = {}) => {
     try {
       if (background) setRefreshing(true);
-      const [reviewsRes, usersRes, overviewRes, privacyRes] = await Promise.all([
+      const [reviewsRes, usersRes, overviewRes] = await Promise.all([
         apiClient.get('/reviews/all').catch(() => ({ data: [] })),
         apiClient.get('/admin/users').catch(() => ({ data: [] })),
         apiClient.get('/admin/mission-overview')
           .catch(() => apiClient.get('/admin/overview'))
           .catch(() => ({ data: {} })),
-        apiClient.get('/admin/privacy/requests/summary')
-          .catch(() => ({ data: { pending_count: null } })),
-
+        refreshPrivacyCount(),
       ]);
       setReviews(Array.isArray(reviewsRes.data) ? reviewsRes.data : []);
       setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
       setOverview(overviewRes.data || {});
-      setPrivacyPending(Number.isInteger(privacyRes?.data?.pending_count) ? privacyRes.data.pending_count : null);
     } catch (error) {
       toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Could not refresh admin data');
     } finally {
       setLoading(false);
       if (background) setRefreshing(false);
+    }
+  };
+
+  const refreshPrivacyCount = async () => {
+    const read = ++privacyRead.current;
+    setPrivacyPending(null);
+    try {
+      const reply = await apiClient.get('/admin/privacy/requests/summary');
+      const count = reply.data?.pending_count;
+      if (read === privacyRead.current && reply.status === 200 && Number.isSafeInteger(count) && count >= 0) setPrivacyPending(count);
+    } catch {
+      // A saved review is independent of a temporary summary outage.
     }
   };
 
@@ -314,7 +324,7 @@ function AdminPage() {
           {activeTab === 'audit' && <AdminAuditLogTab />}
           {activeTab === 'character-audit' && <AdminCharacterAuditTab />}
           {activeTab === 'feedback' && <AdminFeedbackTab />}
-          {activeTab === 'privacy-rights' && <AdminPrivacyRequestsTab />}
+          {activeTab === 'privacy-rights' && <AdminPrivacyRequestsTab onSaved={refreshPrivacyCount} />}
           {activeTab === 'reviews' && <ReviewsPanel reviews={reviews} busyId={reviewBusyId} onToggleReview={handleToggleReview} onDeleteReview={handleDeleteReview} />}
           {activeTab === 'rules' && <RuleSystemManager />}
           {activeTab === 'templates' && <div className="admin-mission-control-page__templates-panel" style={adminPanelStyle}><div style={{ marginBottom: 16 }}><h2 style={{ color: theme.gold, fontSize: 18, fontWeight: 800, margin: 0 }}>Premade Character Templates</h2><p style={{ color: theme.text.muted, fontSize: 12, marginTop: 4 }}>Toggle visibility, clone to homebrew, or delete custom templates. Core templates ship with the app and can only be hidden.</p></div><TemplateEditor /></div>}

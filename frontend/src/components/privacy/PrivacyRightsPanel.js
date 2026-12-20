@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ClipboardList, RefreshCw, Send } from 'lucide-react';
 import { toast } from 'sonner';
+import { acceptedRequest, privacyRows } from '@/privacy/privacyRequests';
 import apiClient from '@/lib/apiClient';
 import './PrivacyRightsPanel.css';
 
@@ -22,49 +23,69 @@ const statusLabels = {
 };
 
 export default function PrivacyRightsPanel({ username }) {
+  return <RequestHistory key={username} username={username} />;
+}
+
+function RequestHistory({ username }) {
   const [kind, setKind] = useState('access');
   const [details, setDetails] = useState('');
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
-  const fetchRequests = async () => {
+  const active = useRef(false);
+  const sending = useRef(false);
+  const generation = useRef(0);
+  const fetchRequests = useCallback(async () => {
+    if (sending.current) return;
+    const read = ++generation.current;
     setLoading(true);
     setError('');
     try {
-      const response = await apiClient.get('/privacy/requests');
-      setItems(Array.isArray(response.data) ? response.data : []);
-    } catch (err) {
-      setItems([]);
-      setError(err?.response?.data?.detail || 'Could not load your private requests. Please try again.');
+      const response = await apiClient.get('/privacy/requests', { rqkExpectedAccount: username });
+      if (read !== generation.current) return;
+      setItems(privacyRows(response));
+    } catch {
+      if (read !== generation.current) return;
+      setItems(null);
+      setError('Could not load your private requests. Please try again.');
     } finally {
-      setLoading(false);
+      if (read === generation.current) setLoading(false);
     }
-  };
+  }, [username]);
 
-  useEffect(() => { fetchRequests(); }, [username]);
+  useEffect(() => {
+    active.current = true;
+    fetchRequests();
+    return () => { active.current = false; generation.current += 1; };
+  }, [fetchRequests]);
 
-  const send = async (event) => {
+  const send = async event => {
     event.preventDefault();
-    if (submitting) return;
+    if (sending.current) return;
+    sending.current = true;
     setSubmitting(true);
+    setSubmitError('');
+    const sent = { request_type: kind, details: details.trim() };
     try {
-      const response = await apiClient.post('/privacy/requests', {
-        request_type: kind,
-        details: details.trim(),
-      });
-      // Acknowledgement only; no request is processed or erased at submission.
-      if (response?.data?.request?.status !== 'received') {
-        throw new Error('Could not confirm your privacy request was recorded.');
-      }
-      setItems(prev => [response.data.request, ...prev]);
+      const response = await apiClient.post('/privacy/requests', sent, { rqkExpectedAccount: username });
+      if (!active.current) return;
+      const receipt = acceptedRequest(response, sent);
+      generation.current += 1;
+      setLoading(false);
+      if (items == null || loading) setError('Refresh to check your full request history.');
+      setItems(prev => [receipt, ...(prev || []).filter(item => item.id !== receipt.id)]);
       setDetails('');
       toast.success('Your privacy request was received for review.');
-    } catch (err) {
-      toast.error(err?.response?.data?.detail || err?.message || 'Could not submit your request.');
+    } catch {
+      if (!active.current) return;
+      const message = 'Could not confirm receipt. Your draft is here. Refresh your history before trying again.';
+      setSubmitError(message);
+      toast.error(message);
     } finally {
-      setSubmitting(false);
+      sending.current = false;
+      if (active.current) setSubmitting(false);
     }
   };
 
@@ -73,9 +94,9 @@ export default function PrivacyRightsPanel({ username }) {
       <div className="rqk-rights-panel__heading">
         <div>
           <h2><ClipboardList size={20} aria-hidden="true" /> Privacy rights requests</h2>
-          <p>Ask for access, correction, deletion or other privacy action. Requests are reviewed individually; submitting one does not automatically change or delete your account.</p>
+          <p>Ask for access, correction, deletion or other privacy action. Requests are reviewed individually. Submitting one does not automatically change or delete your account.</p>
         </div>
-        <button type="button" onClick={fetchRequests} disabled={loading} className="rqk-rights-panel__secondary">
+        <button type="button" onClick={fetchRequests} disabled={loading || submitting} className="rqk-rights-panel__secondary">
           <RefreshCw size={15} aria-hidden="true" /> Refresh
         </button>
       </div>
@@ -95,6 +116,7 @@ export default function PrivacyRightsPanel({ username }) {
           disabled={submitting}
         />
         <p className="rqk-rights-panel__hint">This feature records requests for review. We may need to verify your identity or contact you separately before disclosing or changing information. A verified public contact route for people who cannot sign in is still being prepared.</p>
+        {submitError && <p role="alert">{submitError}</p>}
         <button type="submit" disabled={submitting} className="rqk-rights-panel__primary" data-testid="privacy-rights-submit">
           <Send size={15} aria-hidden="true" />
           {submitting ? 'Sending request…' : 'Submit privacy request'}
@@ -102,11 +124,10 @@ export default function PrivacyRightsPanel({ username }) {
       </form>
       <div className="rqk-rights-panel__history">
         <h3>Your requests</h3>
-        {loading ? <p role="status">Loading your request history…</p> : error ? (
-          <p role="alert">{error}</p>
-        ) : items.length === 0 ? (
-          <p>No privacy requests have been submitted from this account.</p>
-        ) : (
+        {loading && <p role="status">Loading your request history…</p>}
+        {error && <p role={items ? 'status' : 'alert'}>{error}</p>}
+        {!loading && !error && items?.length === 0 && <p>No privacy requests to display for this account.</p>}
+        {!loading && items?.length > 0 && (
           <div className="rqk-rights-panel__history-list">
             {items.map(item => (
               <article key={item.id} className="rqk-rights-panel__request">
@@ -115,6 +136,7 @@ export default function PrivacyRightsPanel({ username }) {
                   <span>{statusLabels[item.status] || 'Received'}</span>
                 </div>
                 <small>Submitted {item.created_at ? new Date(item.created_at).toLocaleDateString() : 'recently'}</small>
+                <p>Reference {item.id}</p>
                 {item.details ? <p>{item.details}</p> : null}
                 {item.public_note ? <p className="rqk-rights-panel__reply">Operator update: {item.public_note}</p> : null}
               </article>
