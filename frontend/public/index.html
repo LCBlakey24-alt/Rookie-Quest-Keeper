@@ -2,6 +2,7 @@
 <html lang="en">
     <head>
         <meta charset="utf-8" />
+        <meta name="referrer" content="strict-origin" />
         <link rel="icon" type="image/png" href="/brand/rqk-icon-360.png?v=20261217-1" />
         <link rel="shortcut icon" href="/brand/rqk-icon-360.png?v=20261217-1" />
         <link rel="icon" type="image/svg+xml" href="/brand/rqk-favicon.svg?v=20261217-1" />
@@ -41,6 +42,11 @@
                 // A TV code grants access to a live display. Keep this route
                 // out of optional analytics, including on a shared browser.
                 if (/^\/tv(?:\/|$)/i.test(window.location.pathname)) return;
+                // Account, admin and recovery pages must never start analytics,
+                // even on a device with an existing opt-in.
+                if (/^\/(?:auth|reset-password|account|admin)(?:\/|$)/i.test(window.location.pathname)) return;
+                if (new URLSearchParams(window.location.search).has('token') ||
+                    new URLSearchParams(window.location.hash.slice(1)).has('token')) return;
                 var consent = '';
                 try { consent = localStorage.getItem('rqk.analyticsConsent') || ''; } catch (e) {}
                 if (consent !== 'granted') return;

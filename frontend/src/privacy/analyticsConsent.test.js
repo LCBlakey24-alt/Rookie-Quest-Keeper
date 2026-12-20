@@ -26,6 +26,18 @@ describe('Global privacy: optional analytics', () => {
     expect(html).toMatch(/capture_pageleave:\s*false/);
   });
 
+  test.each(['/auth', '/reset-password', '/account', '/admin', '/tv/room', '/home?token=fixture', '/#token=fixture'])(
+    'private routes skip the analytics bootstrap even with a prior device grant %#', path => {
+      const html = require('fs').readFileSync(require('path').resolve(__dirname, '../../public/index.html'), 'utf8');
+      const source = html.split('<script>').find(code => code.includes('posthog.init(')).split('</script>')[0];
+      const context = { window: { location: new URL(path, 'https://keeper.example') },
+        URLSearchParams, localStorage: { getItem: () => 'granted' } };
+      require('vm').runInNewContext(source, context);
+      expect(context.window.posthog).toBeUndefined();
+      expect(html.indexOf('name="referrer" content="strict-origin"')).toBeGreaterThan(0);
+      expect(html.indexOf('name="referrer"')).toBeLessThan(html.indexOf('<link '));
+    });
+
   test('revocation stops an already-running analytics SDK immediately', () => {
     localStorage.setItem(ANALYTICS_KEY, 'granted');
     const observer = jest.fn();

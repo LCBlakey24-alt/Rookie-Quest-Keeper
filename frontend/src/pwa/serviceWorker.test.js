@@ -115,3 +115,15 @@ test('a downloaded document cannot replace the offline application shell', async
   await worker.request('tab-a', 'https://keeper.example/handout.pdf', { mode: 'navigate' });
   expect(await (await worker.open('rqk-shell-v8')).match('/')).toBe(shell);
 });
+
+test.each(['/reset-password', '/reset-password?token=fixture', '/auth?token=fixture'])(
+  'recovery responses cannot replace the offline shell %#', async path => {
+    const worker = makeWorker();
+    const cache = await worker.open('rqk-shell-v8');
+    const shell = { name: 'safe shell' };
+    await cache.put('/', shell);
+    const reply = { ok: true, headers: { get: () => 'text/html' }, clone() { return this; } };
+    worker.fetch.mockResolvedValue(reply);
+    expect(await worker.request('one', 'https://keeper.example' + path, { mode: 'navigate' })).toBe(reply);
+    expect(await cache.match('/')).toBe(shell);
+  });
