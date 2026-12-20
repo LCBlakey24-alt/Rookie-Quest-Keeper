@@ -38,6 +38,9 @@
             // Usage analytics are opt-in. Until an in-app privacy control sets
             // this flag to "granted", the production app sends no PostHog data.
             (function () {
+                // A TV code grants access to a live display. Keep this route
+                // out of optional analytics, including on a shared browser.
+                if (/^\/tv(?:\/|$)/i.test(window.location.pathname)) return;
                 var consent = '';
                 try { consent = localStorage.getItem('rqk.analyticsConsent') || ''; } catch (e) {}
                 if (consent !== 'granted') return;

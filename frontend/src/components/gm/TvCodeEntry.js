@@ -12,7 +12,7 @@ export default function TvCodeEntry() {
   const clean = code.toUpperCase().replace(ALLOWED, '').slice(0, 8);
   const go = (event) => {
     event.preventDefault();
-    if (clean.length === 8) navigate(`/tv/${clean}${layout === 'virtual-table' ? '?target=virtual-table' : ''}`);
+    if (clean.length === 8) navigate(`/tv?target=${layout}#${clean}`);
   };
   return (
     <main className="rq-tv-entry" data-testid="tv-code-entry">

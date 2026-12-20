@@ -14,6 +14,7 @@ import { rollActorDisplayName } from '@/lib/rollActorLabels';
 import { clampMapPercent, getCombatTokenMapPosition, isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
 import { GENERIC_COMBAT_TERRAINS, genericCombatBackdropStyle } from '@/data/genericCombatTerrain';
 import PaintedTerrainBackdrop, { readPaintedTerrainGrid } from '@/components/gm/PaintedTerrainBackdrop';
+import { useTvDisplay, useTvReceipt } from './useTvDisplay';
 import './PlayerDisplayPage.css';
 
 const fontStack = 'var(--rq-body-font, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
@@ -116,17 +117,19 @@ function isActiveCombatant(item, activeId) {
   return String(item.id) === activeId || (item.rawId !== undefined && String(item.rawId) === activeId);
 }
 
-const TV_POLL_MS = 2500;
-
 /**
  * The player display. With `tvCode` it is the TV link: no sign-in, it
  * reads the campaign's public display by code every few seconds.
  */
 export default function PlayerDisplayPage({ tvCode = '' }) {
+  const { campaignId } = useParams();
+  return <DisplayScreen key={tvCode ? `tv:${tvCode}` : `campaign:${campaignId}`} tvCode={tvCode} routeCampaignId={campaignId} />;
+}
+
+function DisplayScreen({ tvCode, routeCampaignId }) {
   const tvMode = Boolean(tvCode);
-  const params = useParams();
   const [tvCampaignId, setTvCampaignId] = useState('');
-  const campaignId = tvMode ? tvCampaignId : params.campaignId;
+  const campaignId = tvMode ? tvCampaignId : routeCampaignId;
   const [searchParams] = useSearchParams();
   const urlTarget = searchParams.get('target');
   // Opened for the TV (Live Play's Open TV, or the TV link): offer one big
@@ -182,38 +185,12 @@ export default function PlayerDisplayPage({ tvCode = '' }) {
     };
   }, []);
 
-  // TV link: read the public display by code. Nothing is cached for an
-  // account, and a code that stops working blanks the screen at once.
-  useEffect(() => {
-    if (!tvMode) return undefined;
-    let cancelled = false;
-    let latestRequest = 0;
-    const read = async () => {
-      // A slow earlier reply must never replace a newer one.
-      const request = ++latestRequest;
-      try {
-        const response = await apiClient.get(`/tv/${encodeURIComponent(tvCode)}/display-state`);
-        if (cancelled || request !== latestRequest) return;
-        const data = response.data || {};
-        setTvCampaignId(data.state?.campaign_id || '');
-        setState(data.state || { mode: 'blank', payload: {} });
-        setParty((Array.isArray(data.party) ? data.party : []).map(normalisePartyMember).filter(member => member?.name));
-        setSyncStatus('synced');
-      } catch (error) {
-        if (cancelled || request !== latestRequest) return;
-        if (error?.response?.status === 404) {
-          setState({ mode: 'blank', payload: {} });
-          setParty([]);
-          setSyncStatus('denied');
-        } else {
-          setSyncStatus('offline');
-        }
-      }
-    };
-    read();
-    const timer = window.setInterval(read, TV_POLL_MS);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, [tvMode, tvCode]);
+  const showTvScene = useCallback((scene, players) => {
+    setTvCampaignId(scene.campaign_id || '');
+    setState(scene);
+    setParty(players.map(normalisePartyMember).filter(member => member?.name));
+  }, []);
+  useTvDisplay(tvCode, showTvScene, setSyncStatus);
 
   useEffect(() => {
     if (tvMode) return undefined;
@@ -280,6 +257,8 @@ export default function PlayerDisplayPage({ tvCode = '' }) {
   }, [state]);
 
   const target = displayTargetFor(state, urlTarget);
+  const showPrompt = presentPrompt && !fullscreen && !restricted;
+  useTvReceipt(tvCode, state, target, syncStatus === 'synced' && !showPrompt);
   const mode = state?.mode || 'blank';
   const payload = state?.payload || {};
   const partyMembers = useMemo(() => {
@@ -298,7 +277,7 @@ export default function PlayerDisplayPage({ tvCode = '' }) {
     <main className="rqk-player-display" style={pageStyle(target)} data-testid="player-display-page" data-display-target={target} data-display-mode={mode}>
       {/* The site's slowly turning hexagons, behind the whole display. */}
       <HexBackdrop />
-      {presentPrompt && !fullscreen && (
+      {showPrompt && (
         <div className="rqk-player-display__present" role="dialog" aria-label="Show on this screen">
           <button type="button" className="rqk-player-display__present-go" onClick={toggleFullscreen} data-testid="present-fullscreen">
             <Maximize2 size={28} aria-hidden="true" /> Show fullscreen
@@ -824,7 +803,8 @@ function AccessNotice({ status, tvMode = false }) {
     return (
       <section role="alert" data-testid="player-display-access" style={accessNoticeStyle}>
         <strong style={accessTitleStyle}>This TV code is not active</strong>
-        <span style={accessBodyStyle}>Ask your GM for the current TV code, then open it here.</span>
+        <span style={accessBodyStyle}>Ask your GM for the current TV code.</span>
+        <a href="/tv" className="rqk-player-display__new-code">Enter a new code</a>
       </section>
     );
   }
