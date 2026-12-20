@@ -210,3 +210,35 @@ test('entering a TV code opens the chosen display, without a signed in account',
   fireEvent.click(screen.getByRole('button', { name: 'Show display' }));
   expect(await screen.findByRole('heading', { name: 'Player display' })).toHaveAttribute('data-code', 'ABCD2345');
 });
+
+const accountSession = (id, version = 'fixture', type) => [
+  'header', btoa(JSON.stringify({ sub: 'SameName', account_id: id, typ: type, exp: 4102444800 })), version,
+].join('.');
+
+test.each([
+  ['same handle after account replacement', accountSession('a'), accountSession('b')],
+  ['transition from an older identity', accountSession(undefined), accountSession('b')],
+  ['account type changed', accountSession('a'), accountSession('a', 'new', 'child')],
+])('%s drops the previous drafts and probes the replacement account', async (label, old, next) => {
+  setAuthToken(old);
+  openApp('/gm-screen/practice');
+  fireEvent.change(await screen.findByLabelText('Private GM draft'), { target: { value: 'Draft one' } });
+  fireEvent.change(await screen.findByLabelText('Private Rook draft'), { target: { value: 'Question one' } });
+  act(() => {
+    localStorage.setItem('dm_token', next);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'dm_token' }));
+  });
+  expect(screen.queryByDisplayValue('Draft one')).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue('Question one')).not.toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Dashboard for SameName' })).toBeVisible();
+  expect(apiClient.get).toHaveBeenCalledTimes(2);
+});
+
+test('ordinary renewal of the same account id preserves unfinished work', async () => {
+  setAuthToken(accountSession('a'));
+  openApp('/gm-screen/practice');
+  fireEvent.change(await screen.findByLabelText('Private GM draft'), { target: { value: 'Continue working' } });
+  act(() => setAuthToken(accountSession('a', 'renewed')));
+  expect(screen.getByDisplayValue('Continue working')).toBeVisible();
+  expect(apiClient.get).toHaveBeenCalledTimes(1);
+});

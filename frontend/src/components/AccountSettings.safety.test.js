@@ -148,3 +148,25 @@ test('a wrong-subject password response cannot replace a valid session', async (
   await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
   expect(getAuthToken() === token(owner, 1)).toBe(true);
 });
+
+test.each([
+  { account_id: 'other-account', exp: 4102444800 },
+  { account_id: 'original-account', typ: 'child', exp: 4102444800 },
+  { account_id: 'original-account' },
+  { account_id: 'original-account', exp: 1 },
+])('a renewal with a different identity, access level or invalid lifetime cannot replace a valid session %#', async claims => {
+  const session = payload => ['fixture', btoa(JSON.stringify({ sub: owner, ...payload })), 'fixture'].join('.');
+  const current = session({ account_id: 'original-account', exp: 4102444800 });
+  setAuthToken(current);
+  apiClient.post.mockResolvedValueOnce(response({ message: 'Password changed successfully', token: session(claims) }));
+  view();
+  await screen.findByTestId('current-password');
+  const entered = require('crypto').randomBytes(16).toString('hex');
+  change('current-password', entered);
+  change('new-password', entered + 'a');
+  change('confirm-password', entered + 'a');
+  click('change-password-btn');
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(getAuthToken() === current).toBe(true);
+  expect(toast.success).not.toHaveBeenCalled();
+});

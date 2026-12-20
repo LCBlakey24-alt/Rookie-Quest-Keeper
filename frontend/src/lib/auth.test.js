@@ -1,4 +1,4 @@
-import { AUTH_TOKEN_KEY, retireLegacySupportSession, clearAuthToken, getAuthToken, getStoredAuthUsername, isAuthTokenExpired, setAuthToken, setStoredAuthUsername } from './auth';
+import { AUTH_TOKEN_KEY, AUTH_USERNAME_KEY, retireLegacySupportSession, clearAuthToken, getAuthToken, getStoredAuthUsername, isAuthTokenExpired, setAuthToken, setStoredAuthUsername } from './auth';
 
 function fakeJwt(exp) {
   const encode = (value) => window.btoa(JSON.stringify(value))
@@ -120,5 +120,80 @@ describe('auth helpers', () => {
     expect(localStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
     expect(localStorage.getItem('token')).toBeNull();
     expect(localStorage.getItem('auth_token')).toBeNull();
+  });
+});
+
+describe('session storage failures on shared devices', () => {
+  const temp = () => require('crypto').randomBytes(20).toString('hex');
+  const deny = () => { throw new DOMException('Unavailable', 'QuotaExceededError'); };
+
+  beforeEach(() => { localStorage.clear(); clearAuthToken(); });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    clearAuthToken();
+    localStorage.clear();
+  });
+
+  test('a quota failure cannot silently restore the last account on a new sign-in', () => {
+    setAuthToken(temp());
+    setStoredAuthUsername('Earlier');
+    const next = temp();
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
+    setStoredAuthUsername('Later');
+    setAuthToken(next);
+    expect(getAuthToken() === next).toBe(true);
+    expect(getStoredAuthUsername()).toBe('Later');
+    expect(localStorage.getItem(AUTH_TOKEN_KEY) === null).toBe(true);
+    expect(localStorage.getItem(AUTH_USERNAME_KEY)).toBeNull();
+  });
+
+  test('a failed removal cannot reopen a closed session in this tab', () => {
+    setAuthToken(temp());
+    setStoredAuthUsername('Earlier');
+    localStorage.setItem('auth_token', temp());
+    localStorage.setItem('token', temp());
+    const blocked = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(deny);
+    const writes = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
+    expect(clearAuthToken()).toBe(false);
+    blocked.mockRestore();
+    writes.mockRestore();
+    expect(getAuthToken() === null).toBe(true);
+    expect(getStoredAuthUsername()).toBe('');
+    const next = temp();
+    localStorage.setItem(AUTH_TOKEN_KEY, next);
+    localStorage.setItem(AUTH_USERNAME_KEY, 'Later');
+    expect(getAuthToken() === next).toBe(true);
+    expect(getStoredAuthUsername()).toBe('Later');
+  });
+
+  test('a legacy session picked up under quota notifies once even if the listener reads it', () => {
+    const legacy = temp();
+    localStorage.setItem('auth_token', legacy);
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
+    let count = 0;
+    const check = () => { if (++count < 3) getAuthToken(); };
+    window.addEventListener('rqk:auth-scope-changed', check);
+    try {
+      expect(getAuthToken() === legacy).toBe(true);
+      expect(getAuthToken() === legacy).toBe(true);
+      expect(count).toBe(1);
+    } finally {
+      window.removeEventListener('rqk:auth-scope-changed', check);
+    }
+  });
+
+  test('a persisted replacement supersedes a temporary session and never revives it after logout', () => {
+    const next = temp();
+    const set = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
+    setAuthToken(temp());
+    setStoredAuthUsername('Earlier');
+    set.mockRestore();
+    localStorage.setItem(AUTH_TOKEN_KEY, next);
+    localStorage.setItem(AUTH_USERNAME_KEY, 'Later');
+    expect(getAuthToken() === next).toBe(true);
+    expect(getStoredAuthUsername()).toBe('Later');
+    localStorage.clear();
+    expect(getAuthToken() === null).toBe(true);
+    expect(getStoredAuthUsername()).toBe('');
   });
 });

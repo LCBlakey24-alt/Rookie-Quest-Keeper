@@ -138,3 +138,24 @@ test('a failed suggestion cannot clear the player’s draft', async () => {
   expect(container.querySelector('form')).toBeNull();
   expect(toast.success).toHaveBeenCalledTimes(1);
 });
+
+test('logout on a stale error screen never logs out the replacement user', () => {
+  showCrash(marker());
+  signIn('Second');
+  const next = getAuthToken();
+  fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+  expect(getAuthToken() === next).toBe(true);
+  expect(screen.getByRole('alert')).toHaveTextContent(/account changed/);
+  expect(screen.queryByText('Send report to admin')).not.toBeInTheDocument();
+});
+
+test('blocked storage keeps the recovery screen on a warning instead of reloading into the same account', () => {
+  showCrash(marker());
+  const deny = () => { throw new DOMException('blocked', 'SecurityError'); };
+  jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(deny);
+  jest.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
+  fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+  expect(getAuthToken() === null).toBe(true);
+  expect(screen.getByRole('alert')).toHaveTextContent(/could not clear saved sign-in details/);
+  expect(screen.queryByText('Send report to admin')).not.toBeInTheDocument();
+});

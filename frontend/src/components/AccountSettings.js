@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import apiClient from '@/lib/apiClient';
-import { getAuthToken, isAuthTokenExpired, sessionSubject, setAuthToken } from '@/lib/auth';
+import { getAuthToken, sameSessionOwner, sessionHasExpiry, sessionSubject, setAuthToken } from '@/lib/auth';
 import { clearDeletedAccountDeviceData } from '@/privacy/accountDeletionCleanup';
 import '@/styles/guildTokens.css';
 import {
@@ -126,7 +126,8 @@ function AccountSettings({ username, onLogout }) {
       }, request));
       if (!current()) return;
       if (data.message !== 'Password changed successfully' || typeof data.token !== 'string'
-        || data.token === getAuthToken() || sessionSubject(data.token) !== username || isAuthTokenExpired(data.token)) {
+        || data.token === getAuthToken() || !sessionHasExpiry(data.token)
+        || !sameSessionOwner(getAuthToken(), data.token)) {
         throw new Error();
       }
       setAuthToken(data.token);
