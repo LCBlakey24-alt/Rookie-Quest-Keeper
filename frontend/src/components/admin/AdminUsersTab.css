@@ -1,4 +1,4 @@
-/* Member accounts: consistent with Keeper's guild / Neon Coast visual system. */
+/* Member accounts: Slate and Ember. */
 #root .admin-mission-control-page .rqk-admin-users {
   background: var(--guild-box) !important;
   box-shadow: var(--guild-box-glow) !important;
@@ -83,10 +83,9 @@
   border: 1px solid rgba(var(--guild-c3-rgb), .2) !important;
   border-radius: 10px !important;
 }
-#root .rqk-admin-users button {
-  min-height: 40px;
-}
-#root .rqk-admin-users__search input {
+/* Keep the directory actions and search aligned within the compact desktop shell. */
+#root .admin-mission-control-page .rqk-admin-users button,
+#root .admin-mission-control-page .rqk-admin-users__search input {
   min-height: 44px;
 }
 @media (max-width: 1100px) {
