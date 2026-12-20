@@ -3,9 +3,9 @@ from fastapi import APIRouter, HTTPException, Depends
 from config import db
 from utils.auth import get_current_user, verify_campaign_membership, verify_campaign_ownership
 from utils.character_campaign_link import ACTIVE_LINK_STATUSES
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 router = APIRouter()
 
@@ -59,6 +59,70 @@ def _sharing_option(data):
     return value
 
 
+def _handout_fields(data, *, creating=False):
+    """Accept partial edits without clearing fields absent from an older client."""
+    for field in ('title', 'content', 'category', 'image_url', 'attachment_url', 'attachment_name', 'attachment_type'):
+        if field in data and not isinstance(data[field], str):
+            raise HTTPException(status_code=422, detail=f"Invalid handout {field}")
+    title = data.get('title', '').strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="title is required")
+
+    values = {'title': title}
+    if creating or 'content' in data:
+        values['content'] = data.get('content', '').strip()
+    if creating or 'category' in data:
+        values['category'] = (data.get('category', '').strip().lower() or 'clue')[:40]
+    if creating or 'allow_player_sharing' in data:
+        values['allow_player_sharing'] = _sharing_option(data)
+
+    # Both current editors explicitly clear all four fields on removal.
+    # Preserve old image-only handouts and reject unattached file metadata.
+    if creating or 'attachment_url' in data or 'image_url' in data:
+        image = data.get('image_url', '')
+        url = data.get('attachment_url', image)
+        kind = data.get('attachment_type', 'image/upload' if image else '')
+        name = data.get('attachment_name', '')
+        if not url and not image and (kind or name):
+            raise HTTPException(status_code=422, detail="Missing handout attachment")
+        values.update(
+            image_url=image or (url if kind.startswith('image/') else ''),
+            attachment_url=url,
+            attachment_type=kind,
+            attachment_name=name,
+        )
+    elif 'attachment_type' in data or 'attachment_name' in data:
+        raise HTTPException(status_code=422, detail="Missing handout attachment")
+    return values
+
+
+def _handout_filter(campaign_id, handout_id, data):
+    # Older Keeper clients omit the precondition. Explicit null means the GM
+    # reviewed a legacy handout without a timestamp, never an unconditional write.
+    query = {'id': handout_id, 'campaign_id': campaign_id}
+    if 'expected_updated_at' in data:
+        version = data['expected_updated_at']
+        if version is not None and (not isinstance(version, str) or not version.strip() or len(version) > 128):
+            raise HTTPException(status_code=422, detail="Invalid handout version")
+        query['updated_at'] = version
+    return query
+
+
+def _next_timestamp(query):
+    now = datetime.now(timezone.utc)
+    if now.isoformat() == query.get('updated_at'):
+        now += timedelta(microseconds=1)
+    return now.isoformat()
+
+
+async def _missing_or_changed(query):
+    if 'updated_at' in query and await db.handouts.find_one(
+        {'id': query['id'], 'campaign_id': query['campaign_id']}, {'_id': 0, 'id': 1},
+    ):
+        raise HTTPException(status_code=409, detail="The handout changed. Refresh and review it before trying again.")
+    raise HTTPException(status_code=404, detail="Handout not found")
+
+
 def _selected_recipients(data, allowed, *, all_if_empty=False):
     """An explicit empty GM list is Reveal All. Never widen a bad selection."""
     requested = data.get('recipients')
@@ -105,19 +169,10 @@ async def create_handout(
 ):
     """GM creates a handout (title, type, content text, and optional uploaded image)."""
     await verify_campaign_ownership(campaign_id, current_user)
-    if not data.get('title', '').strip():
-        raise HTTPException(status_code=400, detail="title is required")
     handout = {
         'id': str(uuid.uuid4()),
         'campaign_id': campaign_id,
-        'title': data['title'].strip(),
-        'content': data.get('content', '').strip(),
-        'category': str(data.get('category') or 'clue').strip().lower()[:40],
-        'image_url': data.get('image_url', '') or (data.get('attachment_url', '') if str(data.get('attachment_type', '')).startswith('image/') else ''),
-        'attachment_url': data.get('attachment_url', data.get('image_url', '')),
-        'attachment_type': data.get('attachment_type', 'image/upload' if data.get('image_url') else ''),
-        'attachment_name': data.get('attachment_name', ''),
-        'allow_player_sharing': _sharing_option(data),
+        **_handout_fields(data, creating=True),
         'shared_with': [],   # list of usernames; empty = not yet shared
         'created_by': current_user,
         'created_at': datetime.now(timezone.utc).isoformat(),
@@ -175,29 +230,12 @@ async def update_handout(
 ):
     """GM updates a handout and refreshes already-delivered player copies."""
     await verify_campaign_ownership(campaign_id, current_user)
-    if not data.get('title', '').strip():
-        raise HTTPException(status_code=400, detail="title is required")
-
-    now = datetime.now(timezone.utc).isoformat()
-    patch = {
-        'title': data['title'].strip(),
-        'content': data.get('content', '').strip(),
-        'category': str(data.get('category') or 'clue').strip().lower()[:40],
-        'image_url': data.get('image_url', '') or (data.get('attachment_url', '') if str(data.get('attachment_type', '')).startswith('image/') else ''),
-        'attachment_url': data.get('attachment_url', data.get('image_url', '')),
-        'attachment_type': data.get('attachment_type', 'image/upload' if data.get('image_url') else ''),
-        'attachment_name': data.get('attachment_name', ''),
-        'updated_at': now,
-    }
-    # An older editor that omits this option must never unlock a private entry.
-    if 'allow_player_sharing' in data:
-        patch['allow_player_sharing'] = _sharing_option(data)
-    result = await db.handouts.update_one(
-        {'id': handout_id, 'campaign_id': campaign_id},
-        {'$set': patch}
-    )
+    query = _handout_filter(campaign_id, handout_id, data)
+    now = _next_timestamp(query)
+    patch = {**_handout_fields(data), 'updated_at': now}
+    result = await db.handouts.update_one(query, {'$set': patch})
     if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Handout not found")
+        await _missing_or_changed(query)
 
     # Keep former recipients' personal copies intact. Only active recipients
     # who already hold the entry may receive this edit.
@@ -208,17 +246,24 @@ async def update_handout(
         {'$set': {**patch, 'read': False}, '$unset': {'read_at': ''}}
     )
 
-    updated = await db.handouts.find_one({'id': handout_id, 'campaign_id': campaign_id}, {'_id': 0})
+    saved = {**query, 'updated_at': now}
+    updated = await db.handouts.find_one(saved, {'_id': 0})
+    if not updated:
+        await _missing_or_changed(saved)
     return updated
 
 
 @router.delete("/campaigns/{campaign_id}/handouts/{handout_id}")
-async def delete_handout(campaign_id: str, handout_id: str, current_user: str = Depends(get_current_user)):
+async def delete_handout(
+    campaign_id: str, handout_id: str, current_user: str = Depends(get_current_user),
+    data: Optional[Dict[str, Any]] = None,
+):
     """GM deletes a handout."""
     await verify_campaign_ownership(campaign_id, current_user)
-    result = await db.handouts.delete_one({'id': handout_id, 'campaign_id': campaign_id})
+    query = _handout_filter(campaign_id, handout_id, data or {})
+    result = await db.handouts.delete_one(query)
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Handout not found")
+        await _missing_or_changed(query)
     deliveries = await db.player_handouts.delete_many({'handout_id': handout_id, 'campaign_id': campaign_id})
     return {"message": "Handout deleted", "deleted_deliveries": deliveries.deleted_count}
 
@@ -232,15 +277,17 @@ async def share_handout(
 ):
     """GM shares a handout with specific players (or whole campaign)."""
     await verify_campaign_ownership(campaign_id, current_user)
-    handout = await db.handouts.find_one({'id': handout_id, 'campaign_id': campaign_id})
-    if not handout:
-        raise HTTPException(status_code=404, detail="Handout not found")
-
+    query = _handout_filter(campaign_id, handout_id, data)
     allowed = await _get_handout_recipients(campaign_id)
     recipients = _selected_recipients(data, {person['username'] for person in allowed}, all_if_empty=True)
 
-    # Create or refresh delivery records
-    now = datetime.now(timezone.utc).isoformat()
+    # Check and advance the reviewed version in one operation, after validating
+    # recipients. Deliver only the snapshot Mongo returned for that version.
+    # A failed delivery may advance the version, but cannot claim a receipt.
+    now = _next_timestamp(query)
+    handout = await db.handouts.find_one_and_update(query, {'$set': {'updated_at': now}})
+    if not handout:
+        await _missing_or_changed(query)
     for username in recipients:
         delivery_patch = {
             'handout_id': handout_id,
@@ -267,12 +314,15 @@ async def share_handout(
             upsert=True,
         )
 
-    await db.handouts.update_one(
-        {'id': handout_id, 'campaign_id': campaign_id},
-        {'$addToSet': {'shared_with': {'$each': recipients}}, '$set': {'updated_at': now}},
+    recorded = await db.handouts.update_one(
+        {**query, 'updated_at': now},
+        {'$addToSet': {'shared_with': {'$each': recipients}}},
     )
+    if not recorded.matched_count:
+        raise HTTPException(status_code=409, detail="The handout changed during delivery. Check recipients before sending again.")
     return {
         "message": f"Shared with {len(recipients)} player(s)",
+        "updated_at": now,
         "shared_count": len(recipients),
         "shared_with": recipients,
     }
