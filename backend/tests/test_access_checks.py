@@ -172,7 +172,8 @@ def test_account_deletion_removes_mongo_id_owned_rulesets_and_share_links():
     class FakeDb:
         def __init__(self):
             self.users = SimpleNamespace(
-                find_one=AsyncMock(return_value={'_id': 'mongo-user-1', 'username': 'Rook', 'email': 'rook@example.com'}),
+                find_one=AsyncMock(return_value=None),
+                find_one_and_delete=AsyncMock(return_value={'_id': 'mongo-user-1', 'username': 'Rook', 'email': 'rook@example.com'}),
                 delete_many=AsyncMock(return_value=SimpleNamespace(deleted_count=1)),
             )
             self.campaigns = SimpleNamespace(
@@ -182,6 +183,7 @@ def test_account_deletion_removes_mongo_id_owned_rulesets_and_share_links():
                 delete_many=AsyncMock(return_value=SimpleNamespace(deleted_count=2)),
                 update_many=AsyncMock(),
             )
+            self.player_characters = SimpleNamespace(update_many=AsyncMock())
             self.other = SimpleNamespace(delete_many=AsyncMock(return_value=SimpleNamespace(deleted_count=0)))
 
         def __getitem__(self, name):
@@ -193,13 +195,19 @@ def test_account_deletion_removes_mongo_id_owned_rulesets_and_share_links():
 
     fake_db = FakeDb()
     with patch.object(auth_routes, 'db', fake_db):
-        result = run(auth_routes.cleanup_user_account('Rook'))
+        account = auth_routes.SessionAccount('Rook', 'first', None, False, 'mongo-user-1', 2)
+        session = object()
+        result = run(auth_routes.cleanup_user_account(account, [], session))
 
-    fake_db.users.find_one.assert_awaited_once_with({'username': 'Rook'}, {'email': 1})
-    fake_db.custom_rulesets.delete_many.assert_awaited_once_with({'owner_id': 'mongo-user-1'})
+    fake_db.users.find_one_and_delete.assert_awaited_once_with(
+        {'_id': 'mongo-user-1', 'username': 'Rook', 'token_version': {'$eq': 2}}, {'email': 1}, session=session,
+    )
+    fake_db.custom_rulesets.delete_many.assert_awaited_once_with({'owner_id': 'mongo-user-1'}, session=session)
     fake_db.custom_rulesets.update_many.assert_awaited_once_with(
-        {'shared_with': 'mongo-user-1'},
-        {'$pull': {'shared_with': 'mongo-user-1'}},
+        {'shared_with': 'mongo-user-1'}, {'$pull': {'shared_with': 'mongo-user-1'}}, session=session,
     )
     assert result['deleted']['custom_rulesets'] == 2
-    fake_db.users.delete_many.assert_awaited_once_with({'username': 'Rook'})
+    assert result['deleted']['users'] == 1
+    fake_db.users.delete_many.assert_not_awaited()
+    for call in fake_db.other.delete_many.await_args_list:
+        assert call.kwargs['session'] is session
