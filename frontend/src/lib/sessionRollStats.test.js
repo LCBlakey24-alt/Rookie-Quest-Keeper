@@ -18,7 +18,7 @@ jest.mock('./apiClient', () => ({
   __esModule: true,
   default: { post: jest.fn(), get: jest.fn() },
 }));
-jest.mock('./liveDisplayBus', () => ({ loadDisplayState: jest.fn(() => null) }));
+jest.mock('./liveDisplayBus', () => ({ loadDisplayState: jest.fn(() => null), isOfflineResponse: response => response?.rqkOffline }));
 jest.mock('@/offline/offlineApiCache', () => ({ getOfflineCacheScope: jest.fn(() => 'user:player-a') }));
 jest.mock('@/offline/offlineRollSyncQueue', () => ({
   listPendingRolls: jest.fn(() => []),
@@ -50,6 +50,14 @@ const roll = (extra = {}) => ({
   ...extra,
 });
 
+const acceptRoll = (_path, event, extra = {}) => ({
+  status: 200,
+  data: {
+    id: 'roll-server', user_id: 'player-a', campaign_id: CAMPAIGN, client_event_id: event.client_event_id,
+    actor_type: event.actor_type, character_id: event.character_id, ...extra,
+  },
+});
+
 // Let each retry's wait elapse and its promise chain settle.
 async function settle(rounds = 10) {
   for (let i = 0; i < rounds; i += 1) {
@@ -63,13 +71,18 @@ async function settleMicrotasks(rounds = 12) {
   for (let index = 0; index < rounds; index += 1) await Promise.resolve();
 }
 
+function signIn(sub) {
+  localStorage.setItem('dm_token', ['fixture', btoa(JSON.stringify({ sub })), 'fixture'].join('.'));
+  getOfflineCacheScope.mockReturnValue('user:' + sub.toLowerCase());
+}
+
 beforeEach(() => {
   localStorage.clear();
   apiClient.post.mockReset();
   loadDisplayState.mockReset();
   loadDisplayState.mockReturnValue(null);
   getOfflineCacheScope.mockReset();
-  getOfflineCacheScope.mockReturnValue('user:player-a');
+  signIn('player-a');
   listPendingRolls.mockReset();
   listPendingRolls.mockReturnValue([]);
   queuePendingRoll.mockReset();
@@ -100,10 +113,10 @@ test('a dropped connection is retried with the identical event', async () => {
   apiClient.post
     .mockRejectedValueOnce(new Error('Network Error'))
     .mockRejectedValueOnce({ response: { status: 503 } })
-    .mockResolvedValueOnce({ data: { id: 'roll-server', duplicate: false } });
+    .mockImplementationOnce(async (path, event) => acceptRoll(path, event, { duplicate: false }));
   const pending = recordRemoteRoll(CAMPAIGN, roll());
   await settle();
-  await expect(pending).resolves.toEqual({ id: 'roll-server', duplicate: false });
+  await expect(pending).resolves.toMatchObject({ id: 'roll-server', duplicate: false });
   expect(apiClient.post).toHaveBeenCalledTimes(3);
   const sent = apiClient.post.mock.calls.map(([, body]) => body.client_event_id);
   expect(new Set(sent).size).toBe(1);
@@ -154,7 +167,7 @@ test('a queued roll is replayed after reconnect and removed after idempotent acc
     campaignId: CAMPAIGN,
     event,
   }]);
-  apiClient.post.mockResolvedValue({ data: { id: 'server-roll', duplicate: true } });
+  apiClient.post.mockImplementation(async (path, event) => acceptRoll(path, event, { duplicate: true }));
 
   await expect(flushPendingRemoteRolls()).resolves.toEqual({ delivered: 1, remaining: 0 });
 
@@ -191,7 +204,7 @@ test('an older queued character roll is delivered before a newer roll from that 
     const index = records.findIndex(record => record.key === key);
     if (index >= 0) records.splice(index, 1);
   });
-  apiClient.post.mockResolvedValue({ data: { accepted: true } });
+  apiClient.post.mockImplementation(async (path, event) => acceptRoll(path, event));
 
   await expect(recordRemoteRoll(CAMPAIGN, roll({ id: 'roll-newer-1', total: 18 })))
     .resolves.toMatchObject({ queued: true });
@@ -210,7 +223,7 @@ test('a queued roll is never replayed through a different signed-in account', as
     campaignId: CAMPAIGN,
     event,
   }]);
-  getOfflineCacheScope.mockReturnValue('user:player-b');
+  signIn('player-b');
 
   await expect(flushPendingRemoteRolls()).resolves.toEqual({ delivered: 0, remaining: 0 });
 
@@ -222,7 +235,7 @@ test('only a kept d20 joins an active GM group check; damage does not', async ()
   loadDisplayState.mockReturnValue({
     mode: 'group-check', payload: { group_check_id: 'check-12345678', title: 'Dexterity save' },
   });
-  apiClient.post.mockResolvedValue({ data: { accepted: true } });
+  apiClient.post.mockImplementation(async (path, event) => acceptRoll(path, event));
   await recordRemoteRoll(CAMPAIGN, roll({ rolls: [{ sides: 8, result: 5 }], total: 8 }));
   await recordRemoteRoll(CAMPAIGN, roll());
   const damage = apiClient.post.mock.calls[0][1];
@@ -235,7 +248,7 @@ test('an empty group-check placeholder is filled without overriding explicit rol
   loadDisplayState.mockReturnValue({
     mode: 'group-check', payload: { group_check_id: 'check-active', id: 'request-active', title: 'Save' },
   });
-  apiClient.post.mockResolvedValue({ data: { accepted: true } });
+  apiClient.post.mockImplementation(async (path, event) => acceptRoll(path, event));
   await recordRemoteRoll(CAMPAIGN, roll({ group_check_id: '', requestedRollId: 'request-explicit', checkName: 'Stealth' }));
   expect(apiClient.post.mock.calls[0][1]).toMatchObject({
     group_check_id: 'check-active', requested_roll_id: 'request-explicit', check_name: 'Stealth',
@@ -244,7 +257,7 @@ test('an empty group-check placeholder is filled without overriding explicit rol
 
 test('an explicitly supplied camel-case group check is not replaced by the active check', async () => {
   loadDisplayState.mockReturnValue({ mode: 'group-check', payload: { group_check_id: 'check-active' } });
-  apiClient.post.mockResolvedValue({ data: { accepted: true } });
+  apiClient.post.mockImplementation(async (path, event) => acceptRoll(path, event));
   await recordRemoteRoll(CAMPAIGN, roll({ groupCheckId: 'check-explicit' }));
   expect(apiClient.post.mock.calls[0][1].group_check_id).toBe('check-explicit');
 });
@@ -327,4 +340,115 @@ test('local statistics keep same-named characters and their awards separate by I
     expect(board.awards.find(award => award.title === 'Crit Goblin').character_id).toBe('char-a');
     expect(board.awards.find(award => award.title === 'Dice Betrayal').character_id).toBe('char-b');
   }
+});
+
+test('local recaps follow the signed-in account and campaign even on a shared device', () => {
+  recordSessionRoll(CAMPAIGN, roll({ character_name: 'Lantern' }));
+  expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(1);
+  expect(buildEndSessionStats('another').session.totalRolls).toBe(0);
+  signIn('player-b');
+  expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(0);
+  expect(buildEndSessionStats(CAMPAIGN).allTime.totalRolls).toBe(0);
+  recordSessionRoll(CAMPAIGN, roll({ character_name: 'Beacon', character_id: 'char-b' }));
+  expect(JSON.stringify(buildEndSessionStats(CAMPAIGN))).not.toContain('Lantern');
+  signIn('player-a');
+  expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(1);
+  expect(JSON.stringify(buildEndSessionStats(CAMPAIGN))).not.toContain('Beacon');
+});
+
+test('local history keys cannot collide at a separator', () => {
+  signIn('old:name');
+  recordSessionRoll('one', roll());
+  signIn('old');
+  expect(buildEndSessionStats('name:one').session.totalRolls).toBe(0);
+});
+
+test('ownerless legacy histories are never adopted or overwritten', () => {
+  const old = 'rqk.rollStats.session.' + CAMPAIGN;
+  const legacy = JSON.stringify([roll({ character_name: 'Legacy' })]);
+  localStorage.setItem(old, legacy);
+  expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(0);
+  recordSessionRoll(CAMPAIGN, roll());
+  expect(localStorage.getItem(old)).toBe(legacy);
+  expect(JSON.stringify(buildEndSessionStats(CAMPAIGN))).not.toContain('Legacy');
+});
+
+test('logged out with a stale username cannot append or replay private rolls', async () => {
+  recordSessionRoll(CAMPAIGN, roll());
+  const pending = normaliseRollEvent(roll());
+  listPendingRolls.mockReturnValue([{ scope: 'user:player-a', campaignId: CAMPAIGN, event: pending }]);
+  localStorage.removeItem('dm_token');
+  localStorage.setItem('dm_username', 'player-a');
+  expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(0);
+  expect(recordSessionRoll(CAMPAIGN, roll())).toBeNull();
+  await expect(recordRemoteRoll(CAMPAIGN, roll())).resolves.toMatchObject({ syncFailed: true });
+  await flushPendingRemoteRolls();
+  expect(queuePendingRoll).not.toHaveBeenCalled();
+  expect(apiClient.post).not.toHaveBeenCalled();
+  expect(removePendingRoll).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['empty', () => ({ status: 204 })],
+  ['missing the server ID', (path, event) => acceptRoll(path, event, { id: '' })],
+  ['queued by a proxy', (path, event) => ({ ...acceptRoll(path, event), status: 202 })],
+  ['wrong campaign', (path, event) => acceptRoll(path, event, { campaign_id: 'another' })],
+  ['wrong account', (path, event) => acceptRoll(path, event, { user_id: 'player-b' })],
+  ['wrong roll', (path, event) => acceptRoll(path, event, { client_event_id: 'roll-wrong' })],
+  ['wrong role', (path, event) => acceptRoll(path, event, { actor_type: 'gm' })],
+  ['wrong character', (path, event) => acceptRoll(path, event, { character_id: 'char-b' })],
+  ['stale cache', (path, event) => ({ ...acceptRoll(path, event), rqkOffline: true })],
+])('keeps the queued roll when the reply is %s and does not count replay as delivery', async (_, respond) => {
+  apiClient.post.mockImplementation(async (path, event) => respond(path, event));
+  const submitted = await recordRemoteRoll(CAMPAIGN, roll());
+  expect(submitted).toMatchObject({ queued: true, syncFailed: false });
+  const record = queuePendingRoll.mock.results[0].value;
+  listPendingRolls.mockReturnValue([record]);
+  await expect(flushPendingRemoteRolls()).resolves.toEqual({ delivered: 0, remaining: 1 });
+  expect(removePendingRoll).not.toHaveBeenCalled();
+  expect(apiClient.post.mock.calls.map(([, event]) => event.client_event_id)).toEqual([submitted.id, submitted.id]);
+});
+
+test('a late response after switching accounts cannot claim success or clear a queued event', async () => {
+  let finish;
+  apiClient.post.mockImplementation((path, event) => new Promise(resolve => {
+    finish = () => resolve(acceptRoll(path, event));
+  }));
+  const result = recordRemoteRoll(CAMPAIGN, roll());
+  signIn('player-b');
+  finish();
+  await expect(result).resolves.toMatchObject({ queued: true, staleAccount: true });
+  expect(removePendingRoll).not.toHaveBeenCalled();
+});
+
+test('an unconfirmed reply and unavailable storage returns a failure with the original retry id', async () => {
+  queuePendingRoll.mockReturnValue(null);
+  apiClient.post.mockResolvedValue({ status: 200, data: {} });
+  await expect(recordRemoteRoll(CAMPAIGN, roll({ id: 'roll-unchanged' }))).resolves.toMatchObject({
+    id: 'roll-unchanged', client_event_id: 'roll-unchanged', queued: false, syncFailed: true,
+  });
+  expect(removePendingRoll).not.toHaveBeenCalled();
+});
+
+test('a confirmed GM roll needs no character and does not enter the player recap', async () => {
+  apiClient.post.mockImplementation(async (path, event) => acceptRoll(path, event));
+  await expect(recordRemoteRoll(CAMPAIGN, { actor_type: 'gm', total: 12 })).resolves.toMatchObject({
+    id: 'roll-server', character_id: '', actor_type: 'gm',
+  });
+  expect(removePendingRoll).toHaveBeenCalledTimes(1);
+  expect(buildEndSessionStats(CAMPAIGN).session.totalRolls).toBe(0);
+});
+
+test.each(['success', 'refusal'])('a late %s from a replay cannot remove another session’s roll', async outcome => {
+  let finish;
+  const event = normaliseRollEvent(roll());
+  listPendingRolls.mockReturnValue([{ scope: 'user:player-a', key: 'pending', campaignId: CAMPAIGN, event }]);
+  apiClient.post.mockImplementation((path, body) => new Promise((resolve, reject) => {
+    finish = () => outcome === 'success' ? resolve(acceptRoll(path, body)) : reject({ response: { status: 403 } });
+  }));
+  const sent = flushPendingRemoteRolls();
+  signIn('player-b');
+  finish();
+  await expect(sent).resolves.toEqual({ delivered: 0, remaining: 1 });
+  expect(removePendingRoll).not.toHaveBeenCalled();
 });

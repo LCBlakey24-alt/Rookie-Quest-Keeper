@@ -1,5 +1,6 @@
 import apiClient from '@/lib/apiClient';
-import { loadDisplayState } from '@/lib/liveDisplayBus';
+import { getAuthToken, sessionSubject } from '@/lib/auth';
+import { isOfflineResponse, loadDisplayState } from '@/lib/liveDisplayBus';
 import { getOfflineCacheScope } from '@/offline/offlineApiCache';
 import {
   listPendingRolls,
@@ -7,9 +8,28 @@ import {
   removePendingRoll,
 } from '@/offline/offlineRollSyncQueue';
 
-const sessionKey = (campaignId) => `rqk.rollStats.session.${campaignId}`;
-const allTimeKey = (campaignId) => `rqk.rollStats.allTime.${campaignId}`;
-const archiveKey = (campaignId) => `rqk.rollStats.archive.${campaignId}`;
+// Queue keys use the offline API scope. A remembered username alone must
+// never authorise reading a local recap or replaying a roll after sign-out.
+function rollScope() {
+  const subject = sessionSubject(getAuthToken());
+  if (!subject) return '';
+  const scope = 'user:' + subject.toLowerCase();
+  return getOfflineCacheScope() === scope ? scope : '';
+}
+
+// The old campaign-only keys have no owner. Do not claim, overwrite or
+// remove a previous player's history from this device.
+const historyKey = (scope, campaignId, period) =>
+  ['rqk.rollStats.v2', encodeURIComponent(scope), encodeURIComponent(campaignId), period].join(':');
+
+function acceptedRoll(response, scope, campaignId, event) {
+  const saved = response?.data;
+  return response?.status === 200 && !isOfflineResponse(response)
+    && typeof saved?.id === 'string' && Boolean(saved.id.trim())
+    && saved.campaign_id === campaignId && saved.client_event_id === event.client_event_id
+    && saved.actor_type === event.actor_type && saved.character_id === event.character_id
+    && typeof saved.user_id === 'string' && 'user:' + saved.user_id.toLowerCase() === scope;
+}
 
 function readList(key) {
   try {
@@ -99,11 +119,16 @@ export function normaliseRollEvent(rollEvent = {}) {
 }
 
 export function recordSessionRoll(campaignId, rollEvent = {}) {
-  if (!campaignId || typeof localStorage === 'undefined') return null;
+  const scope = rollScope();
+  if (!campaignId || !scope) return null;
   const event = normaliseRollEvent(attachActiveGroupCheck(campaignId, rollEvent));
-  const append = (list) => (list.some(item => item?.id === event.id) ? list : [...list, event]);
-  writeList(sessionKey(campaignId), append(readList(sessionKey(campaignId))), 500);
-  writeList(allTimeKey(campaignId), append(readList(allTimeKey(campaignId))), 5000);
+  const append = (period, limit) => {
+    const key = historyKey(scope, campaignId, period);
+    const list = readList(key);
+    if (!list.some(item => item?.id === event.id)) writeList(key, [...list, event], limit);
+  };
+  append('session', 500);
+  append('allTime', 5000);
   return event;
 }
 
@@ -138,7 +163,8 @@ function isSameRollStream(record, campaignId, event) {
 
 /** Replay only the current account's exact queued events, oldest first. */
 export function flushPendingRemoteRolls() {
-  const scope = getOfflineCacheScope();
+  const scope = rollScope();
+  if (!scope) return Promise.resolve({ delivered: 0, remaining: 0 });
   if (activeRollFlush?.scope === scope) return activeRollFlush.promise;
 
   const records = listPendingRolls(scope).filter(record => record?.scope === scope);
@@ -149,16 +175,18 @@ export function flushPendingRemoteRolls() {
     for (const record of records) {
       // A sign-out/account switch during the flush must never deliver the old
       // account's character event with the new account's bearer token.
-      if (getOfflineCacheScope() !== scope) break;
+      if (rollScope() !== scope) break;
       try {
-        await apiClient.post(
+        const response = await apiClient.post(
           `/campaigns/${record.campaignId}/roll-events`,
           record.event,
           { rqkExpectedAuthScope: scope },
         );
+        if (rollScope() !== scope || !acceptedRoll(response, scope, record.campaignId, record.event)) break;
         removePendingRoll(record.key);
         delivered += 1;
       } catch (error) {
+        if (rollScope() !== scope) break;
         if (shouldDiscardPendingRoll(error)) {
           removePendingRoll(record.key);
           discarded += 1;
@@ -182,11 +210,12 @@ export function flushPendingRemoteRolls() {
   return promise;
 }
 
-async function drainPendingRemoteRolls(scope = getOfflineCacheScope()) {
+async function drainPendingRemoteRolls(scope = rollScope()) {
+  if (!scope) return;
   // Usually one pass drains the snapshot. A second pass matters when a rapid
   // roll is queued while another flush is already in flight: wait for that
   // snapshot, then send the newly queued roll behind it.
-  for (let pass = 0; pass < 10 && getOfflineCacheScope() === scope; pass += 1) {
+  for (let pass = 0; pass < 10 && rollScope() === scope; pass += 1) {
     const before = listPendingRolls(scope).filter(record => record?.scope === scope).length;
     if (!before) return;
     await flushPendingRemoteRolls();
@@ -198,12 +227,14 @@ async function drainPendingRemoteRolls(scope = getOfflineCacheScope()) {
 export async function recordRemoteRoll(campaignId, rollEvent = {}) {
   if (!campaignId) return null;
   const event = normaliseRollEvent(attachActiveGroupCheck(campaignId, rollEvent));
-  const scope = getOfflineCacheScope();
+  const scope = rollScope();
+  if (!scope) return { ...event, queued: false, syncFailed: true };
   const olderPending = listPendingRolls(scope).filter(record => record?.scope === scope);
   // Queue synchronously before the first request. Closing the tab while a
   // request is in flight can no longer erase the only copy of the roll.
   const pending = queuePendingRoll({ scope, campaignId, event });
   recordSessionRoll(campaignId, event);
+  const unconfirmed = { ...event, queued: Boolean(pending), syncFailed: !pending };
 
   // Do not let a fresh roll overtake an older offline roll from the same
   // character/table stream. The ordered drain sends the old event first, so
@@ -214,7 +245,7 @@ export async function recordRemoteRoll(campaignId, rollEvent = {}) {
   }
 
   for (let attempt = 0; ; attempt += 1) {
-    if (getOfflineCacheScope() !== scope) return { ...event, queued: Boolean(pending), syncFailed: !pending };
+    if (rollScope() !== scope) return { ...unconfirmed, staleAccount: true };
     try {
       // The identical event every time, so a retry is recognised, not re-counted.
       const response = await apiClient.post(
@@ -222,15 +253,18 @@ export async function recordRemoteRoll(campaignId, rollEvent = {}) {
         event,
         { rqkExpectedAuthScope: scope },
       );
+      if (rollScope() !== scope) return { ...unconfirmed, staleAccount: true };
+      if (!acceptedRoll(response, scope, campaignId, event)) return unconfirmed;
       removePendingRoll(pending?.key);
       return response.data;
     } catch (error) {
+      if (rollScope() !== scope) return { ...unconfirmed, staleAccount: true };
       if (shouldDiscardPendingRoll(error)) {
         removePendingRoll(pending?.key);
         return { ...event, syncFailed: true };
       }
       if (attempt >= RETRY_DELAYS_MS.length || !worthRetrying(error)) {
-        return { ...event, queued: Boolean(pending), syncFailed: !pending };
+        return unconfirmed;
       }
       await wait(RETRY_DELAYS_MS[attempt]);
     }
@@ -319,24 +353,12 @@ function summarise(events = [], playerFocus = true) {
 }
 
 export function buildEndSessionStats(campaignId, campaignName = 'Campaign') {
-  if (!campaignId || typeof localStorage === 'undefined') return emptySummary(campaignName);
-  return { campaignName, generated_at: new Date().toISOString(), session: summarise(readList(sessionKey(campaignId)), true), allTime: summarise(readList(allTimeKey(campaignId)), true) };
-}
-
-export async function endRemoteSessionStats(campaignId, campaignName = 'Campaign') {
-  if (!campaignId) return buildEndSessionStats(campaignId, campaignName);
-  try {
-    const response = await apiClient.post(`/campaigns/${campaignId}/roll-events/end-session`);
-    return response.data;
-  } catch {
-    const fallback = buildEndSessionStats(campaignId, campaignName);
-    archiveAndResetSessionStats(campaignId, fallback);
-    return fallback;
-  }
-}
-
-export function archiveAndResetSessionStats(campaignId, summary) {
-  if (!campaignId || typeof localStorage === 'undefined') return;
-  writeList(archiveKey(campaignId), [...readList(archiveKey(campaignId)), summary], 80);
-  try { localStorage.removeItem(sessionKey(campaignId)); } catch { /* ignore */ }
+  const scope = rollScope();
+  if (!campaignId || !scope) return emptySummary(campaignName);
+  return {
+    campaignName,
+    generated_at: new Date().toISOString(),
+    session: summarise(readList(historyKey(scope, campaignId, 'session')), true),
+    allTime: summarise(readList(historyKey(scope, campaignId, 'allTime')), true),
+  };
 }
