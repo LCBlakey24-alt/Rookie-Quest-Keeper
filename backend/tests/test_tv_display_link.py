@@ -138,6 +138,25 @@ def test_code_shows_the_public_display_and_party_but_nothing_private(db):
     assert view['party'] == [{'id': 'p1', 'name': 'Synthetic Ranger', 'character_class': 'Ranger', 'level': 3}]
 
 
+def test_existing_tv_link_drops_legacy_account_aliases_without_rewriting_the_scene(db):
+    code = run(tv.reset_tv_link('camp', username='gm'))['code']
+    scene = db.campaign_display_states.docs[0]
+    scene['mode'] = 'group-check'
+    scene['payload'] = {
+        'id': 'check', 'group_check_id': 'check',
+        'party': [{'id': 'p1', 'name': 'Lantern', 'playerName': 'private-fixture@example.invalid',
+                   'player_id': 'private-fixture', 'display_name': 'private-fixture'}],
+        'results': [{'id': 'roll', 'character_id': 'p1', 'total': 17, 'player_name': 'private-fixture',
+                     'actor': 'private-fixture', 'actor_name': 'private-fixture'}],
+    }
+    view = run(tv.tv_display_state(code))
+    assert 'private-fixture' not in str(view)
+    assert view['state']['payload']['party'] == [{'id': 'p1', 'name': 'Lantern'}]
+    assert view['state']['payload']['results'] == [{'id': 'roll', 'character_id': 'p1', 'total': 17}]
+    assert view['state']['payload']['group_check_id'] == 'check'
+    assert scene['payload']['party'][0]['player_id'] == 'private-fixture'
+
+
 def test_tv_honours_removal_even_when_the_character_flag_is_stale(db):
     code = run(tv.reset_tv_link('camp', username='gm'))['code']
     db.campaign_members.docs.append({'campaign_id': 'camp', 'user_id': 'player-a', 'status': 'removed'})

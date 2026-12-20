@@ -20,10 +20,6 @@ jest.mock('@/lib/liveDisplayPublishStatus', () => ({
   publishCampaignDisplayStateWithStatus: jest.fn(),
 }));
 
-jest.mock('@/data/campaignCharacterBridge', () => ({
-  normalizeCampaignCharacter: jest.fn((value) => value),
-}));
-
 jest.mock('sonner', () => ({
   toast: {
     success: jest.fn(),
@@ -39,6 +35,22 @@ describe('LivePlayerDisplayControls reliability', () => {
     createDisplayState.mockImplementation((mode, payload) => ({ mode, payload }));
     apiClient.get.mockResolvedValue({ data: [] });
     publishCampaignDisplayStateWithStatus.mockImplementation(async (_campaignId, state) => ({ state, remoteSynced: true }));
+  });
+
+  test('reveals share character data without the account alias from the character bridge', async () => {
+    apiClient.get.mockImplementation(async url => ({
+      data: url.endsWith('/players') ? [{ id: 'hero', name: 'Lantern', username: 'private-fixture' }]
+        : url.endsWith('/npcs') ? [{ id: 'npc', name: 'Guide' }] : [],
+    }));
+    render(<LivePlayerDisplayControls campaignId="campaign-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Screen Setup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show Advanced' }));
+    await screen.findByText('0 selected · Showing 1 of 1 NPCs');
+    fireEvent.click(screen.getByRole('button', { name: /Send Scene Title/i }));
+    await waitFor(() => expect(publishCampaignDisplayStateWithStatus).toHaveBeenCalled());
+    const { party } = publishCampaignDisplayStateWithStatus.mock.calls[0][1].payload;
+    expect(party).toMatchObject([{ id: 'hero', name: 'Lantern' }]);
+    expect(JSON.stringify(party)).not.toContain('private-fixture');
   });
 
   test('Battle Starting sends a player-safe warning before the GM chooses the HUD', async () => {

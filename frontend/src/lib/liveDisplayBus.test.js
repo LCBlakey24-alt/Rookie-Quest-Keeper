@@ -32,6 +32,33 @@ describe('liveDisplayBus', () => {
     clearAuthToken();
   });
 
+  test('offline display and local broadcasts strip old roster account fields without altering the source', () => {
+    const watch = jest.fn();
+    const stop = subscribeDisplayState('campaign-1', watch);
+    const character = { id: 'hero', name: 'Lantern', hp: 10 };
+    const die = { sides: 20, result: 12, dropped: false };
+    const roll = { character_id: 'hero', total: 12, visibleRolls: [die] };
+    const payload = {
+      group_check_id: 'check',
+      party: [
+        { ...character, player_id: 'private-fixture', playerName: 'private-fixture', owner_name: 'private-fixture' },
+        { id: 'masked', gm_only: true },
+      ],
+      results: [{
+        ...roll, actor: 'private-fixture', player_name: 'private-fixture', displayName: 'private-fixture',
+        visibleRolls: [{ ...die, email: 'private-fixture' }],
+      }],
+    };
+    const expected = { group_check_id: 'check', party: [character], results: [roll] };
+    const scene = createDisplayState('group-check', payload);
+    expect(scene.payload).toEqual(expected);
+    publishDisplayState('campaign-1', { ...scene, payload });
+    expect(watch.mock.calls.at(-1)[0].payload).toEqual(expected);
+    expect(loadDisplayState('campaign-1').payload).toEqual(expected);
+    expect(payload.party[0].playerName).toBe('private-fixture');
+    stop();
+  });
+
   test('a cached inline upload cannot replay a filename or private caption', () => {
     const payload = { title: 'secret.png', caption: 'Secret plan', image_url: 'data:image/png;base64,AA==' };
     publishDisplayState('campaign-1', createDisplayState('image', payload));

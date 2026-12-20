@@ -52,11 +52,11 @@ MODE_FIELDS = {
     'shop': {'image_url', 'party', 'items'},
 }
 
-# Compatibility aliases here are limited to known player-display readers.
-PARTY = frozenset({
-    'id', 'character_id', 'characterId', 'player_id', 'playerId',
-    'name', 'character_name', 'characterName', 'display_name', 'displayName',
-    'playerName', 'player_name', 'className', 'class_name', 'character_class',
+# Character aliases only. Old clients could put an account name or email into
+# playerName. The TV and group-check cards only need the character identity.
+CHARACTER = frozenset({'id', 'character_id', 'characterId', 'name', 'character_name', 'characterName'})
+PARTY = CHARACTER | frozenset({
+    'className', 'class_name', 'character_class',
     'class', 'race', 'level', 'imageUrl', 'image_url', 'avatar_url',
     'portrait_url', 'character_image', 'hp', 'currentHp', 'maxHp',
     'hpPercent', 'hpStatus', 'initiative', 'initiativeLabel',
@@ -86,10 +86,7 @@ TERRAIN_CELLS = GENERIC_TERRAINS | {'empty', 'void'}
 MAX_TERRAIN_SQUARES = 100
 SHOP_ITEM = frozenset({'name', 'price', 'quantity'})
 BANNER = frozenset({'id', 'eyebrow', 'title', 'text', 'subtitle', 'tone'})
-RESULT = frozenset({
-    'id', 'character_id', 'characterId', 'player_id', 'playerId',
-    'name', 'character_name', 'characterName', 'display_name', 'displayName',
-    'playerName', 'player_name', 'actor', 'actor_name',
+RESULT = CHARACTER | frozenset({
     'total', 'roll_total', 'value', 'natural', 'natural_roll',
     'created_at', 'updated_at', 'rolled_at', 'timestamp', 'visibleRolls', 'rolls',
 })
@@ -146,9 +143,7 @@ def sanitize_player_display_payload(mode: str, payload: Any) -> Dict[str, Any]:
     if isinstance(payload.get('banner'), dict):
         out['banner'] = _scalar_fields(payload['banner'], BANNER)
     if 'party' in MODE_FIELDS.get(mode, set()) and isinstance(payload.get('party'), list):
-        party = payload['party']
-        if mode == 'combat':
-            party = [item for item in party if isinstance(item, dict) and _visible_token(item)]
+        party = [item for item in payload['party'] if isinstance(item, dict) and _visible_token(item)]
         out['party'] = _safe_list(party, PARTY)
     if mode == 'image':
         # Older Uploads sent an inline image with the filename as title and
