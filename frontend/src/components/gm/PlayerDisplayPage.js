@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Dice6, HeartPulse, Maximize2, Minimize2, Monitor, Shield, ShieldCheck, Skull, Sparkles, Swords, Table2, Users, Zap } from 'lucide-react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import apiClient from '@/lib/apiClient';
-import { currentDisplayAccount, loadDisplayState, subscribeDisplayState, subscribeRemoteDisplayState } from '@/lib/liveDisplayBus';
+import { currentDisplayAccount, isOfflineResponse, loadDisplayState, subscribeDisplayState, subscribeRemoteDisplayState } from '@/lib/liveDisplayBus';
 import { AUTH_TOKEN_KEY } from '@/lib/auth';
 import { normalizeCampaignCharacter } from '@/data/campaignCharacterBridge';
 import GroupCheckDisplay from '@/components/gm/GroupCheckDisplay';
@@ -54,6 +54,22 @@ function modeLabel(mode) {
 function pickImage(value = {}) {
   const character = value.character || value.raw?.character || value.raw || value;
   return character.image_url || character.avatar_url || character.portrait_url || character.character_image || character.character_portrait || character.token_url || character.thumbnail_url || value.image_url || value.avatar_url || value.portrait_url || value.portraitUrl || value.imageUrl || value.token_url || '';
+}
+
+// Directory entries are public summaries, not combat sheets. Never turn
+// missing stats into a zero-HP or first-level character on the shared screen.
+function directoryMember(row) {
+  const text = value => typeof value === 'string' ? value.trim() : '';
+  const name = text(row?.character_name) || text(row?.name);
+  if (!name) return null;
+  const level = Number(row.level);
+  return {
+    id: text(row.id) || name,
+    name,
+    level: Number.isInteger(level) && level > 0 ? level : null,
+    className: text(row.character_class) || text(row.class_name),
+    summaryOnly: true,
+  };
 }
 
 function normalisePartyMember(value = {}) {
@@ -124,10 +140,25 @@ function isActiveCombatant(item, activeId) {
  */
 export default function PlayerDisplayPage({ tvCode = '' }) {
   const { campaignId } = useParams();
-  return <DisplayScreen key={tvCode ? `tv:${tvCode}` : `campaign:${campaignId}`} tvCode={tvCode} routeCampaignId={campaignId} />;
+  const [accountId, setAccountId] = useState(() => currentDisplayAccount());
+  useEffect(() => {
+    const refresh = () => setAccountId(currentDisplayAccount());
+    const onStorage = event => { if (event.key === null || event.key === AUTH_TOKEN_KEY) refresh(); };
+    window.addEventListener('rqk:auth-scope-changed', refresh);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('rqk:auth-scope-changed', refresh);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  // Remount before painting a different account's first frame, including the
+  // roster and any previous access state. TV links have their own identity.
+  if (tvCode) return <DisplayScreen key={`tv:${tvCode}`} tvCode={tvCode} />;
+  return <DisplayScreen key={JSON.stringify([campaignId, accountId])} routeCampaignId={campaignId} accountId={accountId} />;
 }
 
-function DisplayScreen({ tvCode, routeCampaignId }) {
+function DisplayScreen({ tvCode, routeCampaignId, accountId = '' }) {
   const tvMode = Boolean(tvCode);
   const [tvCampaignId, setTvCampaignId] = useState('');
   const campaignId = tvMode ? tvCampaignId : routeCampaignId;
@@ -136,9 +167,6 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
   // Opened for the TV (Live Play's Open TV, or the TV link): offer one big
   // fullscreen button, since browsers only go fullscreen after a tap there.
   const [presentPrompt, setPresentPrompt] = useState(() => searchParams.get('present') === '1' || Boolean(tvCode));
-  // Display content belongs to the signed-in account. It is re-read on every
-  // auth change, in this tab or another, and everything below is keyed on it.
-  const [accountId, setAccountId] = useState(() => currentDisplayAccount());
   const [state, setState] = useState(() => loadDisplayState(campaignId, accountId));
   // 'checking' | 'synced' | 'offline' | 'denied' | 'signed-out'
   const [syncStatus, setSyncStatus] = useState(() => (tvMode || accountId ? 'checking' : 'signed-out'));
@@ -176,21 +204,10 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, []);
 
-  useEffect(() => {
-    const refresh = () => setAccountId(currentDisplayAccount());
-    const onStorage = event => { if (event.key === null || event.key === AUTH_TOKEN_KEY) refresh(); };
-    window.addEventListener('rqk:auth-scope-changed', refresh);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener('rqk:auth-scope-changed', refresh);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
-
   const showTvScene = useCallback((scene, players) => {
     setTvCampaignId(scene.campaign_id || '');
     setState(scene);
-    setParty(players.map(normalisePartyMember).filter(member => member?.name));
+    setParty(players.map(directoryMember).filter(Boolean));
   }, []);
   useTvDisplay(tvCode, showTvScene, setSyncStatus);
 
@@ -228,33 +245,52 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [toggleFullscreen]);
 
+  const target = displayTargetFor(state, urlTarget);
+  const mode = state?.mode || 'blank';
+  const payload = state?.payload || {};
+  const canShowSidebar = !restricted && !isTable(target) && !['combat', 'battle-start', 'group-check'].includes(mode);
+  const needsDirectory = !tvMode && canShowSidebar
+    && !(Array.isArray(payload.party) && payload.party.length);
   useEffect(() => {
-    let cancelled = false;
-    let latestRequest = 0;
-    // The TV link brings its own party roster with each read.
-    if (tvMode) return () => { cancelled = true; };
+    // The TV link brings its own public roster. A battle only ever uses
+    // its revealed combatants, even on an old scene with no party field.
+    if (tvMode) return undefined;
     setParty([]);
     setPartyRefreshFailed(false);
+    if (!needsDirectory || !accountId || !campaignId) return undefined;
+    let cancelled = false;
+    let issued = 0;
+    let settled = 0;
     const fetchParty = async () => {
-      if (!campaignId) return;
-      const request = ++latestRequest;
+      const request = ++issued;
+      const current = () => !cancelled && request > settled && currentDisplayAccount() === accountId;
       try {
-        const response = await apiClient.get(`/campaigns/${campaignId}/players`);
-        if (!Array.isArray(response.data)) throw new Error('Invalid party response');
-        if (!cancelled && request === latestRequest) {
-          setParty(response.data.map(normalisePartyMember).filter(member => member?.name));
-          setPartyRefreshFailed(false);
+        const response = await apiClient.get(`/player/campaign/${encodeURIComponent(campaignId)}`, {
+          rqkExpectedAuthScope: `user:${accountId}`,
+        });
+        if (!current()) return;
+        const data = response?.data;
+        if (isOfflineResponse(response) || data?.id !== campaignId || !Array.isArray(data.party)) {
+          throw new Error('Unconfirmed party response');
         }
-      } catch {
-        // Keep the last successfully loaded roster; a failed poll is not a removal.
-        if (!cancelled && request === latestRequest) setPartyRefreshFailed(true);
+        const members = data.party.map(directoryMember);
+        if (members.some(member => !member)) throw new Error('Invalid roster');
+        settled = request;
+        setParty(members);
+        setPartyRefreshFailed(false);
+      } catch (error) {
+        if (!current()) return;
+        settled = request;
+        // Access loss must clear the directory immediately. Only a transient
+        // failure can keep this account's last confirmed roster on screen.
+        if ([401, 403, 404].includes(error?.response?.status)) setParty([]);
+        setPartyRefreshFailed(true);
       }
     };
-    if (!accountId) return () => { cancelled = true; };
     fetchParty();
     const timer = window.setInterval(fetchParty, 15000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [campaignId, accountId, tvMode]);
+  }, [campaignId, accountId, tvMode, needsDirectory]);
 
   const updatedLabel = useMemo(() => {
     if (!state?.updated_at) return '';
@@ -262,7 +298,6 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
     catch { return ''; }
   }, [state]);
 
-  const target = displayTargetFor(state, urlTarget);
   const showPrompt = presentPrompt && !fullscreen && !restricted;
   // Same-device broadcasts can arrive before a write succeeds. Only a
   // matching remote revision may be confirmed to the GM.
@@ -273,18 +308,18 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
     tvCode, campaignId, account: accountId, state, target,
     visible: displayStatus === 'synced' && !showPrompt,
   });
-  const mode = state?.mode || 'blank';
-  const payload = state?.payload || {};
   const partyMembers = useMemo(() => {
     // Apply visibility to old cached states as well. Never refill an explicit
     // combat roster from the campaign directory, even when everyone is hidden.
-    if (mode === 'combat' && Array.isArray(payload.party)) {
+    if (mode === 'group-check') return []; // The request supplies its own eligible characters.
+    if (mode === 'combat') {
+      if (!Array.isArray(payload.party)) return [];
       return payload.party.filter(isPlayerVisibleCombatToken).map(normalisePartyMember).filter(member => member?.name);
     }
     const fromPayload = Array.isArray(payload.party) ? payload.party.map(normalisePartyMember) : [];
     return (fromPayload.length ? fromPayload : party).filter(member => member?.name).slice(0, 10);
   }, [payload.party, party, mode]);
-  const showPartySidebar = !restricted && !isTable(target) && !['combat', 'battle-start', 'group-check'].includes(mode) && partyMembers.length > 0;
+  const showPartySidebar = canShowSidebar && partyMembers.length > 0;
   const syncLabel = syncLabelFor(displayStatus, updatedLabel, mode);
 
   return (
@@ -312,7 +347,7 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
           <span style={statusPillStyle(target)}>{isTable(target) ? <Table2 size={13} /> : <Monitor size={13} />} {isTable(target) ? 'Virtual Table' : 'Standing TV'}</span>
           <span style={statusPillStyle(target)}><ShieldCheck size={13} /> Player-safe</span>
           <span style={modeChipStyle}>{modeLabel(mode)}</span>
-          {partyRefreshFailed && <span role="status" style={partyWarningStyle}>Party sync unavailable{partyMembers.length ? ' · last-known roster shown' : ''}</span>}
+          {needsDirectory && partyRefreshFailed && <span role="status" style={partyWarningStyle}>Party sync unavailable{partyMembers.length ? ' · last-known roster shown' : ''}</span>}
         </header>
         <div className="rqk-player-display__stage" style={displayGridStyle(target, showPartySidebar)}>
           {showPartySidebar && <PartySidebar members={partyMembers} />}
@@ -343,7 +378,7 @@ function DisplayContent({ state, target, hasPartySidebar = false, partyMembers =
   // A turn, move or phone submission changes updated_at. Keep the same
   // mounted map and warning until the actual fight or display target changes.
   if (mode === 'combat') return <CombatDisplay key={`${target}-${payload.combat_id || payload.battle_started_at || 'current'}`} payload={payload} target={target} partyMembers={partyMembers} />;
-  if (mode === 'group-check') return <GroupCheckDisplay key={key} payload={payload} target={target} fallbackParty={partyMembers} />;
+  if (mode === 'group-check') return <GroupCheckDisplay key={key} payload={payload} target={target} />;
   if (mode === 'end-session-stats') return <EndSessionStatsDisplay key={key} payload={payload} target={target} />;
   return <BlankDisplay key={key} payload={payload} target={target} />;
 }
@@ -388,6 +423,15 @@ function PartySidebar({ members }) {
 }
 
 function PartyCard({ member }) {
+  if (member.summaryOnly) return (
+    <article className="rqk-display-card" style={partyCardStyle()}>
+      <DisplayHexPortrait name={member.name} tone="cool" size={52} />
+      <div style={partyInfoStyle}>
+        <div style={partyNameRowStyle}><strong>{member.name}</strong>{member.level && <span>Lv {member.level}</span>}</div>
+        {member.className && <p style={partySubStyle}>{member.className}</p>}
+      </div>
+    </article>
+  );
   const hpPercent = Number.isFinite(Number(member.hpPercent)) ? Number(member.hpPercent) : member.maxHp ? Math.max(0, Math.min(100, Math.round((Number(member.hp || 0) / Number(member.maxHp || 1)) * 100))) : 0;
   const initLabel = member.initiativeLabel || signed(member.initiative);
   return (

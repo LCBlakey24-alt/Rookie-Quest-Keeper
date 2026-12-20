@@ -66,7 +66,7 @@ function mockServer() {
       const campaignId = url.split('/')[2];
       return displayStateFor(caller(), campaignId);
     }
-    if (url.endsWith('/players')) return Promise.resolve({ data: [] });
+    if (url.startsWith('/player/campaign/')) return Promise.resolve({ data: { id: url.split('/').pop(), party: [] } });
     return Promise.resolve({ data: {} });
   });
   apiClient.post.mockResolvedValue({ data: { acknowledged: true } });
@@ -191,6 +191,25 @@ describe('one account never sees another account\'s display', () => {
     expect(shows(A_SECRET)).toBe(false);
     expect(Object.values({ ...localStorage }).some(v => String(v).includes(A_SECRET))).toBe(false);
   });
+});
+
+test('switching accounts removes the old roster while the new read is still pending', async () => {
+  let answerB;
+  apiClient.get.mockImplementation(url => {
+    if (url.endsWith('/display-state')) return Promise.resolve({ data: remoteReveal('Shared scene') });
+    if (caller() === 'synthetic-gm-a') {
+      return Promise.resolve({ data: { id: CAMPAIGN, party: [{ name: 'First roster' }] } });
+    }
+    return new Promise(resolve => { answerB = resolve; });
+  });
+  setAuthToken(tokenFor('synthetic-gm-a'));
+  showDisplay();
+  expect(await screen.findByText('First roster')).toBeVisible();
+  await act(async () => { setAuthToken(tokenFor('synthetic-player-b')); });
+  expect(shows('First roster')).toBe(false);
+  await act(async () => { answerB({ data: { id: CAMPAIGN, party: [{ name: 'Second roster' }] } }); });
+  expect(screen.getByText('Second roster')).toBeVisible();
+  expect(shows('First roster')).toBe(false);
 });
 
 describe('a refused request ends the display rather than hiding behind the cache', () => {

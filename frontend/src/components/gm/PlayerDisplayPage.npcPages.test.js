@@ -10,6 +10,7 @@ jest.mock('@/lib/apiClient', () => ({
   default: { get: jest.fn() },
 }));
 jest.mock('@/lib/liveDisplayBus', () => ({
+  isOfflineResponse: () => false,
   currentDisplayAccount: () => 'synthetic-account',
   loadDisplayState: jest.fn(),
   subscribeDisplayState: () => () => {},
@@ -44,7 +45,7 @@ function renderScene(target, count) {
 describe('player-facing NPC gallery pagination', () => {
   beforeEach(() => {
     jest.useFakeTimers();
-    apiClient.get.mockResolvedValue({ data: [] });
+    apiClient.get.mockResolvedValue({ data: { id: 'test', party: [] } });
   });
   afterEach(() => {
     jest.useRealTimers();

@@ -99,8 +99,8 @@ export function mergeResults(party = [], results = [], dc = null) {
   });
 }
 
-export default function GroupCheckDisplay({ payload = {}, target = 'standing-tv', fallbackParty = [] }) {
-  const party = Array.isArray(payload.party) && payload.party.length ? payload.party : fallbackParty;
+export default function GroupCheckDisplay({ payload = {}, target = 'standing-tv' }) {
+  const party = Array.isArray(payload.party) ? payload.party : [];
   const results = Array.isArray(payload.results) ? payload.results : [];
   const dc = Number(payload.dc);
   const hasDc = Number.isFinite(dc) && dc > 0;
