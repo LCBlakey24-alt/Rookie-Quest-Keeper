@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dices } from 'lucide-react';
-import apiClient from '@/lib/apiClient';
+import { toast } from 'sonner';
+import { linkedCharacter, readRollCharacter, rollOwner } from '@/lib/rollCharacter';
 import { recordRemoteRoll } from '@/lib/sessionRollStats';
 import FlatDiceResultOverlay from '@/components/FlatDiceResultOverlay';
 import { currentCharacterId } from '@/lib/characterRoute';
@@ -9,7 +10,6 @@ import { loadDiceTray3D } from '@/components/dice3d/loadDiceTray3D';
 import { loadDiceStyle, loadTowerCamera, loadTowerSkinId, resolveTowerSkinId, subscribeDiceStyle, towerIntroMsFor } from '@/lib/diceStylePreference';
 import './DiceRollFlicker.css';
 
-const characterCache = new Map();
 // The last tower "Surprise me" picked, so the next roll gets a different one.
 let lastSurpriseSkin = '';
 const REVEAL_DELAY = 360;
@@ -63,23 +63,9 @@ function normalizeDice(rolls, fallbackTotal) {
   return [{ id: 'fallback', sides: Math.max(20, result), result, sign: 1, contribution: result, dropped: false, exploded: false, originalIndex: 0 }];
 }
 
-const getCharacterIdFromPath = currentCharacterId;
-
 function getPrefersReducedMotion() {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-async function getCharacterForRoll(characterId) {
-  if (!characterId) return null;
-  if (characterCache.has(characterId)) return characterCache.get(characterId);
-  try {
-    const response = await apiClient.get(`/characters/${characterId}`);
-    characterCache.set(characterId, response.data);
-    return response.data;
-  } catch {
-    return null;
-  }
 }
 
 export default function DiceRollFlicker({
@@ -94,6 +80,7 @@ export default function DiceRollFlicker({
   total = 0,
   animationValue,
   rollId,
+  rollCharacter,
   dyeId,
   isCrit = false,
   isFumble = false,
@@ -112,7 +99,7 @@ export default function DiceRollFlicker({
   const onCloseRef = useRef(onClose || onComplete);
   const onRevealRef = useRef(onReveal);
   const revealedKeyRef = useRef('');
-  const recordedKeyRef = useRef('');
+  const originRef = useRef(null);
   const numericTotal = Number(total);
   const numericAnimationValue = Number(animationValue);
   const finalTotal = Number.isFinite(numericTotal)
@@ -239,25 +226,38 @@ export default function DiceRollFlicker({
     });
   }, [revealKey, finalTotal, finalCrit, finalFumble]);
 
+  // Bind the throw when it starts. A long 3D animation can outlive a
+  // navigation, an account change, or a refresh of the sheet data.
   useEffect(() => {
-    if (!visible || !isResultRevealed || theme !== 'player') return undefined;
-    const characterId = getCharacterIdFromPath();
-    if (!characterId) return undefined;
-    const rollKey = rollId ? `${characterId}-${rollId}` : `${characterId}-${label}-${finalTotal}-${modifier}-${diceFingerprint}`;
-    if (recordedKeyRef.current === rollKey) return undefined;
-    recordedKeyRef.current = rollKey;
+    if (!visible || theme !== 'player') {
+      originRef.current = null;
+      return;
+    }
+    if (originRef.current?.key === revealKey) return;
+    const id = currentCharacterId();
+    const owner = id && rollOwner();
+    originRef.current = {
+      key: revealKey, id, owner, recorded: false,
+      link: rollCharacter ? linkedCharacter(rollCharacter, id, owner) : undefined,
+    };
+  }, [visible, theme, revealKey, rollCharacter]);
 
-    let cancelled = false;
-    getCharacterForRoll(characterId).then((character) => {
-      if (cancelled || !character) return;
-      const campaignId = character.campaign_id || character.campaignId || character.campaign?.id || character.current_campaign_id || '';
-      if (!campaignId) return;
-      const characterName = character.name || character.character_name || 'Player Character';
-      recordRemoteRoll(campaignId, {
-        actor: characterName,
+  useEffect(() => {
+    const origin = originRef.current;
+    if (!isResultRevealed || !origin?.owner || origin.recorded || origin.owner !== rollOwner()) return;
+    origin.recorded = true;
+    const { id, owner } = origin;
+    // A revealed roll is complete even if the tray closes immediately.
+    // Sheet rolls already have the link. Only a standalone roller needs
+    // a lookup, and a later throw must never inherit that response.
+    const record = async () => {
+      const link = origin.link === undefined ? await readRollCharacter(id, owner) : origin.link;
+      if (!link?.campaignId || rollOwner() !== owner) return;
+      const result = await recordRemoteRoll(link.campaignId, {
+        actor: link.characterName,
         actor_type: 'player',
-        character_id: character.id || characterId,
-        character_name: characterName,
+        character_id: link.characterId,
+        character_name: link.characterName,
         label: label || 'Player Roll',
         notation: isFixedDamage ? 'Fixed damage' : label || '',
         total: finalTotal,
@@ -268,9 +268,14 @@ export default function DiceRollFlicker({
         isFumble: finalFumble,
         explosionCount: reportableDice.filter(die => die.exploded).length,
       });
+      if (result?.syncFailed && !result.staleAccount && owner === rollOwner()) {
+        toast.warning('Campaign roll could not be confirmed');
+      }
+    };
+    record().catch(() => {
+      if (owner === rollOwner()) toast.warning('Campaign roll could not be confirmed');
     });
-    return () => { cancelled = true; };
-  }, [visible, isResultRevealed, theme, label, finalTotal, modifier, reportableDice, isFixedDamage, finalCrit, finalFumble, rollId, diceFingerprint]);
+  }, [isResultRevealed, revealKey, label, finalTotal, modifier, reportableDice, isFixedDamage, finalCrit, finalFumble]);
 
   useEffect(() => {
     if (!visible || typeof window === 'undefined') {

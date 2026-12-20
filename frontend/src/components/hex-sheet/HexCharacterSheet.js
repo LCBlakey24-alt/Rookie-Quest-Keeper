@@ -963,6 +963,7 @@ export default function HexCharacterSheet() {
         <DiceRollFlicker
           key={rollBurst.rollId}
           rollId={rollBurst.rollId}
+          rollCharacter={character}
           isOpen
           onClose={() => { recordShownRoll(); setRollBurst(null); }}
           label={rollBurst.label}

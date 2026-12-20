@@ -86,7 +86,7 @@ describe('header and vitals', () => {
   test('initiative rolls a d20 with the initiative modifier', async () => {
     await openSheet();
     fireEvent.click(screen.getByTestId('hex-vital-initiative'));
-    expect(lastRoll()).toMatchObject({ label: 'Initiative', modifier: 4, theme: 'player' });
+    expect(lastRoll()).toMatchObject({ label: 'Initiative', modifier: 4, theme: 'player', rollCharacter: { id: 'char-punch' } });
     expect(lastRoll().rolls[0].sides).toBe(20);
   });
 

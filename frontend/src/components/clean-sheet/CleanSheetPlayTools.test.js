@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import apiClient from '@/lib/apiClient';
 import { recordRemoteRoll } from '@/lib/sessionRollStats';
 import { toast } from 'sonner';
@@ -35,7 +35,16 @@ const baseProps = {
   showRollHistory: false,
 };
 
-beforeEach(() => jest.clearAllMocks());
+function signIn(sub) {
+  localStorage.setItem('dm_token', ['fixture', btoa(JSON.stringify({ sub })), 'fixture'].join('.'));
+}
+
+beforeEach(() => {
+  signIn('player-a');
+  jest.clearAllMocks();
+});
+
+afterEach(() => localStorage.clear());
 
 test('spend Hit Die delegates to parent persistence instead of sending its own PATCH', () => {
   const onSpendHitDie = jest.fn();
@@ -102,4 +111,66 @@ test('keeps a failed physical roll for retry and reuses its event ID', async () 
   await waitFor(() => expect(toast.success).toHaveBeenCalled());
   expect(recordRemoteRoll.mock.calls[1][1].client_event_id).toBe('roll-original');
   expect(screen.getByLabelText('d20')).toHaveValue(null);
+});
+
+function logD20() {
+  fireEvent.change(screen.getByLabelText('d20'), { target: { value: '14' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+}
+
+test('a changed account during a physical roll lookup cannot record it or announce success', async () => {
+  let finish;
+  apiClient.get.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  render(<CleanSheetPlayTools {...baseProps} />);
+  logD20();
+  signIn('other');
+  await act(async () => { finish({ data: { id: 'char-1', campaign_id: 'one' } }); });
+  expect(recordRemoteRoll).not.toHaveBeenCalled();
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(toast.info).not.toHaveBeenCalled();
+});
+
+test('an old account’s pending confirmation does not appear in the current session', async () => {
+  apiClient.get.mockResolvedValue({ data: { id: 'char-1', campaign_id: 'one' } });
+  let finish;
+  recordRemoteRoll.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  render(<CleanSheetPlayTools {...baseProps} />);
+  logD20();
+  await waitFor(() => expect(recordRemoteRoll).toHaveBeenCalledTimes(1));
+  signIn('other');
+  await act(async () => { finish({ queued: true, staleAccount: true }); });
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(toast.info).not.toHaveBeenCalled();
+});
+
+test('a different character response cannot capture the physical roll', async () => {
+  apiClient.get.mockResolvedValue({ data: { id: 'other-hero', campaign_id: 'one' } });
+  render(<CleanSheetPlayTools {...baseProps} />);
+  logD20();
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(recordRemoteRoll).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('d20')).toHaveValue(14);
+});
+
+test.each(['2.5', '1000020'])('rejects a total the campaign cannot record (%s) before sending', total => {
+  render(<CleanSheetPlayTools {...baseProps} />);
+  fireEvent.change(screen.getByLabelText('Total'), { target: { value: total } });
+  logD20();
+  expect(toast.error).toHaveBeenCalled();
+  expect(apiClient.get).not.toHaveBeenCalled();
+  expect(recordRemoteRoll).not.toHaveBeenCalled();
+});
+
+test('a pending entry stays intact and an unconfirmed reply leaves the value ready for retry', async () => {
+  apiClient.get.mockResolvedValue({ data: { id: 'char-1', campaign_id: 'one' } });
+  let finish;
+  recordRemoteRoll.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  render(<CleanSheetPlayTools {...baseProps} />);
+  logD20();
+  await waitFor(() => expect(recordRemoteRoll).toHaveBeenCalledTimes(1));
+  for (const name of ['Roll', 'd20', 'Total']) expect(screen.getByLabelText(name)).toBeDisabled();
+  await act(async () => { finish({}); });
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('d20')).toHaveValue(14);
+  expect(screen.getByRole('button', { name: 'Log' })).toBeEnabled();
 });
