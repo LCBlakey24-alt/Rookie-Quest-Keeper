@@ -19,7 +19,7 @@ os.environ.setdefault("JWT_SECRET_KEY", "ai-consent-test-secret")
 os.environ.setdefault("APP_URL", "http://localhost:3000")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
 
-from fastapi import HTTPException  # noqa: E402
+from fastapi import HTTPException, Response  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 
 from models import RookAiConsentUpdate, TemplateMatchRequest  # noqa: E402
@@ -59,19 +59,25 @@ class _Users:
         self.find_calls = []
         self.update_calls = []
 
+    def _match(self, query):
+        document = self.documents.get(query.get('username'))
+        if document is not None and all(
+            document.get(key) == (value['$eq'] if isinstance(value, dict) else value)
+            for key, value in query.items()
+        ):
+            return document
+
     async def find_one(self, query, projection=None):
         self.find_calls.append(deepcopy(query))
-        document = self.documents.get(query.get('username'))
-        return deepcopy(document) if document else None
+        return deepcopy(self._match(query))
 
-    async def update_one(self, query, update):
+    async def find_one_and_update(self, query, update, *, projection, return_document):
         self.update_calls.append((deepcopy(query), deepcopy(update)))
-        document = self.documents.get(query.get('username'))
-        if document is None:
-            return SimpleNamespace(matched_count=0)
-        for key, value in update.get('$set', {}).items():
-            document[key] = deepcopy(value)
-        return SimpleNamespace(matched_count=1)
+        document = self._match(query)
+        if document is not None:
+            previous = deepcopy(document)
+            document.update(deepcopy(update['$set']))
+            return deepcopy(document) if return_document else previous
 
 
 class _Usage:
@@ -87,10 +93,12 @@ class _Usage:
 class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.users = _Users([
-            {'username': 'alice'},
+            {'username': 'alice', '_id': 'record-a', 'token_version': 2},
             {'username': 'bob'},
             {'username': 'keeper-admin'},
         ])
+        self.account = auth_utils.SessionAccount('alice', 'account-a', None, True, 'record-a', 2)
+        self.response = Response()
         self.usage = _Usage()
         self.fake_db = SimpleNamespace(users=self.users, ai_usage=self.usage)
 
@@ -185,28 +193,34 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(denied.exception.status_code, 403)
 
     async def test_revocation_and_account_isolation_apply_to_the_next_attempt(self):
-        await auth_routes.update_rook_ai_consent(RookAiConsentUpdate(granted=True), username='alice')
+        await auth_routes.update_rook_ai_consent(RookAiConsentUpdate(granted=True), self.response, self.account)
         self.assertTrue(await auth_utils.check_ai_access('alice'))
         with self.assertRaises(HTTPException):
             await auth_utils.check_ai_access('bob')
-        await auth_routes.update_rook_ai_consent(RookAiConsentUpdate(granted=False), username='alice')
+        await auth_routes.update_rook_ai_consent(RookAiConsentUpdate(granted=False), self.response, self.account)
         with self.assertRaises(HTTPException):
             await auth_utils.check_ai_access('alice')
 
     async def test_update_can_only_change_the_authenticated_account(self):
         result = await auth_routes.update_rook_ai_consent(
-            RookAiConsentUpdate(granted=True),
-            username='alice',
+            RookAiConsentUpdate(granted=True), self.response, self.account,
         )
 
         self.assertTrue(result['granted'])
-        self.assertEqual(self.users.update_calls[0][0], {'username': 'alice'})
+        self.assertEqual(self.users.update_calls[0][0], {
+            '_id': 'record-a', 'username': 'alice', 'token_version': {'$eq': 2},
+        })
+        self.assertEqual(self.response.headers['cache-control'], 'no-store')
+        self.assertEqual(self.users.find_calls, [])
+        self.assertEqual(set(result), {'granted', 'required', 'policy_version', 'updated_at'})
+        response = Response()
+        self.assertEqual(await auth_routes.get_rook_ai_consent(response, self.account), result)
+        self.assertEqual(response.headers['cache-control'], 'no-store')
         self.assertIn('rook_ai_consent', self.users.documents['alice'])
         self.assertNotIn('rook_ai_consent', self.users.documents['bob'])
 
         revoked = await auth_routes.update_rook_ai_consent(
-            RookAiConsentUpdate(granted=False),
-            username='alice',
+            RookAiConsentUpdate(granted=False), self.response, self.account,
         )
         self.assertFalse(revoked['granted'])
 
@@ -214,10 +228,41 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as caught:
             await auth_routes.update_rook_ai_consent(
                 RookAiConsentUpdate(granted=True),
-                username='missing-user',
+                self.response, self.account._replace(username='missing-user'),
             )
 
         self.assertEqual(caught.exception.status_code, 401)
+
+    async def test_stale_sign_in_cannot_read_grant_or_withdraw_a_choice(self):
+        for account in (
+            self.account._replace(record_id='former-owner'),
+            self.account._replace(credential_revision=1),
+            self.account._replace(record_id=None),
+        ):
+            with self.subTest(account=account):
+                original = deepcopy(self.users.documents)
+                with self.assertRaises(HTTPException) as read:
+                    await auth_routes.get_rook_ai_consent(self.response, account)
+                self.assertEqual(read.exception.status_code, 401)
+                for granted in (True, False):
+                    with self.assertRaises(HTTPException) as write:
+                        await auth_routes.update_rook_ai_consent(
+                            RookAiConsentUpdate(granted=granted), self.response, account,
+                        )
+                    self.assertEqual(write.exception.status_code, 401)
+                self.assertEqual(self.users.documents, original)
+
+    async def test_legacy_account_can_still_choose_until_its_session_changes(self):
+        self.users.documents['alice'].pop('token_version')
+        account = self.account._replace(credential_revision=None)
+        result = await auth_routes.update_rook_ai_consent(
+            RookAiConsentUpdate(granted=False), self.response, account,
+        )
+        self.assertFalse(result['granted'])
+        self.users.documents['alice']['token_version'] = 1
+        with self.assertRaises(HTTPException) as expired:
+            await auth_routes.get_rook_ai_consent(self.response, account)
+        self.assertEqual(expired.exception.status_code, 401)
 
     def test_consent_payload_requires_a_real_boolean(self):
         with self.assertRaises(ValidationError):
