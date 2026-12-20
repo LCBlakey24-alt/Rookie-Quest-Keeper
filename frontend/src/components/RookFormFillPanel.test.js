@@ -65,3 +65,31 @@ test('when every box is filled, fill-empty is disabled and says so', () => {
   render(<RookFormFillPanel section="gm_npc" fields={FIELDS} currentValues={{ name: 'a', role: 'b', personality: 'c' }} />);
   expect(screen.getByRole('button', { name: 'Every box is filled' })).toBeDisabled();
 });
+
+test('drafting handout text omits attachments and sharing details, retaining the completed title', async () => {
+  const fields = [{ name: 'title', label: 'Title' }, { name: 'content', label: 'Content' }];
+  const current = { title: 'Clue', content: '', image_url: 'data:image/png;base64,dGVzdA==',
+    attachment_name: 'private.pdf', attachment_url: 'data:application/pdf;base64,dGVzdA==', allow_player_sharing: true };
+  apiClient.post.mockResolvedValueOnce({ data: { suggestions: { content: 'A clue' } } });
+  const apply = jest.fn();
+  render(<RookFormFillPanel section="gm_handout" fields={fields} currentValues={current} onApply={apply} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Fill 1 empty box' }));
+  await screen.findByTestId('rook-suggestion-content');
+  const request = apiClient.post.mock.calls[0][1];
+  expect(request.fields.map(field => field.name)).toEqual(['content']);
+  expect(request.current_values).toEqual({ title: 'Clue', content: '' });
+  expect(JSON.stringify(request)).not.toContain('dGVzdA==');
+  expect(apply).not.toHaveBeenCalled();
+});
+
+test('drafting drops unrelated records, nested values and local file URLs without dropping zero or false', async () => {
+  const fields = ['name', 'role', 'hp', 'is_magical', 'description'].map(name => ({ name, label: name }));
+  apiClient.post.mockResolvedValueOnce({ data: { suggestions: { role: 'Guard' } } });
+  const current = { name: 'Morgan', hp: 0, is_magical: false, description: ' data:image/png;base64,AA==',
+    role: { private: 'unrelated' }, other: 'not requested' };
+  render(<RookFormFillPanel section="gm_npc" fields={fields} currentValues={current} />);
+  fireEvent.change(screen.getByTestId('rook-form-fill-prompt'), { target: { value: 'Review' } });
+  fireEvent.click(screen.getByRole('button', { name: /Draft from my request/ }));
+  await screen.findByTestId('rook-suggestion-role');
+  expect(apiClient.post.mock.calls[0][1].current_values).toEqual({ name: 'Morgan', hp: 0, is_magical: false });
+});

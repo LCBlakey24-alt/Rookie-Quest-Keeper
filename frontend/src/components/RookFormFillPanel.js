@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Loader, Sparkles, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
+import { rookFormContext } from '@/privacy/rookFormContext';
 
 const MAX_PROMPT_LENGTH = 2000;
 
@@ -96,7 +97,7 @@ export default function RookFormFillPanel({
         prompt: trimmedPrompt || FILL_EMPTY_PROMPT,
         campaign_id: campaignId,
         fields: onlyEmpty ? emptyFields : fields,
-        current_values: currentValues,
+        current_values: rookFormContext(currentValues, fields.map(field => field.name)),
         only_empty: Boolean(onlyEmpty),
       });
       const drafted = res.data?.suggestions || {};
@@ -128,6 +129,11 @@ export default function RookFormFillPanel({
         <strong style={{ color: 'var(--rq-text-primary, #FFFFFF)', fontSize: 13 }}>{title}</strong>
       </div>
       <p style={{ margin: '0 0 10px', color: 'var(--rq-text-secondary, #D6D6D6)', fontSize: 12, lineHeight: 1.45 }}>{helperText}</p>
+      {section === 'gm_handout' && (
+        <p style={{ margin: '0 0 10px', fontSize: 12 }}>
+          Rook can use your prompt, title, category, handout text and campaign context. Attachments stay out of this request.
+        </p>
+      )}
       <textarea
         value={prompt}
         onChange={(event) => setPrompt(event.target.value)}

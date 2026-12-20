@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Loader, Sparkles, X } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
+import { rookFormContext } from '@/privacy/rookFormContext';
 
 // Labels for the boxes the importer lets Rook fill (see ROOK_FILLABLE in
 // backend/routes/campaign_workbook_import.py).
@@ -17,6 +18,12 @@ const FIELD_LABELS = {
   summary: 'Summary',
   hook: 'Hook',
   gm_notes: 'GM notes',
+};
+// Mirrors the text and identity fields in rook_fillable_records.
+const CONTEXT_FIELDS = {
+  NPC: ['name', 'role', 'race', 'alignment', 'description', 'appearance', 'personality', 'backstory'],
+  LOCATION: ['name', 'location_type', 'description', 'notes'],
+  QUEST: ['title', 'summary', 'hook', 'gm_notes'],
 };
 const SECTION_LABELS = { NPC: 'Person', LOCATION: 'Place', QUEST: 'Quest' };
 const FORM_SECTIONS = { NPC: 'gm_npc', LOCATION: 'gm_location', QUEST: 'gm_quest' };
@@ -69,7 +76,7 @@ export default function WorkbookRookSuggestions({ records = [], campaignId = '',
         prompt: FILL_PROMPT,
         campaign_id: campaignId,
         fields: record.blank.map((name) => ({ name, label: fieldLabel(name), field_type: 'text' })),
-        current_values: record.values || {},
+        current_values: rookFormContext(record.values, CONTEXT_FIELDS[record.section] || []),
         only_empty: true,
       }, { timeout: 60000 });
       const suggestions = response.data?.suggestions || {};

@@ -287,3 +287,48 @@ def test_fill_empty_with_every_box_filled_stops_before_calling_rook(monkeypatch)
     assert 'system_message' not in captured
     # Only the access check ran; nothing was charged to the monthly allowance.
     assert captured.get('usage') == 1
+
+def test_an_older_editor_cannot_pass_uploads_or_sharing_state_to_form_drafting(monkeypatch):
+    captured = {}
+    _patch_route(monkeypatch, captured, '{"suggestions":{"content":"Letter"}}')
+    request = make_request(
+        section='gm_handout',
+        fields=[RookFormField(name='content')],
+        only_empty=True,
+        current_values={'title': 'Town charter', 'category': 'letter', 'content': '',
+                        'attachment_url': 'data:application/pdf;base64,dGVzdA==',
+                        'image_url': 'data:image/png;base64,dGVzdA==',
+                        'attachment_type': 'application/pdf', 'attachment_name': 'local.pdf',
+                        'allow_player_sharing': True, 'shared_with': ['outside']},
+    )
+    result = asyncio.run(rook_form_fill_module.rook_form_fill(request, username='fixture-gm'))
+    assert result.suggestions == {'content': 'Letter'}
+    assert 'Town charter' in captured['user_prompt']
+    for unexpected in ('dGVzdA==', 'attachment_', 'image_url', 'local.pdf', 'allow_player_sharing', 'outside'):
+        assert unexpected not in captured['user_prompt']
+
+
+def test_context_keeps_declared_text_and_stats_and_drops_nested_records_and_inline_files(monkeypatch):
+    captured = {}
+    _patch_route(monkeypatch, captured, '{"suggestions":{"role":"Guard"}}')
+    request = make_request(
+        section='gm_npc', only_empty=True,
+        fields=[RookFormField(name='role')],
+        current_values={'name': 'Morgan', 'ac': 12, 'hp': 0, 'role': '',
+                        'portrait': 'private-filename', 'notes': {'nested': 'private-metadata'},
+                        'appearance': ' data:image/png;base64,dGVzdA==', 'description': 'Knows the bridge',
+                        'other': 'private-unknown'},
+    )
+    asyncio.run(rook_form_fill_module.rook_form_fill(request, username='fixture-gm'))
+    prompt = captured['user_prompt']
+    assert 'Morgan' in prompt and 'Knows the bridge' in prompt and '"ac": 12' in prompt and '"hp": 0' in prompt
+    assert 'private-' not in prompt and 'dGVzdA==' not in prompt
+
+
+def test_unknown_sections_do_not_forward_fields_beyond_the_requested_text(monkeypatch):
+    captured = {}
+    _patch_route(monkeypatch, captured, '{"suggestions":{"role":"Guard"}}')
+    request = make_request(current_values={'name': 'Morgan', 'unrelated': 'omitted-value'})
+    asyncio.run(rook_form_fill_module.rook_form_fill(request, username='fixture-gm'))
+    assert 'Morgan' in captured['user_prompt']
+    assert 'omitted-value' not in captured['user_prompt']

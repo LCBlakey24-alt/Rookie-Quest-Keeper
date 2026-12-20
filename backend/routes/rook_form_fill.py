@@ -47,6 +47,31 @@ def extract_json_object(raw: str) -> Dict[str, Any]:
     return json.loads(cleaned[start:end])
 
 
+# Only text-entry context belongs in the drafting prompt. Fill-empty requests
+# name just the blank fields, so keep the relevant completed fields separately.
+# This also covers the workbook's NPC, location and quest context.
+_FORM_CONTEXT = {
+    'gm_handout': {'title', 'category', 'content'},
+    'gm_npc': {'name', 'description', 'hp', 'ac', 'location', 'notes', 'role',
+               'race', 'alignment', 'appearance', 'personality', 'backstory'},
+    'gm_location': {'name', 'location_type', 'description', 'notable_npcs', 'notes'},
+    'gm_place_of_interest': {'name', 'place_type', 'owner', 'description', 'services', 'notes'},
+    'gm_quest': {'title', 'summary', 'hook', 'gm_notes'},
+    'GM party inventory item': {'name', 'item_type', 'value', 'description', 'notes',
+                                'is_magical', 'attunement_required'},
+}
+
+
+def _form_context(request: RookFormFillRequest) -> dict:
+    allowed = _FORM_CONTEXT.get(request.section, {field.name for field in request.fields})
+    return {
+        key: value for key, value in request.current_values.items()
+        if key in allowed and isinstance(value, (str, int, float, bool))
+        and not re.match(r'^(?:attachment_|image_url$|portrait_url$|file_url$)', key, re.I)
+        and not (isinstance(value, str) and re.match(r'^\s*(?:data|blob):', value, re.I))
+    }
+
+
 def is_blank_value(value: Any) -> bool:
     """True for values a GM has not filled in yet."""
     if value is None:
@@ -186,7 +211,7 @@ async def rook_form_fill(request: RookFormFillRequest, username: str = Depends(g
     user_prompt = (
         f'Section: {request.section}\n'
         f'User request: {request.prompt}\n'
-        f'Current values (DATA): {json.dumps(request.current_values, ensure_ascii=False, default=str)}\n'
+        f'Current values (DATA): {json.dumps(_form_context(request), ensure_ascii=False)}\n'
         f'Fields (DATA): {json.dumps(fields_payload, ensure_ascii=False, default=str)}'
     )
 

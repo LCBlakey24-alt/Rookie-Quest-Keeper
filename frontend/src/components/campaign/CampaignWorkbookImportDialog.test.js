@@ -145,7 +145,9 @@ describe('CampaignWorkbookImportDialog', () => {
       if (url === '/campaign-workbook/preview') {
         return Promise.resolve({ data: {
           counts: { NPC: 1 }, total_records: 1, target: 'existing', warnings: [],
-          rook_fillable: [{ section: 'NPC', index: 0, name: 'Mara Quill', blank: ['personality', 'backstory'], fingerprint: 'abc123', values: { name: 'Mara Quill', role: 'Innkeeper' } }],
+          rook_fillable: [{ section: 'NPC', index: 0, name: 'Mara Quill', blank: ['personality', 'backstory'], fingerprint: 'abc123',
+            values: { name: 'Mara Quill', role: 'Innkeeper', portrait: 'private-file', notes: 'outside chosen boxes',
+              location_type: 'different form', appearance: 'data:image/jpeg;base64,dGVzdA==' } }],
         } });
       }
       if (url === '/rook/form-fill') {
