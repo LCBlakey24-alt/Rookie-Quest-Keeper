@@ -9,6 +9,9 @@ describe('external AI request consent coverage', () => {
     '/rook/generate',
     '/unseen-servant/generate',
     '/ai/generate',
+    '/ai/session-checklist/camp-1',
+    '/campaigns/camp-1/ingame-notes/note-1/process-ai',
+    '/campaigns/camp-1/ingame-notes/note-1/process-ai/?request=1',
     '/character-import/extract',
     '/homebrew/parse-docx',
     '/homebrew/parse-text',
@@ -24,6 +27,12 @@ describe('external AI request consent coverage', () => {
       expect(requiresExternalAiConsent({ method: 'post', url })).toBe(false);
     },
   );
+
+  test('ticking a saved checklist never requests external AI permission', () => {
+    const url = '/ai/session-checklist/list-1?view=prep';
+    expect(requiresExternalAiConsent({ method: 'PATCH', url })).toBe(false);
+    expect(requiresExternalAiConsent({ method: 'post', url })).toBe(true);
+  });
 
   test.each(['get', 'head', 'options'])('read-only %s requests never trigger an AI prompt', method => {
     expect(requiresExternalAiConsent({ method, url: '/rook/chat' })).toBe(false);

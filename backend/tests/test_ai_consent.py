@@ -97,7 +97,6 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
         self.originals = {
             'utils_db': auth_utils.db,
             'routes_db': auth_routes.db,
-            'enforcement': auth_utils.AI_CONSENT_ENFORCEMENT,
             'utils_policy': auth_utils.AI_CONSENT_POLICY_VERSION,
             'routes_policy': auth_routes.AI_CONSENT_POLICY_VERSION,
             'limit': auth_utils.AI_MONTHLY_LIMIT,
@@ -107,13 +106,11 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
         auth_routes.db = self.fake_db
         auth_utils.AI_CONSENT_POLICY_VERSION = 'rook-ai-test-v1'
         auth_routes.AI_CONSENT_POLICY_VERSION = 'rook-ai-test-v1'
-        auth_utils.AI_CONSENT_ENFORCEMENT = True
         auth_utils.AI_MONTHLY_LIMIT = 0
 
     async def asyncTearDown(self):
         auth_utils.db = self.originals['utils_db']
         auth_routes.db = self.originals['routes_db']
-        auth_utils.AI_CONSENT_ENFORCEMENT = self.originals['enforcement']
         auth_utils.AI_CONSENT_POLICY_VERSION = self.originals['utils_policy']
         auth_routes.AI_CONSENT_POLICY_VERSION = self.originals['routes_policy']
         auth_utils.AI_MONTHLY_LIMIT = self.originals['limit']
@@ -166,11 +163,35 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException):
             await auth_utils.check_ai_access('alice')
 
-    async def test_default_off_rollout_does_not_require_a_database_read(self):
-        auth_utils.AI_CONSENT_ENFORCEMENT = False
+    async def test_missing_choice_is_always_denied_even_without_a_quota(self):
+        status = await auth_utils.get_ai_consent_status('alice')
+        self.assertTrue(status['required'])
+        self.assertFalse(status['granted'])
+        with self.assertRaises(HTTPException) as denied:
+            await auth_utils.check_ai_access('alice')
+        self.assertEqual(denied.exception.status_code, 403)
 
+    async def test_malformed_records_cannot_count_as_a_real_grant(self):
+        version = auth_utils.AI_CONSENT_POLICY_VERSION
+        for raw in ('false', 1, True, ['bad'], {'policy_version': version},
+                    *({'policy_version': version, 'granted': value}
+                      for value in ('false', 'true', 1, -1, [], {}, [True], None))):
+            with self.subTest(record=raw):
+                self.users.documents['alice']['rook_ai_consent'] = raw
+                status = await auth_utils.get_ai_consent_status('alice')
+                self.assertFalse(status['granted'])
+                with self.assertRaises(HTTPException) as denied:
+                    await auth_utils.check_ai_access('alice')
+                self.assertEqual(denied.exception.status_code, 403)
+
+    async def test_revocation_and_account_isolation_apply_to_the_next_attempt(self):
+        await auth_routes.update_rook_ai_consent(RookAiConsentUpdate(granted=True), username='alice')
         self.assertTrue(await auth_utils.check_ai_access('alice'))
-        self.assertEqual(self.users.find_calls, [])
+        with self.assertRaises(HTTPException):
+            await auth_utils.check_ai_access('bob')
+        await auth_routes.update_rook_ai_consent(RookAiConsentUpdate(granted=False), username='alice')
+        with self.assertRaises(HTTPException):
+            await auth_utils.check_ai_access('alice')
 
     async def test_update_can_only_change_the_authenticated_account(self):
         result = await auth_routes.update_rook_ai_consent(

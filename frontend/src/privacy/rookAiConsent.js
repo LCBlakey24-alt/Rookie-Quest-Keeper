@@ -116,9 +116,11 @@ export function revokeRookAiConsent() {
 export function requiresExternalAiConsent(config = {}) {
   const method = String(config.method || 'get').toLowerCase();
   if (['get', 'head', 'options'].includes(method)) return false;
-  const pathname = String(config.url || '').split(/[?#]/, 1)[0];
+  const pathname = String(config.url || '').split(/[?#]/, 1)[0].replace(/\/+$/, '');
 
-  // Draft storage is local work, not a request to an external AI provider.
+  // POST generates a checklist. PATCH only changes an existing checkbox.
+  if (method === 'patch' && /^\/ai\/session-checklist\/[^/]+$/.test(pathname)) return false;
+  // Saving a reviewed draft does not call a provider.
   if (pathname === '/rook/draft/save') return false;
   // All Rook generation/chat/form-fill paths must be included, not just
   // /rook/generate; otherwise content can be sent without the user's choice.
@@ -128,6 +130,7 @@ export function requiresExternalAiConsent(config = {}) {
     || pathname.startsWith('/character-import/extract')
     || ['/homebrew/parse-docx', '/homebrew/parse-text', '/homebrew/complete-draft'].includes(pathname)
     || /^\/campaigns\/[^/]+\/npcs\/generate$/.test(pathname)
+    || /^\/campaigns\/[^/]+\/ingame-notes\/[^/]+\/process-ai$/.test(pathname)
     || /^\/campaigns\/[^/]+\/session-recaps$/.test(pathname);
 }
 
