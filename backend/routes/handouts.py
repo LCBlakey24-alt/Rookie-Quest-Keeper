@@ -59,6 +59,14 @@ def _sharing_option(data):
     return value
 
 
+def _inline_text(data):
+    # GM Uploads uses a .txt label for the text in content. There is no file
+    # to fetch. Keep accepting this format for existing handouts and clients.
+    return (data.get('attachment_type') == 'text/plain'
+            and data.get('attachment_name', '').lower().endswith('.txt')
+            and not data.get('attachment_url') and not data.get('image_url'))
+
+
 def _handout_fields(data, *, creating=False):
     """Accept partial edits without clearing fields absent from an older client."""
     for field in ('title', 'content', 'category', 'image_url', 'attachment_url', 'attachment_name', 'attachment_type'):
@@ -78,12 +86,12 @@ def _handout_fields(data, *, creating=False):
 
     # Both current editors explicitly clear all four fields on removal.
     # Preserve old image-only handouts and reject unattached file metadata.
-    if creating or 'attachment_url' in data or 'image_url' in data:
+    if creating or 'attachment_url' in data or 'image_url' in data or _inline_text(data):
         image = data.get('image_url', '')
         url = data.get('attachment_url', image)
         kind = data.get('attachment_type', 'image/upload' if image else '')
         name = data.get('attachment_name', '')
-        if not url and not image and (kind or name):
+        if not url and not image and (kind or name) and not _inline_text(data):
             raise HTTPException(status_code=422, detail="Missing handout attachment")
         values.update(
             image_url=image or (url if kind.startswith('image/') else ''),
@@ -233,6 +241,16 @@ async def update_handout(
     query = _handout_filter(campaign_id, handout_id, data)
     now = _next_timestamp(query)
     patch = {**_handout_fields(data), 'updated_at': now}
+    if _inline_text(patch):
+        existing = await db.handouts.find_one(
+            query, {'_id': 0, 'updated_at': 1, 'attachment_url': 1, 'image_url': 1},
+        )
+        if not existing:
+            await _missing_or_changed(query)
+        if existing.get('attachment_url') or existing.get('image_url'):
+            raise HTTPException(status_code=422, detail="Remove the existing file before saving inline text")
+        # A concurrent upload must not be dropped even by a legacy client.
+        query['updated_at'] = existing.get('updated_at')
     result = await db.handouts.update_one(query, {'$set': patch})
     if result.matched_count == 0:
         await _missing_or_changed(query)
