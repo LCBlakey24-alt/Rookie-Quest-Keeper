@@ -1,4 +1,5 @@
 import {
+  dieForTable,
   parseRollTableDie,
   parseRollTableRange,
   resolveRollTableResult,
@@ -61,5 +62,48 @@ describe('GM roll table rules', () => {
 
     expect(result.valid).toBe(false);
     expect(result.error).toMatch(/outside d20/i);
+  });
+});
+
+describe('die selection and fair custom table outcomes', () => {
+  const entries = (...ranges) => ranges.map(range => ({ range, text: String(range) }));
+  test.each([
+    [['1', '2', '3', '4'], '', 'd4'],
+    [['1-2', '6–3'], '', 'd6'],
+    [['1-2', '3-4'], 'd20', 'd20'],
+    [['1-2', '3-4'], 'reference', 'reference'],
+    [['1-4', '5-8'], 'd4', 'd8'],
+    [['1-4', '5-8'], 'd8', 'd8'],
+    [['1', '2', '3'], '', 'd3'],
+    [['1'], '', 'reference'],
+    [['1'], 'd8', 'd8'],
+    [['1', 'Other'], '', 'reference'],
+    [['1–100'], '', 'd100'],
+    [['00000000000000004'], '', 'reference'],
+  ])('selects the matching die for %p with prior choice %p', (ranges, prior, expected) => {
+    expect(dieForTable(entries(...ranges), prior)).toBe(expected);
+  });
+
+  test('overlapping and mixed ranges never consume a roll', () => {
+    const rng = jest.fn(() => 0.49);
+    const result = resolveRollTableResult({ die: 'd4', entries: entries('1–2', '2-4') }, rng);
+    expect(result.error).toMatch(/overlap/i);
+    expect(resolveRollTableResult({ die: 'd4', entries: entries('1-2', 'Other') }, rng).valid).toBe(false);
+    expect(rng).not.toHaveBeenCalled();
+  });
+
+  test('a gap returns the original uncovered roll exactly once', () => {
+    const rng = jest.fn(() => 0.42);
+    const result = resolveRollTableResult({ die: 'd6', entries: entries('1-2', '4-6') }, rng);
+    expect(result).toMatchObject({ roll: 3, valid: false, sides: 6 });
+    expect(rng).toHaveBeenCalledTimes(1);
+  });
+
+  test('the four-row starter can always land on a valid row', () => {
+    const rows = entries('1', '2', '3', '4');
+    for (let i = 0; i < 4; i += 1) {
+      expect(resolveRollTableResult({ die: dieForTable(rows), entries: rows }, () => i / 4))
+        .toMatchObject({ valid: true, roll: i + 1, entry: rows[i] });
+    }
   });
 });

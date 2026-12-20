@@ -6,7 +6,7 @@ function normaliseDash(value) {
 
 export function parseRollTableRange(range) {
   const text = normaliseDash(range).trim();
-  const match = text.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+  const match = text.match(/^(\d{1,16})(?:\s*-\s*(\d{1,16}))?$/);
   if (!match) return null;
 
   const first = Number(match[1]);
@@ -20,10 +20,23 @@ export function parseRollTableRange(range) {
 }
 
 export function parseRollTableDie(die = '') {
-  const match = String(die || '').trim().match(/^d(\d+)$/i);
+  const match = String(die || '').trim().match(/^d(\d{1,16})$/i);
   if (!match) return null;
   const sides = Number(match[1]);
   return Number.isSafeInteger(sides) && sides >= 2 ? sides : null;
+}
+
+// New tables fit their rows. An existing explicit die can be wider than
+// the rows (e.g. a d100 table with no event on some numbers).
+export function dieForTable(entries = [], prior = '') {
+  if (!entries.length || prior === 'reference') return 'reference';
+  let sides = parseRollTableDie(prior) || 0;
+  for (const entry of entries) {
+    const range = parseRollTableRange(entry?.range);
+    if (!range) return 'reference';
+    sides = Math.max(sides, range.max);
+  }
+  return sides >= 2 ? `d${sides}` : 'reference';
 }
 
 export function resolveRollTableResult({ die = '', entries = [] } = {}, rng = Math.random) {
@@ -36,8 +49,8 @@ export function resolveRollTableResult({ die = '', entries = [] } = {}, rng = Ma
     .map((entry) => ({ entry, range: parseRollTableRange(entry?.range) }))
     .filter(({ range }) => range);
 
-  if (!parsedEntries.length) {
-    return { valid: false, error: 'This table does not contain any numeric roll ranges.' };
+  if (!parsedEntries.length || parsedEntries.length !== entries.length) {
+    return { valid: false, error: 'Every rollable table row needs a numeric range.' };
   }
 
   const outOfBounds = parsedEntries.find(({ range }) => range.min < 1 || range.max > sides);
@@ -46,6 +59,11 @@ export function resolveRollTableResult({ die = '', entries = [] } = {}, rng = Ma
       valid: false,
       error: `Range ${outOfBounds.entry?.range} falls outside d${sides}.`,
     };
+  }
+
+  parsedEntries.sort((a, b) => a.range.min - b.range.min);
+  if (parsedEntries.some(({ range }, i) => i > 0 && range.min <= parsedEntries[i - 1].range.max)) {
+    return { valid: false, error: 'Table ranges overlap. Give each roll a single outcome.' };
   }
 
   const roll = rollDie(sides, rng);

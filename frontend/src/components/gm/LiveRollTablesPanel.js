@@ -3,7 +3,8 @@ import { BookOpen, Copy, Dice6, Plus, RefreshCw, Save, Search, Send, Trash2, Upl
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
 import { GM_REFERENCE_PACK_TABLES_BY_EDITION } from '@/data/gmReferenceTablesByEdition';
-import { resolveRollTableResult } from '@/data/rollTableRules';
+import DiceRollFlicker from '@/components/DiceRollFlicker';
+import { dieForTable, parseRollTableDie, parseRollTableRange, resolveRollTableResult } from '@/data/rollTableRules';
 import { tableDraftStore, tableOwner, useTableOwner, validTable } from './tableDrafts';
 import { createDisplayState, isOfflineResponse, publishCampaignDisplayState } from '@/lib/liveDisplayBus';
 
@@ -146,15 +147,6 @@ function rangeMin(range) {
   return match ? Number(match[0]) : 1;
 }
 
-function rangeMax(range) {
-  const numbers = normaliseDash(range).match(/\d+/g)?.map(Number) || [rangeMin(range)];
-  return Math.max(...numbers);
-}
-
-function hasNumericRange(range) {
-  return /^\d+(?:\s*[–-]\s*\d+)?$/.test(String(range || '').trim());
-}
-
 function normaliseEntries(entries) {
   return (entries || [])
     .map((entry, index) => {
@@ -175,9 +167,9 @@ function columnsForTable(table, entries = []) {
 
 function isRollableTable(table) {
   if (!table || table.rollable === false) return false;
-  if (!/^d\d+$/i.test(String(table.die || ''))) return false;
+  if (!parseRollTableDie(table.die)) return false;
   const entries = normaliseEntries(table.entries);
-  return entries.length > 0 && entries.every(entry => hasNumericRange(entry.range));
+  return entries.length > 0 && entries.every(entry => parseRollTableRange(entry.range));
 }
 
 function makeTextFromCells(columns, cells) {
@@ -267,13 +259,11 @@ function parseBulkTables(rawText) {
     });
     const { columns, entries } = parseEditableTableText(bodyLines.join('\n'));
     if (!name || entries.length < 1) return null;
-    const allNumeric = entries.every(entry => hasNumericRange(entry.range));
-    const sides = allNumeric ? Math.max(20, ...entries.map(entry => rangeMax(entry.range))) : 0;
     return {
       name,
       category: category || 'general',
       description: 'Imported campaign table',
-      die: allNumeric ? `d${sides}` : 'reference',
+      die: dieForTable(entries),
       columns,
       entries,
       source: 'campaign',
@@ -294,32 +284,28 @@ function entriesToEditableText(table) {
   return entries.map(entry => `${entry.range}: ${entry.text}`).join('\n');
 }
 
-function tablePayloadFromForm({ name, category, description, lines }) {
+function tablePayloadFromForm({ name, category, description, lines, original, matchRows }) {
   const { columns, entries } = parseEditableTableText(lines);
-  const allNumeric = entries.length > 0 && entries.every(entry => hasNumericRange(entry.range));
-  const sides = allNumeric ? Math.max(20, ...entries.map(entry => rangeMax(entry.range))) : 0;
   return {
     name: name.trim(),
     category,
     description: description.trim() || 'Custom campaign table',
-    die: allNumeric ? `d${sides}` : 'reference',
+    die: dieForTable(entries, matchRows ? '' : original?.die),
     columns,
     entries,
-    source: 'campaign',
-    is_player_safe: false,
+    // Editing rows must not change a table's source or its audience.
+    ...(!original && { source: 'campaign', is_player_safe: false }),
   };
 }
 
 function tablePayloadFromExisting(table) {
   const entries = normaliseEntries(table.entries);
   const columns = columnsForTable(table, entries);
-  const allNumeric = entries.length > 0 && entries.every(entry => hasNumericRange(entry.range));
-  const sides = allNumeric ? Math.max(20, ...entries.map(entry => rangeMax(entry.range))) : 0;
   return {
     name: cleanCopyName(table.name),
     category: table.category || 'general',
     description: table.description || 'Copied campaign reference table',
-    die: allNumeric ? `d${sides}` : (table.die || 'reference'),
+    die: dieForTable(entries, table.die),
     columns,
     entries,
     source: 'campaign',
@@ -561,6 +547,9 @@ function RollTableTools({
 }) {
   const [activeTableId, setActiveTableId] = useState('travel-d20');
   const [lastRoll, setLastRoll] = useState(null);
+  const [pendingRoll, setPendingRoll] = useState(null);
+  const revealedRoll = useRef(null);
+  const [matchRows, setMatchRows] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [original, setOriginal] = useState(null);
@@ -602,6 +591,10 @@ function RollTableTools({
     return activeEntries.filter(entry => entrySearchText(entry).includes(needle));
   }, [activeEntries, rowSearch]);
   const bulkPreviewCount = parseBulkTables(bulkText).length;
+  const editedRows = useMemo(() => showCreate ? parseEditableTableText(newLines).entries : [], [showCreate, newLines]);
+  const suggestedDie = dieForTable(editedRows);
+  const savedDie = dieForTable(editedRows, original?.die);
+  const chosenDie = matchRows ? suggestedDie : savedDie;
 
   const resetTableForm = () => {
     setOriginal(null);
@@ -624,6 +617,7 @@ function RollTableTools({
   const startEditTable = (table) => {
     if (!table || table.locked) return;
     setOriginal(table);
+    setMatchRows(false);
     setNewName(table.name || '');
     setNewCategory(table.category || 'general');
     setNewDescription(table.description || '');
@@ -632,26 +626,40 @@ function RollTableTools({
   };
 
   const rollTable = (table = activeTable) => {
-    if (!isRollableTable(table)) return;
+    if (pendingRoll || !isRollableTable(table)) return;
     const entries = normaliseEntries(table.entries);
     const result = resolveRollTableResult({ die: table.die, entries });
-    if (!result.valid || !result.entry) {
-      toast.error('Could not roll this table', { description: result.error || 'The table ranges are incomplete.' });
+    if (!result.roll) {
+      toast.error('Could not roll this table', { description: result.error });
       return;
     }
-
-    setActiveTableId(table.id);
-    setLastRoll({
+    const next = {
       id: Date.now(),
       tableId: table.id,
       tableName: table.name,
       die: `d${result.sides}`,
+      sides: result.sides,
       roll: result.roll,
-      range: result.entry.range,
-      text: result.entry.text,
+      range: result.entry?.range,
+      text: result.entry?.text,
+      error: result.error,
       createdAt: new Date().toISOString(),
-    });
+    };
+    setActiveTableId(table.id);
+    setLastRoll(null);
+    // The shared tray supports dice through d100. Never clamp a custom
+    // larger die to the wrong face or roll a second time for the animation.
+    if (result.sides > 100) showResult(next);
+    else setPendingRoll(next);
   };
+
+  function showResult(result) {
+    // Dismissing the throw early still resolves the same roll exactly once.
+    if (revealedRoll.current === result) return;
+    revealedRoll.current = result;
+    if (result.error) toast.error('Uncovered roll', { description: result.error });
+    else setLastRoll(result);
+  }
 
   async function saveNew(payload) {
     try {
@@ -668,7 +676,7 @@ function RollTableTools({
 
   const saveTable = () => write(async () => {
     const name = newName.trim();
-    const payload = tablePayloadFromForm({ name, category: newCategory, description: newDescription, lines: newLines });
+    const payload = tablePayloadFromForm({ name, category: newCategory, description: newDescription, lines: newLines, original, matchRows });
     if (!name) return toast.error('Give the table a name');
     if (payload.entries.length < 1) return toast.error('Add at least one table row');
     if (editingTableId) {
@@ -782,6 +790,15 @@ function RollTableTools({
           </div>
           <label style={fieldStyle}><span style={labelStyle}>Short use note</span><input value={newDescription} onChange={(event) => setNewDescription(event.target.value)} placeholder="When should you use this table?" style={inputStyle} /></label>
           <label style={fieldStyle}><span style={labelStyle}>Rows or roll results</span><textarea value={newLines} onChange={(event) => setNewLines(event.target.value)} placeholder="1: Bad result\n2-4: Complication\nWeapon | Cost | Damage | Use\nClub | 1 sp | 1d4 bludgeoning | Basic blunt weapon" style={textareaStyle} /></label>
+          <div style={buttonRowStyle}>
+            <strong role="status">{chosenDie === 'reference' ? 'Reference only' : 'Roll ' + chosenDie}</strong>
+            {original?.die && savedDie !== suggestedDie && (
+              <label style={dieChoiceStyle}>
+                <input type="checkbox" checked={matchRows} onChange={event => setMatchRows(event.target.checked)} />
+                {'Match these rows (' + suggestedDie + ')'}
+              </label>
+            )}
+          </div>
           <div style={buttonRowStyle}><button type="button" onClick={saveTable} disabled={disabled} style={primaryButtonStyle}><Save size={14} /> {writing ? 'Saving...' : editingTableId ? 'Update Table' : 'Save Table'}</button><button type="button" disabled={disabled} onClick={resetTableForm} style={secondaryButtonStyle}>Cancel</button></div>
         </fieldset>
       )}
@@ -808,9 +825,9 @@ function RollTableTools({
             </div>
           </div>
 
-          {activeIsRollable ? <button type="button" onClick={() => rollTable(activeTable)} style={rollButtonStyle}><Dice6 size={22} /> Roll {activeTable.die || 'd20'}</button> : <div style={referenceOnlyStyle}>Reference only — use this table for quick lookup during prep or live play. Use Copy or TV on a row to share one lookup cleanly.</div>}
+          {activeIsRollable ? <button type="button" onClick={() => rollTable(activeTable)} disabled={Boolean(pendingRoll)} style={rollButtonStyle}><Dice6 size={22} /> Roll {activeTable.die || 'd20'}</button> : <div style={referenceOnlyStyle}>Reference only — use this table for quick lookup during prep or live play. Use Copy or TV on a row to share one lookup cleanly.</div>}
 
-          {lastRoll && lastRoll.tableId === activeTable.id ? <section style={resultStyle}><p style={resultMetaStyle}>{lastRoll.tableName} · {lastRoll.die} result</p><strong style={rollNumberStyle}>{lastRoll.roll}</strong><p style={resultTextStyle}>{lastRoll.text}</p><div style={buttonRowStyle}><button type="button" onClick={() => copyText(resultText)} style={secondaryButtonStyle}><Copy size={14} /> Copy</button>{allowAddNote && onSaveAsNote && <button type="button" onClick={() => onSaveAsNote(resultText)} style={secondaryButtonStyle}>Add to Notes</button>}{allowDisplay && <button type="button" onClick={sendResultToDisplay} style={primaryButtonStyle}><Send size={14} /> Send to TV</button>}</div></section> : activeIsRollable ? <section style={emptyResultStyle}><p>Roll this table when you need a live result. It stays private until you copy, save, or send it to the player display.</p></section> : null}
+          {lastRoll && lastRoll.tableId === activeTable.id ? <section role="status" style={resultStyle}><p style={resultMetaStyle}>{lastRoll.tableName} · {lastRoll.die} result</p><strong style={rollNumberStyle}>{lastRoll.roll}</strong><p style={resultTextStyle}>{lastRoll.text}</p><div style={buttonRowStyle}><button type="button" onClick={() => copyText(resultText)} style={secondaryButtonStyle}><Copy size={14} /> Copy</button>{allowAddNote && onSaveAsNote && <button type="button" onClick={() => onSaveAsNote(resultText)} style={secondaryButtonStyle}>Add to Notes</button>}{allowDisplay && <button type="button" onClick={sendResultToDisplay} style={primaryButtonStyle}><Send size={14} /> Send to TV</button>}</div></section> : activeIsRollable ? <section style={emptyResultStyle}><p>Roll this table when you need a live result. It stays private until you copy, save, or send it to the player display.</p></section> : null}
 
           <section style={entriesStyle}>
             <div style={entriesHeaderStyle}>
@@ -822,10 +839,20 @@ function RollTableTools({
           </section>
         </main>
       </div>
+      {pendingRoll && (
+        <DiceRollFlicker
+          key={pendingRoll.id} rollId={pendingRoll.id} isOpen theme="gm"
+          label={pendingRoll.tableName} total={pendingRoll.roll}
+          rolls={[{ sides: pendingRoll.sides, result: pendingRoll.roll }]}
+          onReveal={() => showResult(pendingRoll)}
+          onClose={() => { showResult(pendingRoll); setPendingRoll(null); }}
+        />
+      )}
     </>
   );
 }
 
+const dieChoiceStyle = { display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, cursor: 'pointer' };
 const shellStyle = { display: 'grid', gap: 10, color: theme.text, fontFamily: fontStack };
 const headerStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap', background: theme.card, border: `1px solid ${theme.line}`, borderLeft: `1px solid ${theme.pink}`, padding: 12 };
 const eyebrowStyle = { margin: 0, color: theme.red, fontSize: 10, fontWeight: 950, letterSpacing: '0.12em', textTransform: 'uppercase' };
