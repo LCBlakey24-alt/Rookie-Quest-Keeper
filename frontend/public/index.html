@@ -36,21 +36,11 @@
         <noscript>You need to enable JavaScript to run this app.</noscript>
         <div id="root"></div>
         <script>
-            // Usage analytics are opt-in. Until an in-app privacy control sets
-            // this flag to "granted", the production app sends no PostHog data.
-            (function () {
-                // A TV code grants access to a live display. Keep this route
-                // out of optional analytics, including on a shared browser.
-                if (/^\/tv(?:\/|$)/i.test(window.location.pathname)) return;
-                // Account, admin and recovery pages must never start analytics,
-                // even on a device with an existing opt-in.
-                if (/^\/(?:auth|reset-password|account|admin)(?:\/|$)/i.test(window.location.pathname)) return;
-                if (new URLSearchParams(window.location.search).has('token') ||
-                    new URLSearchParams(window.location.hash.slice(1)).has('token')) return;
-                var consent = '';
-                try { consent = localStorage.getItem('rqk.analyticsConsent') || ''; } catch (e) {}
-                if (consent !== 'granted') return;
-
+            // React calls this only after a verified profile and a current
+            // account-specific opt-in. The public shell never reads credentials.
+            window.rqkStartAnalytics = function (eligible) {
+                if (window.posthog || typeof eligible !== 'function' || !eligible()) return;
+                if (window.location.pathname !== '/home' || window.location.search || window.location.hash) return;
                 !(function (t, e) {
                     var o, n, p, r;
                     e.__SV ||
@@ -93,8 +83,17 @@
                     autocapture: false,
                     capture_pageview: false,
                     capture_pageleave: false,
+                    capture_exceptions: false,
+                    capture_performance: false,
+                    disable_surveys: true,
+                    advanced_disable_feature_flags: true,
+                    persistence: 'memory',
+                    before_send: function (event) { return eligible() ? event : null; },
+                    loaded: function (client) {
+                        if (!eligible()) client.opt_out_capturing();
+                    },
                 });
-            })();
+            };
         </script>
     </body>
 </html>

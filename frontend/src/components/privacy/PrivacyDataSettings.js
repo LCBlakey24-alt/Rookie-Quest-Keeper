@@ -10,7 +10,7 @@ import {
   revokeRookAiConsent,
 } from '@/privacy/rookAiConsent';
 import { AUTH_TOKEN_KEY, AUTH_USERNAME_KEY } from '@/lib/auth';
-import { ANALYTICS_KEY, getAnalyticsConsent, setAnalyticsConsent, stopAnalytics } from '@/privacy/analyticsConsent';
+import { ANALYTICS_KEY, analyticsKey, getAnalyticsConsent, setAnalyticsConsent, stopAnalytics } from '@/privacy/analyticsConsent';
 import '@/styles/privacyDataSettings.css';
 
 export default function PrivacyDataSettings() {
@@ -19,7 +19,10 @@ export default function PrivacyDataSettings() {
   const [rookBusy, setRookBusy] = useState(false);
   const [rookError, setRookError] = useState('');
   const [analyticsError, setAnalyticsError] = useState('');
-  const [analyticsAllowed, setAnalyticsAllowed] = useState(() => getAnalyticsConsent() === 'granted');
+  const [analyticsChoice, setAnalyticsChoice] = useState(() => ({
+    key: analyticsKey(), allowed: getAnalyticsConsent() === 'granted',
+  }));
+  const analyticsAllowed = analyticsChoice.allowed;
 
   useEffect(() => {
     let cancelled = false;
@@ -50,8 +53,12 @@ export default function PrivacyDataSettings() {
       setRookAllowed(getRookAiConsent() === 'granted');
       setRookError('');
     };
-    const syncAnalytics = () => setAnalyticsAllowed(getAnalyticsConsent() === 'granted');
+    const syncAnalytics = () => {
+      setAnalyticsChoice({ key: analyticsKey(), allowed: getAnalyticsConsent() === 'granted' });
+      setAnalyticsError('');
+    };
     const refresh = async () => {
+      syncAnalytics();
       if (!mountNode) return;
       syncRook();
       const read = sequence;
@@ -63,7 +70,7 @@ export default function PrivacyDataSettings() {
       }
     };
     const onStorage = ({ key }) => {
-      if (key === null || key === ANALYTICS_KEY) {
+      if (key === null || key === ANALYTICS_KEY || key === analyticsKey()) {
         if (getAnalyticsConsent() !== 'granted') stopAnalytics();
         syncAnalytics();
       }
@@ -93,7 +100,7 @@ export default function PrivacyDataSettings() {
     <section className="rqk-privacy-settings" aria-label="Privacy and data">
       <header className="rqk-privacy-settings__heading">
         <ShieldCheck size={20} />
-        <span><strong>Privacy & Data</strong><small>Manage Rook AI for your account and analytics for this device.</small></span>
+        <span><strong>Privacy & Data</strong><small>Manage optional features for your account.</small></span>
       </header>
 
       <div className="rqk-privacy-settings__rows">
@@ -136,7 +143,7 @@ export default function PrivacyDataSettings() {
           <span className="rqk-privacy-settings__icon"><SlidersHorizontal size={18} /></span>
           <span className="rqk-privacy-settings__copy">
             <strong>Usage analytics</strong>
-            <small>Optional product analytics help measure how Rookie is used. They are off by default. Session recording is disabled. You can withdraw analytics permission at any time.</small>
+            <small>Optional usage analytics are off by default. If you opt in here, Keeper can load PostHog on a verified home page visit in this browser. Session recording is disabled.</small>
           </span>
           <span className="rqk-privacy-settings__status" data-on={analyticsAllowed ? 'true' : 'false'}>
             {analyticsAllowed ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
@@ -147,13 +154,16 @@ export default function PrivacyDataSettings() {
             className="rqk-privacy-settings__button"
             onClick={() => {
               const grant = !analyticsAllowed;
-              if (grant && !window.confirm('Allow optional usage analytics on this device? This sends product-usage events to PostHog.')) return;
-              if (!setAnalyticsConsent(grant ? 'granted' : '')) {
+              if (!analyticsChoice.key || analyticsChoice.key !== analyticsKey()) {
+                setAnalyticsError('Analytics are off. Sign in again with an eligible account to change this setting.');
+                return;
+              }
+              if (grant && !window.confirm('Allow optional usage analytics for this account in this browser? This allows a connection to PostHog.')) return;
+              if (!setAnalyticsConsent(grant ? 'granted' : '', analyticsChoice.key)) {
                 setAnalyticsError('Could not save this preference. Check your browser storage settings and try again.');
                 return;
               }
               setAnalyticsError('');
-              if (grant) window.location.reload();
             }}
           >
             {analyticsAllowed ? 'Turn analytics off' : 'Allow analytics'}
@@ -163,7 +173,7 @@ export default function PrivacyDataSettings() {
       </div>
 
       <p className="rqk-privacy-settings__note">
-        Rook AI permission is saved to your signed-in account. Analytics permission is stored on this device. Account deletion remains available below in the Danger Zone.
+        Rook AI permission is saved to your signed-in account. Analytics permission applies only to this account in this browser. You can withdraw it here at any time. Account deletion remains available below in the Danger Zone.
       </p>
     </section>,
     mountNode

@@ -56,6 +56,15 @@ export function sessionSubject(token) {
   return typeof subject === 'string' ? subject.trim() : '';
 }
 
+// Local preferences need an immutable account id. A subject alone can
+// be reused after deletion. Only the server can validate a session.
+export function adultPreferenceId(token) {
+  const claims = decodeJwtPayload(token);
+  if (!claims || (claims.typ && claims.typ !== 'adult')) return '';
+  if (!sessionSubject(token) || !Number.isFinite(claims.exp) || isAuthTokenExpired(token)) return '';
+  return typeof claims.account_id === 'string' ? claims.account_id.trim() : '';
+}
+
 export function isAuthTokenExpired(token, nowMs = Date.now()) {
   const payload = decodeJwtPayload(token);
   const expiresAtSeconds = Number(payload?.exp);

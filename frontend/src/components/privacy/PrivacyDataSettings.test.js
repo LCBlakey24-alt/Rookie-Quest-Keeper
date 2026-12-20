@@ -2,13 +2,15 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PrivacyDataSettings from './PrivacyDataSettings';
 import apiClient from '@/lib/apiClient';
-import { ANALYTICS_KEY } from '@/privacy/analyticsConsent';
+import { ANALYTICS_KEY, analyticsKey } from '@/privacy/analyticsConsent';
 
 jest.mock('@/lib/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn(), put: jest.fn() },
 }));
 jest.mock('@/lib/auth', () => ({
+  getAuthToken: () => globalThis.localStorage.getItem('dm_token'),
+  adultPreferenceId: token => token,
   getStoredAuthUsername: () => 'TestPlayer',
   AUTH_USERNAME_KEY: 'dm_username',
   AUTH_TOKEN_KEY: 'dm_token',
@@ -22,6 +24,7 @@ describe('Privacy controls on a shared device', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
+    localStorage.setItem('dm_token', 'accountA');
     apiClient.get.mockResolvedValue({ data: { granted: false } });
     window.history.replaceState({}, '', '/account');
   });
@@ -47,8 +50,20 @@ describe('Privacy controls on a shared device', () => {
     expect(window.posthog.opt_out_capturing).toHaveBeenCalledTimes(1);
   });
 
+  test('a different session sees its own setting and can opt in without a reload', async () => {
+    localStorage.setItem(analyticsKey(), 'granted');
+    render(<><div className="account-settings-privacy-slot" /><PrivacyDataSettings /></>);
+    expect(await screen.findByRole('button', { name: 'Turn analytics off' })).toBeEnabled();
+    localStorage.setItem('dm_token', 'accountB');
+    storageChange('dm_token');
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow analytics' }));
+    expect(localStorage.getItem(analyticsKey())).toBe('granted');
+    expect(screen.getByRole('button', { name: 'Turn analytics off' })).toBeEnabled();
+  });
+
   test('a blocked storage write never displays a saved analytics preference', async () => {
-    localStorage.setItem(ANALYTICS_KEY, 'granted');
+    localStorage.setItem(analyticsKey(), 'granted');
     render(<><div className="account-settings-privacy-slot" /><PrivacyDataSettings /></>);
     await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(1));
     jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('storage blocked'); });
