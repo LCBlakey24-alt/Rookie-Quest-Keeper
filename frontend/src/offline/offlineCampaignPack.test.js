@@ -2,7 +2,7 @@ import apiClient from '@/lib/apiClient';
 import {
   saveOfflineCampaignPackMetadata,
   storeOfflineApiResponse,
-  getOfflineCacheScope,
+  getOfflineDataScope,
 } from '@/offline/offlineApiCache';
 import { buildGmOfflinePackRequests, downloadCampaignOfflinePack } from './offlineCampaignPack';
 
@@ -12,7 +12,7 @@ jest.mock('@/lib/apiClient', () => ({
 }));
 
 jest.mock('@/offline/offlineApiCache', () => ({
-  getOfflineCacheScope: jest.fn(() => 'user:gm'),
+  getOfflineDataScope: jest.fn(() => 'account:gm'),
   getOfflineCampaignPackMetadata: jest.fn(),
   removeOfflineCampaignPack: jest.fn(),
   saveOfflineCampaignPackMetadata: jest.fn(async pack => pack),
@@ -32,7 +32,7 @@ function response(url, data) {
 describe('offline campaign pack', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    getOfflineCacheScope.mockReturnValue('user:gm');
+    getOfflineDataScope.mockReturnValue('account:gm');
     storeOfflineApiResponse.mockImplementation(async config => `key:${config.url}`);
     saveOfflineCampaignPackMetadata.mockImplementation(async pack => pack);
     apiClient.get.mockImplementation(async url => {
@@ -123,7 +123,7 @@ describe('offline campaign pack', () => {
 
   test('stops rather than filing the pack under a new account', async () => {
     apiClient.get.mockImplementationOnce(async url => {
-      getOfflineCacheScope.mockReturnValue('user:other');
+      getOfflineDataScope.mockReturnValue('account:other');
       return response(url, { id: 'c1' });
     });
     await expect(downloadCampaignOfflinePack('c1')).rejects.toThrow('account changed');

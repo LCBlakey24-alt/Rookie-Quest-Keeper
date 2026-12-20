@@ -1,7 +1,6 @@
-import { getAuthToken } from '@/lib/auth';
-import { getOfflineCacheScope } from '@/offline/offlineApiCache';
+import { getOfflineDataScope, hasPrivateQuery } from '@/offline/offlineApiCache';
 
-const MEDIA_CACHE_VERSION = 1;
+const MEDIA_CACHE_VERSION = 2;
 const MEDIA_FIELD_NAMES = new Set([
   'image_url', 'imageUrl', 'image',
   'attachment_url', 'attachmentUrl',
@@ -17,19 +16,11 @@ const MEDIA_FIELD_NAMES = new Set([
   'file_url', 'fileUrl',
 ]);
 
-function scopeHash(scope = '') {
-  let hash = 2166136261;
-  for (let i = 0; i < scope.length; i += 1) {
-    hash ^= scope.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
-}
-
-export function getOfflineMediaCacheName(scope = getOfflineCacheScope()) {
-  const value = String(scope || '');
-  if (!value || value === 'anonymous' || value === 'unknown') return '';
-  return `rqk-media-v${MEDIA_CACHE_VERSION}-${scopeHash(value)}`;
+// Encode the full, URI-escaped account ID. A short username hash can collide.
+export function getOfflineMediaCacheName(scope = getOfflineDataScope()) {
+  if (typeof scope !== 'string' || !/^account:[\x21-\x7e]+$/.test(scope)) return '';
+  const suffix = Array.from(scope.slice(8), char => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  return 'rqk-media-v' + MEDIA_CACHE_VERSION + '-' + suffix;
 }
 
 function normaliseMediaUrl(value) {
@@ -37,7 +28,7 @@ function normaliseMediaUrl(value) {
   if (!raw || raw.startsWith('data:') || raw.startsWith('blob:')) return '';
   try {
     const url = new URL(raw, window.location.origin);
-    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
     return url.href;
   } catch {
     return '';
@@ -78,12 +69,17 @@ export function extractOfflineMediaUrls(...values) {
 function requestForMedia(url) {
   const parsed = new URL(url, window.location.origin);
   const sameOrigin = parsed.origin === window.location.origin;
-  const token = sameOrigin ? getAuthToken() : '';
+  // Media fields may be user supplied. Do not attach a session to a URL
+  // from campaign content or treat an unreadable remote reply as saved.
+  if (hasPrivateQuery(parsed.searchParams) || (sameOrigin && /^\/api(?:\/|$)/i.test(parsed.pathname))) {
+    throw new Error('Unsupported media address.');
+  }
   return new Request(parsed.href, {
     method: 'GET',
-    mode: sameOrigin ? 'same-origin' : 'no-cors',
-    credentials: sameOrigin ? 'same-origin' : 'omit',
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    mode: sameOrigin ? 'same-origin' : 'cors',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
     cache: 'no-cache',
   });
 }
@@ -92,9 +88,9 @@ export async function cacheOfflineMediaUrls(urls = [], options = {}) {
   if (typeof caches === 'undefined') {
     return { saved: [], failed: Array.from(new Set(urls.map(normaliseMediaUrl).filter(Boolean))) };
   }
-  const scope = options.expectedScope || getOfflineCacheScope();
+  const scope = options.expectedScope || getOfflineDataScope();
   const assertScope = () => {
-    if (scope !== getOfflineCacheScope()) {
+    if (scope !== getOfflineDataScope()) {
       const error = new Error('The signed-in account changed while downloading the offline copy.');
       error.rqkAuthScopeChanged = true;
       throw error;
@@ -112,12 +108,18 @@ export async function cacheOfflineMediaUrls(urls = [], options = {}) {
   for (let index = 0; index < uniqueUrls.length; index += 1) {
     assertScope();
     const url = uniqueUrls[index];
-    onProgress({ completed: index, total: uniqueUrls.length, label: `Media ${index + 1} of ${uniqueUrls.length}`, url });
+    onProgress({ completed: index, total: uniqueUrls.length, label: `Media ${index + 1} of ${uniqueUrls.length}` });
     try {
       const request = requestForMedia(url);
       const response = await fetch(request);
       assertScope();
-      if (!response || (!response.ok && response.type !== 'opaque')) throw new Error(`HTTP ${response?.status || 0}`);
+      const policy = response?.headers?.get('cache-control') || '';
+      const type = response?.headers?.get('content-type') || '';
+      if (!response?.ok || response.status !== 200 || response.type === 'opaque' || response.redirected
+          || /\b(?:private|no-store)\b/i.test(policy)
+          || !/^(?:(?:image|audio|video)\/|application\/pdf(?:\s*;|$))/i.test(type)) {
+        throw new Error('Media unavailable.');
+      }
       await cache.put(url, response.clone());
       saved.push(url);
     } catch (error) {
@@ -126,6 +128,7 @@ export async function cacheOfflineMediaUrls(urls = [], options = {}) {
     }
   }
 
+  assertScope();
   onProgress({ completed: uniqueUrls.length, total: uniqueUrls.length, label: 'Media complete' });
   return { saved, failed };
 }
@@ -140,7 +143,7 @@ export async function removeOfflineMediaUrls(urls = [], protectedUrls = [], scop
 }
 
 export async function clearOfflineMediaCache() {
-  if (typeof caches === 'undefined') return;
   const cacheName = getOfflineMediaCacheName();
-  if (cacheName) await caches.delete(cacheName);
+  if (!cacheName || typeof caches === 'undefined') return false;
+  return (await caches.delete(cacheName)) || !(await caches.has(cacheName));
 }

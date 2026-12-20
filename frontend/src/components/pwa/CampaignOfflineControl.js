@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Download, HardDrive, RefreshCw, Trash2, WifiOff, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { getOfflineCacheScope } from '@/offline/offlineApiCache';
+import { getOfflineDataScope } from '@/offline/offlineApiCache';
 import {
   deleteCampaignOfflinePack,
   downloadCampaignOfflinePack,
@@ -44,9 +44,9 @@ function useCampaignContext() {
 
 export default function CampaignOfflineControl() {
   const { campaignId, audience } = useCampaignContext();
-  const [scope, setScope] = useState(getOfflineCacheScope);
+  const [scope, setScope] = useState(getOfflineDataScope);
   useEffect(() => {
-    const update = () => setScope(getOfflineCacheScope());
+    const update = () => setScope(getOfflineDataScope());
     window.addEventListener('storage', update);
     window.addEventListener('rqk:auth-scope-changed', update);
     return () => {
@@ -84,7 +84,7 @@ function OfflinePanel({ scope, campaignId, audience }) {
   useEffect(() => {
     setLoadFailed(false);
     setPack(null);
-    if (!campaignId || !audience) return;
+    if (!scope || !campaignId || !audience) return;
     let cancelled = false;
     setLoadingPack(true);
     const loader = playerMode ? getPlayerOfflinePack : getCampaignOfflinePack;
@@ -93,7 +93,7 @@ function OfflinePanel({ scope, campaignId, audience }) {
       .catch(() => { if (!cancelled) setLoadFailed(true); })
       .finally(() => { if (!cancelled) setLoadingPack(false); });
     return () => { cancelled = true; };
-  }, [audience, campaignId, playerMode, retry]);
+  }, [audience, campaignId, playerMode, retry, scope]);
 
   useEffect(() => {
     const openOnRequest = () => {
@@ -112,6 +112,7 @@ function OfflinePanel({ scope, campaignId, audience }) {
   }, [open]);
 
   const status = useMemo(() => {
+    if (!scope) return { label: 'Sign in again', tone: 'warning' };
     if (loadingPack) return { label: 'Checking copy…', tone: 'working' };
     if (loadFailed) return { label: 'Could not check offline copy', tone: 'warning' };
     if (removing) return { label: 'Removing…', tone: 'working' };
@@ -119,12 +120,12 @@ function OfflinePanel({ scope, campaignId, audience }) {
     if (!pack) return { label: 'Not downloaded', tone: 'empty' };
     if (pack.failedSections > 0) return { label: 'Partial copy', tone: 'warning' };
     return { label: 'Ready offline', tone: 'ready' };
-  }, [downloading, pack, loadingPack, loadFailed, removing]);
+  }, [downloading, pack, loadingPack, loadFailed, removing, scope]);
 
   if (!campaignId || !audience) return null;
 
   const download = async () => {
-    if (!online || downloading || removing || scope !== getOfflineCacheScope()) return;
+    if (!scope || !online || downloading || removing || scope !== getOfflineDataScope()) return;
     setDownloading(true);
     setProgress({ phase: playerMode ? 'player' : 'campaign', completed: 0, total: 1, label: 'Starting…' });
     try {
@@ -133,7 +134,7 @@ function OfflinePanel({ scope, campaignId, audience }) {
         campaignName: pack?.campaignName,
         onProgress: setProgress,
       });
-      if (scope !== getOfflineCacheScope()) return;
+      if (scope !== getOfflineDataScope()) return;
       setPack(next);
       toast.success(next?.failedSections
         ? `Offline copy saved with ${next.failedSections} unavailable section${next.failedSections === 1 ? '' : 's'}`
@@ -147,18 +148,18 @@ function OfflinePanel({ scope, campaignId, audience }) {
   };
 
   const remove = async () => {
-    if (!pack || downloading || removing || scope !== getOfflineCacheScope()) return;
+    if (!pack || downloading || removing || scope !== getOfflineDataScope()) return;
     if (!window.confirm(`Remove the offline copy of ${pack.campaignName || 'this campaign'} from this device?`)) return;
     const remover = playerMode ? deletePlayerOfflinePack : deleteCampaignOfflinePack;
     setRemoving(true);
     try {
       const cleaned = await remover(campaignId, pack);
-      if (scope !== getOfflineCacheScope()) return;
+      if (scope !== getOfflineDataScope()) return;
       setPack(null);
       if (cleaned) toast.success('Offline campaign copy removed');
       else toast.warning('Offline copy removed. Some cached media may remain on this device.');
     } catch {
-      if (scope !== getOfflineCacheScope()) return;
+      if (scope !== getOfflineDataScope()) return;
       toast.error('Could not confirm removal. Checking your offline copy again.');
       setRetry(value => value + 1);
     } finally {
@@ -170,7 +171,9 @@ function OfflinePanel({ scope, campaignId, audience }) {
     ? Math.max(4, Math.min(100, Math.round((progress.completed / progress.total) * 100)))
     : 0;
 
-  const description = playerMode
+  const description = !scope
+    ? 'Sign in again with your own account before saving or opening offline copies.'
+    : playerMode
     ? 'Keep your campaign view, character sheets, party and shared handouts on this device.'
     : 'Keep quests, NPCs, locations, encounters, notes, maps and handouts on this device. Combat state and loot can queue while offline.';
 
@@ -205,6 +208,9 @@ function OfflinePanel({ scope, campaignId, audience }) {
             <div className="rqk-offline-copy">
               <strong>{loadFailed ? 'Offline storage unavailable' : pack?.campaignName || 'Save this campaign to this device'}</strong>
               <p>{description}</p>
+              {scope && !pack && !loadingPack && !loadFailed && (
+                <p>Older downloads without an account ID stay separate. Download again before playing offline.</p>
+              )}
             </div>
 
             {!online && (
@@ -248,7 +254,7 @@ function OfflinePanel({ scope, campaignId, audience }) {
               {loadFailed ? (
                 <button type="button" className="rqk-offline-primary" onClick={() => setRetry(value => value + 1)}>Retry</button>
               ) : (
-                <button type="button" className="rqk-offline-primary" onClick={download} disabled={!online || downloading || loadingPack || removing}>
+                <button type="button" className="rqk-offline-primary" onClick={download} disabled={!scope || !online || downloading || loadingPack || removing}>
                   {pack ? <RefreshCw size={14} /> : <Download size={14} />}
                   {downloading ? 'Downloading…' : pack ? 'Refresh Copy' : 'Download Campaign'}
                 </button>

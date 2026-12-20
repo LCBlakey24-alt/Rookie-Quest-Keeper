@@ -135,3 +135,22 @@ test('a support draft stays with the original session even when a name is reused
   await expect(request).rejects.toMatchObject({ rqkAuthScopeChanged: true });
   expect(adapter).not.toHaveBeenCalled();
 });
+
+test.each(['reply', 'network failure'])('a different account reusing a name cannot inherit the previous %s', async outcome => {
+  const token = account_id => ['fixture', btoa(JSON.stringify({ sub: 'Fixture', account_id, exp: 4102444800 })), 'fixture'].join('.');
+  setAuthToken(token('first'));
+  await expect(apiClient.get('/characters', { adapter: async config => {
+    setAuthToken(token('second'));
+    if (outcome === 'network failure') throw new axios.AxiosError('Unavailable', 'ERR_NETWORK', config);
+    return { config, status: 200, data: ['private'] };
+  } })).rejects.toMatchObject({ rqkAuthScopeChanged: true });
+});
+
+test('a pinned download with a stale permanent id cannot dispatch even with the same handle', async () => {
+  setAuthToken('fixture.' + btoa(JSON.stringify({ sub: 'Fixture', account_id: 'second', exp: 4102444800 })) + '.fixture');
+  const adapter = jest.fn();
+  await expect(apiClient.get('/campaigns/example/npcs', {
+    rqkCacheScope: 'account:first', adapter,
+  })).rejects.toMatchObject({ rqkAuthScopeChanged: true });
+  expect(adapter).not.toHaveBeenCalled();
+});

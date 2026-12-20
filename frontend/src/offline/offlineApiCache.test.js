@@ -56,7 +56,13 @@ describe('offline API cache boundaries', () => {
 
 describe('offline cache writes', () => {
   let originalIndexedDB;
-  beforeEach(() => { originalIndexedDB = window.indexedDB; });
+  beforeEach(() => {
+    originalIndexedDB = window.indexedDB;
+    localStorage.setItem('dm_token', 'fixture.' + btoa(JSON.stringify({
+      sub: 'Fixture', account_id: 'stable-one', exp: 4102444800,
+    })) + '.fixture');
+  });
+  afterEach(() => localStorage.clear());
   afterEach(() => Object.defineProperty(window, 'indexedDB', { configurable: true, value: originalIndexedDB }));
 
   function installDb({ abort = false } = {}) {
@@ -77,6 +83,28 @@ describe('offline cache writes', () => {
     } });
     return db;
   }
+
+  test.each([
+    { url: '/characters?ToKeN=fixture' },
+    { url: '/campaigns/example', params: { code: 'fixture' } },
+    { url: '/characters', params: new URLSearchParams('X-Amz-Signature=fixture') },
+  ])('access links do not become persistent request keys', config => {
+    expect(isCacheableOfflineGet(config)).toBe(false);
+  });
+
+  test.each([
+    { status: 200, data: {}, headers: { 'cache-control': 'private, no-store' } },
+    { status: 200, data: {}, headers: { get: () => 'No-Store' } },
+    { status: 200, data: '<html>Sign in</html>' },
+    { status: 200, data: [], rqkOffline: true },
+    { status: 206, data: [] },
+    { data: [] },
+    { status: 200 },
+  ])('an incomplete or restricted response never replaces the last saved copy', async response => {
+    const db = installDb();
+    await expect(storeOfflineApiResponse({ url: '/characters' }, response)).resolves.toBe('');
+    expect(db.close).not.toHaveBeenCalled();
+  });
 
   test('reports failure when a response write aborts', async () => {
     const db = installDb({ abort: true });

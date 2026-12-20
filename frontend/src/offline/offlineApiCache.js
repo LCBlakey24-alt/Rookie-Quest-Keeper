@@ -1,4 +1,4 @@
-import { AUTH_USERNAME_KEY, getAuthToken } from '@/lib/auth';
+import { AUTH_USERNAME_KEY, adultPreferenceId, getAuthToken } from '@/lib/auth';
 
 const DB_NAME = 'rookie-quest-keeper-offline';
 const DB_VERSION = 2;
@@ -58,6 +58,19 @@ export function getOfflineCacheScope() {
   }
 }
 
+// A reusable username can still identify an in-flight legacy request. It
+// must never authorise persistent campaign data or media. IndexedDB keys
+// from older versions stay untouched until ownership can be proven.
+export function getOfflineDataScope() {
+  const id = adultPreferenceId(getAuthToken());
+  if (!id) return '';
+  try { return 'account:' + encodeURIComponent(id); } catch { return ''; }
+}
+
+export function getOfflineReadScope() {
+  return getOfflineDataScope() || getOfflineCacheScope();
+}
+
 function normaliseUrl(config = {}) {
   const url = String(config.url || '');
   if (!url) return '';
@@ -85,8 +98,16 @@ function isCampaignMembersRead(path) {
   return /^\/campaign-invites\/[^/]+\/members$/.test(path);
 }
 
+// Keep temporary access links out of persistent request keys, including
+// when the same file is offered through an offline campaign pack.
+export function hasPrivateQuery(pairs) {
+  return Array.from(pairs).some(([name]) =>
+    /^(?:access_token|refresh_token|token|code|signature|sig|key|api_key|x-amz-signature|x-goog-signature)$/i.test(name));
+}
+
 export function isCacheableOfflineGet(config = {}) {
   if (String(config.method || 'get').toLowerCase() !== 'get') return false;
+  if (hasPrivateQuery(inlineQueryPairs(config)) || hasPrivateQuery(queryPairs(config.params))) return false;
   const path = normaliseUrl(config);
   if (!path || path === '/auth/me' || path.startsWith('/auth/') || path.startsWith('/admin') || path.startsWith('/rook') || path.startsWith('/privacy/')) return false;
   // TV codes grant access and screen confirmations must always be live.
@@ -133,18 +154,18 @@ function stableParams(params, extraPairs = []) {
  */
 export function stampOfflineCacheScope(config = {}) {
   if (!config || config.rqkCacheScope) return config;
-  return { ...config, rqkCacheScope: getOfflineCacheScope() };
+  return { ...config, rqkCacheScope: getOfflineReadScope() };
 }
 
 /** Whether the account that asked for this is still the account signed in. */
 export function offlineCacheScopeStillMatches(config = {}) {
   const stamped = config?.rqkCacheScope;
   if (!stamped) return true;
-  return stamped === getOfflineCacheScope();
+  return stamped === getOfflineReadScope();
 }
 
 function scopeForConfig(config = {}) {
-  return config?.rqkCacheScope || getOfflineCacheScope();
+  return config?.rqkCacheScope || getOfflineDataScope();
 }
 
 export function getOfflineCacheKey(config = {}) {
@@ -191,15 +212,19 @@ function openDb() {
 }
 
 export async function storeOfflineApiResponse(config, response) {
-  if (!isCacheableOfflineGet(config) || !response || response.status < 200 || response.status >= 300) return '';
+  if (!isCacheableOfflineGet(config) || response?.status !== 200
+      || !response.data || typeof response.data !== 'object' || response.rqkOffline) return '';
+  const headers = response.headers;
+  const policy = headers?.get?.('cache-control') || headers?.['cache-control'] || headers?.['Cache-Control'] || '';
+  if (/\bno-store\b/i.test(policy)) return '';
   // A reply belonging to an account that is no longer signed in is dropped
   // rather than filed. Losing one cache entry costs a slower read later;
   // filing it wrongly shows one person another person's campaign.
-  if (!offlineCacheScopeStillMatches(config)) return '';
   const scope = scopeForConfig(config);
+  if (!scope || scope !== getOfflineDataScope()) return '';
   const db = await openDb().catch(() => null);
   if (!db) return '';
-  if (scope !== getOfflineCacheScope()) { db.close(); return ''; }
+  if (scope !== getOfflineDataScope()) { db.close(); return ''; }
 
   const key = getOfflineCacheKey({ ...config, rqkCacheScope: scope });
   const record = {
@@ -228,11 +253,11 @@ export async function storeOfflineApiResponse(config, response) {
 export async function readOfflineApiResponse(config) {
   if (!isCacheableOfflineGet(config)) return null;
   const scope = scopeForConfig(config);
-  if (scope !== getOfflineCacheScope()) return null;
+  if (!scope || scope !== getOfflineDataScope()) return null;
   const key = getOfflineCacheKey({ ...config, rqkCacheScope: scope });
   const db = await openDb().catch(() => null);
   if (!db) return null;
-  if (scope !== getOfflineCacheScope()) { db.close(); return null; }
+  if (scope !== getOfflineDataScope()) { db.close(); return null; }
 
   const record = await new Promise(resolve => {
     const transaction = db.transaction(RESPONSE_STORE, 'readonly');
@@ -242,7 +267,7 @@ export async function readOfflineApiResponse(config) {
   });
   db.close();
 
-  if (!record || record.scope !== scope || scope !== getOfflineCacheScope()) return null;
+  if (!record || record.scope !== scope || scope !== getOfflineDataScope()) return null;
   return {
     data: record.data,
     status: 200,
@@ -257,12 +282,12 @@ export async function readOfflineApiResponse(config) {
   };
 }
 
-export async function saveOfflineCampaignPackMetadata(pack = {}, expectedScope = getOfflineCacheScope()) {
-  if (!pack.campaignId) return null;
-  if (expectedScope !== getOfflineCacheScope()) return null;
+export async function saveOfflineCampaignPackMetadata(pack = {}, expectedScope = getOfflineDataScope()) {
+  if (!pack.campaignId || !expectedScope) return null;
+  if (expectedScope !== getOfflineDataScope()) return null;
   const db = await openDb().catch(() => null);
   if (!db) return null;
-  if (expectedScope !== getOfflineCacheScope()) { db.close(); return null; }
+  if (expectedScope !== getOfflineDataScope()) { db.close(); return null; }
   const audience = normaliseAudience(pack.audience);
 
   const record = {
@@ -290,7 +315,8 @@ export async function saveOfflineCampaignPackMetadata(pack = {}, expectedScope =
 
 export async function getOfflineCampaignPackMetadata(campaignId, audience = 'gm') {
   if (!campaignId) return null;
-  const scope = getOfflineCacheScope();
+  const scope = getOfflineDataScope();
+  if (!scope) throw new Error('Sign in again before opening offline copies.');
   const db = await openDb();
   if (!db) throw new Error('Offline storage is unavailable.');
   try {
@@ -310,7 +336,7 @@ export async function getOfflineCampaignPackMetadata(campaignId, audience = 'gm'
         legacy.onerror = request.onerror;
       };
     });
-    if (scope !== getOfflineCacheScope()) return null;
+    if (scope !== getOfflineDataScope()) return null;
     if (record && record.scope !== scope) throw new Error('Could not verify the offline copy.');
     return record;
   } finally {
@@ -321,9 +347,9 @@ export async function getOfflineCampaignPackMetadata(campaignId, audience = 'gm'
 // Read dependencies and remove the confirmed copy in one transaction. An
 // aborted transaction must retain both the copy and its referenced assets.
 export async function removeOfflineCampaignPack(campaignId, audience, confirmed) {
-  const scope = getOfflineCacheScope();
+  const scope = getOfflineDataScope();
   const changed = () => new Error('The offline copy or account changed. Reopen the campaign and try again.');
-  if (!campaignId || !confirmed || confirmed.scope !== scope || ['anonymous', 'unknown'].includes(scope)) {
+  if (!campaignId || !confirmed || !scope || confirmed.scope !== scope) {
     throw changed();
   }
   const key = campaignPackKey(campaignId, audience, scope);
@@ -345,7 +371,7 @@ export async function removeOfflineCampaignPack(campaignId, audience, confirmed)
       request.onsuccess = () => {
         const owned = request.result.filter(item => item.scope === scope);
         const current = owned.find(item => item.key === key) || owned.find(matches);
-        if (getOfflineCacheScope() !== scope || !current || current.key !== confirmed.key ||
+        if (getOfflineDataScope() !== scope || !current || current.key !== confirmed.key ||
             current.savedAt !== confirmed.savedAt) {
           reject(changed());
           tx.abort();
@@ -381,48 +407,27 @@ export async function removeOfflineCampaignPack(campaignId, audience, confirmed)
 }
 
 export async function clearCurrentOfflineAccountData() {
-  const scope = getOfflineCacheScope();
-  if (!scope || scope === 'anonymous' || scope === 'unknown') return;
+  // Capture the confirmed owner before the first await. Delete only from
+  // that partition even if another account signs in during cleanup.
+  const scope = getOfflineDataScope();
+  if (!scope) return false;
   const db = await openDb().catch(() => null);
-  if (!db) return;
-
-  await new Promise(resolve => {
-    const transaction = db.transaction([RESPONSE_STORE, PACK_STORE], 'readwrite');
-    const responseStore = transaction.objectStore(RESPONSE_STORE);
-    const packStore = transaction.objectStore(PACK_STORE);
-
-    const responseRequest = responseStore.getAll();
-    responseRequest.onsuccess = () => {
-      (responseRequest.result || []).forEach(record => {
-        if (record?.scope === scope) responseStore.delete(record.key);
-      });
-    };
-
-    const packRequest = packStore.getAll();
-    packRequest.onsuccess = () => {
-      (packRequest.result || []).forEach(record => {
-        if (record?.scope === scope) packStore.delete(record.key);
-      });
-    };
-
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => resolve();
-    transaction.onabort = () => resolve();
-  });
-  db.close();
-}
-
-export async function clearOfflineApiCache() {
-  const db = await openDb().catch(() => null);
-  if (!db) return;
-  await new Promise(resolve => {
-    const stores = db.objectStoreNames.contains(PACK_STORE) ? [RESPONSE_STORE, PACK_STORE] : [RESPONSE_STORE];
-    const transaction = db.transaction(stores, 'readwrite');
-    transaction.objectStore(RESPONSE_STORE).clear();
-    if (stores.includes(PACK_STORE)) transaction.objectStore(PACK_STORE).clear();
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => resolve();
-    transaction.onabort = () => resolve();
-  });
-  db.close();
+  if (!db) return false;
+  try {
+    return await new Promise(resolve => {
+      const stores = [RESPONSE_STORE, PACK_STORE];
+      const tx = db.transaction(stores, 'readwrite');
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = tx.onabort = () => resolve(false);
+      for (const name of stores) {
+        const store = tx.objectStore(name);
+        const request = store.index('scope').getAllKeys(scope);
+        request.onsuccess = () => {
+          for (const key of request.result) store.delete(key);
+        };
+      }
+    });
+  } finally {
+    db.close();
+  }
 }
