@@ -364,7 +364,7 @@ export async function publishCampaignDisplayState(campaignId, state) {
   }
 }
 
-export function subscribeDisplayState(campaignId, onState, account = currentDisplayAccount()) {
+export function subscribeDisplayState(campaignId, onState, account = currentDisplayAccount(), { pollStorage = true } = {}) {
   const runtimeWindow = getWindow();
   if (!runtimeWindow || !account) return safeNoop;
 
@@ -423,8 +423,12 @@ export function subscribeDisplayState(campaignId, onState, account = currentDisp
   runtimeWindow.addEventListener(eventName, onLocalDisplayEvent);
   handlers.push(() => runtimeWindow.removeEventListener(eventName, onLocalDisplayEvent));
 
-  const interval = runtimeWindow.setInterval(readSavedState, 500);
-  handlers.push(() => runtimeWindow.clearInterval(interval));
+  // Lightweight status observers only need publication events and the
+  // initial version. Avoid parsing another full map every half second.
+  if (pollStorage) {
+    const interval = runtimeWindow.setInterval(readSavedState, 500);
+    handlers.push(() => runtimeWindow.clearInterval(interval));
+  }
 
   readSavedState();
 

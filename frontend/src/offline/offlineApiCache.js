@@ -89,8 +89,8 @@ export function isCacheableOfflineGet(config = {}) {
   if (String(config.method || 'get').toLowerCase() !== 'get') return false;
   const path = normaliseUrl(config);
   if (!path || path === '/auth/me' || path.startsWith('/auth/') || path.startsWith('/admin') || path.startsWith('/rook') || path.startsWith('/privacy/')) return false;
-  // A TV code grants access. Never persist it or revive a rotated code.
-  if (/^\/campaigns\/[^/]+\/tv-link\/?$/.test(path)) return false;
+  // TV codes grant access and screen confirmations must always be live.
+  if (/^\/campaigns\/[^/]+\/(?:tv-link|display-status)\/?$/.test(path)) return false;
   return CACHEABLE_EXACT.has(path)
     || isCampaignMembersRead(path)
     || CACHEABLE_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));

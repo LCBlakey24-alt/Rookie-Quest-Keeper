@@ -9,6 +9,7 @@ describe('derivePlayerDisplayDeliveryStatus', () => {
       updated_at: '2026-09-14T12:00:10.000Z',
       delivery_ack: {
         sync_id: 'sync-current',
+        updated_at: '2026-09-14T12:00:10.000Z',
         acknowledged_at: '2026-09-14T12:00:15.000Z',
         display_target: 'standing-tv',
       },
@@ -16,6 +17,15 @@ describe('derivePlayerDisplayDeliveryStatus', () => {
 
     expect(status.state).toBe('received');
     expect(status.label).toMatch(/latest update received/i);
+  });
+
+  test.each([undefined, '2026-09-14T12:00:10.000001Z'])('a missing or earlier version cannot confirm the latest result', version => {
+    const status = derivePlayerDisplayDeliveryStatus({
+      sync_id: 'group',
+      updated_at: '2026-09-14T12:00:10.000002Z',
+      delivery_ack: { sync_id: 'group', updated_at: version, acknowledged_at: '2026-09-14T12:00:15.000Z' },
+    }, NOW);
+    expect(status.state).toBe('pending');
   });
 
   test('reports pending when the display is alive but acknowledged the previous reveal', () => {
@@ -68,7 +78,7 @@ describe('derivePlayerDisplayDeliveryStatus', () => {
     }, NOW);
 
     expect(status.state).toBe('unacknowledged');
-    expect(status.label).toBe('No player display open.');
+    expect(status.label).toBe('Waiting for screen confirmation.');
     expect(status.detail).toMatch(/optional/i);
   });
 });
