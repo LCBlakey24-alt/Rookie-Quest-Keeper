@@ -249,14 +249,29 @@ async def is_admin(username: str) -> bool:
     return await is_admin_username(username)
 
 
+def ai_consent_owner(account: SessionAccount) -> Dict[str, Any]:
+    """A sign-in cannot follow a reused handle or a password reset."""
+    if not account.record_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account unavailable")
+    return {
+        '_id': account.record_id,
+        'username': account.username,
+        'token_version': {'$eq': account.credential_revision},
+    }
+
+
 async def get_ai_consent_status(username: str) -> Dict[str, Any]:
-    """Return the current authenticated account's versioned Rook AI choice."""
     user = await db.users.find_one(
         {'username': username},
         {'_id': 0, 'rook_ai_consent': 1},
     )
+    return ai_consent_status(user)
+
+
+def ai_consent_status(user: Optional[dict]) -> Dict[str, Any]:
+    """Expose only the choice for the current policy."""
     if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please sign in again.")
 
     stored = user.get('rook_ai_consent')
     if not isinstance(stored, dict):

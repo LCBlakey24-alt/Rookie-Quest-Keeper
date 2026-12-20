@@ -1,5 +1,5 @@
 """Authentication routes: register, login, password reset, account management."""
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, Response, status
 from config import (
     db, RESEND_API_KEY, SENDER_EMAIL, APP_URL, logger,
     AI_CONSENT_POLICY_VERSION,
@@ -10,7 +10,7 @@ from utils.site_settings import require_signups_enabled
 from utils.registration_age import require_public_adult_attestation, adult_attestation_record
 from utils.auth import (
     get_current_user, hash_password, verify_password, create_token, create_user_token, session_version,
-    get_ai_consent_status, validate_new_password, get_session_account, SessionAccount,
+    ai_consent_owner, ai_consent_status, validate_new_password, get_session_account, SessionAccount,
 )
 from models import (
     UserRegister, UserLogin, TokenResponse, ForgotPasswordRequest,
@@ -21,6 +21,7 @@ import hashlib
 import uuid
 import secrets
 import re
+from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 from datetime import datetime, timezone, timedelta
@@ -54,15 +55,18 @@ SAFE_USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,24}$")
 
 
 @router.get("/auth/ai-consent")
-async def get_rook_ai_consent(username: str = Depends(get_current_user)):
+async def get_rook_ai_consent(response: Response, account: SessionAccount = Depends(get_session_account)):
     """Read only the signed-in account's current Rook AI choice."""
-    return await get_ai_consent_status(username)
+    response.headers['Cache-Control'] = 'no-store'
+    user = await db.users.find_one(ai_consent_owner(account), {'_id': 0, 'rook_ai_consent': 1})
+    return ai_consent_status(user)
 
 
 @router.put("/auth/ai-consent")
 async def update_rook_ai_consent(
     request: RookAiConsentUpdate,
-    username: str = Depends(get_current_user),
+    response: Response,
+    account: SessionAccount = Depends(get_session_account),
 ):
     """Grant or withdraw optional Rook AI permission for this account."""
     now = datetime.now(timezone.utc).isoformat()
@@ -71,13 +75,17 @@ async def update_rook_ai_consent(
         'policy_version': AI_CONSENT_POLICY_VERSION,
         'updated_at': now,
     }
-    result = await db.users.update_one(
-        {'username': username},
+    # Read the saved choice in the same operation. A second lookup could
+    # return a different account or a later change from another device.
+    response.headers['Cache-Control'] = 'no-store'
+    user = await db.users.find_one_and_update(
+        ai_consent_owner(account),
         {'$set': {'rook_ai_consent': consent}},
+        projection={'_id': 0, 'rook_ai_consent': 1},
+        return_document=ReturnDocument.AFTER,
     )
-    if result.matched_count == 0:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-    return await get_ai_consent_status(username)
+    return ai_consent_status(user)
+
 
 # These collections can reference an owned campaign but contain records that
 # belong to another person. Keep them, then unlink them explicitly below.
