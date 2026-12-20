@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Dice6, Send, Users } from 'lucide-react';
 import { isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
-import { toast } from 'sonner';
-import { createDisplayState, publishCampaignDisplayState } from '@/lib/liveDisplayBus';
+import useDisplaySend from './useDisplaySend';
 
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 
@@ -51,7 +50,8 @@ function makeRequestId() {
   return `group-check-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
+export default function GroupCheckRequestPanel({ campaignId, players = [], partyUnavailable = false }) {
+  const { sending, send } = useDisplaySend(campaignId);
   const party = useMemo(() => players.filter(isPlayerVisibleCombatToken).map(normalisePlayer).filter(Boolean), [players]);
   const [selectedCheckId, setSelectedCheckId] = useState('persuasion');
   const [dc, setDc] = useState('15');
@@ -61,6 +61,7 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
   const selectedCheck = QUICK_CHECKS.find(check => check.id === selectedCheckId) || QUICK_CHECKS[0];
   const selectedParty = targetMode === 'all' ? party : party.filter(player => selectedPlayerIds.includes(player.id));
   const selectedCount = selectedParty.length;
+  const sendDisabled = !campaignId || partyUnavailable || !selectedCount || sending;
   // One normalised DC for both the summary and the payload, so the summary
   // never shows a DC (0, text) that the display will not receive.
   const parsedDc = Number(dc);
@@ -71,11 +72,7 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
   };
 
   const sendGroupCheck = () => {
-    if (!campaignId) return;
-    if (!selectedCount) {
-      toast.error('No players selected', { description: 'Choose all players or select at least one hero for the check.' });
-      return;
-    }
+    if (sendDisabled) return;
 
     const requestId = makeRequestId();
     const payload = {
@@ -95,10 +92,10 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
       display_target: 'standing-tv',
     };
 
-    publishCampaignDisplayState(campaignId, createDisplayState('group-check', payload));
-    toast.success(`${selectedCheck.label} check requested`, {
-      description: `${selectedCount} player${selectedCount === 1 ? '' : 's'} queued on the extended display${payload.dc ? ` · DC ${payload.dc}` : ''}.`,
-    });
+    return send(
+      'group-check', payload, `${selectedCheck.label} check saved to Player Display`,
+      `${selectedCount} character${selectedCount === 1 ? '' : 's'}${payload.dc ? ` · DC ${payload.dc}` : ''}`,
+    );
   };
 
   return (
@@ -114,8 +111,8 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
             </p>
           </div>
         </div>
-        <button type="button" onClick={sendGroupCheck} style={primaryButtonStyle} data-testid="send-group-check-request">
-          <Send size={15} /> Request Roll
+        <button type="button" onClick={sendGroupCheck} disabled={sendDisabled} aria-busy={sending} style={primaryButtonStyle} data-testid="send-group-check-request">
+          <Send size={15} /> {sending ? 'Sending…' : 'Request Roll'}
         </button>
       </div>
 
@@ -151,20 +148,23 @@ export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
           </label>
           <div style={summaryStyle}>
             <Users size={15} />
-            <strong>{selectedCount}</strong>
-            <span>queued</span>
+            <strong>{partyUnavailable ? '—' : selectedCount}</strong>
+            <span>selected</span>
           </div>
         </div>
 
-        {targetMode === 'selected' && (
+        {partyUnavailable ? (
+          <p role="status" style={mutedStyle}>Refresh the party before requesting a roll.</p>
+        ) : party.length === 0 ? (
+          <p role="status" style={mutedStyle}>No linked campaign players found yet.</p>
+        ) : targetMode === 'selected' && (
           <div style={playerGridStyle} data-testid="group-check-player-selector">
             {party.map(player => (
-              <button key={player.id} type="button" onClick={() => togglePlayer(player.id)} style={playerPillStyle(selectedPlayerIds.includes(player.id))}>
+              <button key={player.id} type="button" aria-pressed={selectedPlayerIds.includes(player.id)} onClick={() => togglePlayer(player.id)} style={playerPillStyle(selectedPlayerIds.includes(player.id))}>
                 {selectedPlayerIds.includes(player.id) && <CheckCircle2 size={13} />}
                 <span>{player.name}</span>
               </button>
             ))}
-            {party.length === 0 && <p style={mutedStyle}>No linked campaign players found yet.</p>}
           </div>
         )}
       </div>
@@ -182,7 +182,7 @@ const bodyStyle = { display: 'grid', gap: 9 };
 const selectionStyle = { margin: 0, color: theme.soft, fontSize: 12, fontWeight: 700 };
 const checkGridStyle = { display: 'flex', flexWrap: 'wrap', gap: 6 };
 const checkButtonStyle = (active) => ({ minHeight: 44, fontSize: 13, fontWeight: active ? 900 : 700, border: `1px solid ${active ? theme.pink : theme.line}`, background: active ? 'rgba(var(--guild-h3-rgb),0.10)' : theme.card, color: theme.text, padding: '0 11px', cursor: 'pointer', fontFamily: fontStack, boxShadow: 'none' });
-// DC, targets and the queued count stay on one row at every width.
+// DC, targets and the selected count stay on one row at every width.
 const controlRowStyle = { display: 'grid', gridTemplateColumns: '72px minmax(0, 1fr) auto', gap: 7, alignItems: 'end' };
 const fieldStyle = { display: 'grid', gap: 4, color: theme.muted, fontSize: 10, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.08em' };
 const inputStyle = { minWidth: 0, minHeight: 44, background: theme.bg, color: theme.text, border: `1px solid ${theme.lineStrong}`, padding: '0 8px', outline: 'none', fontFamily: fontStack };

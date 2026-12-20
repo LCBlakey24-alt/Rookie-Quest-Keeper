@@ -340,7 +340,11 @@ export default function LiveSessionGridPage() {
         <section className="rqk-live-page__workspace" style={gridShellStyle}>
           <LiveSessionGridMode campaignId={campaignId} conditions={conditions} theme={theme} renderTool={renderTool} onOpenSingleTab={handleLiveToolOpen} onRollDice={rollQuickDice} onResumeCombat={resumeCombat} refreshKey={sessionRefreshKey} scenarios={scenarios} players={players} />
         </section>
-        <GroupCheckRequestPanel campaignId={campaignId} players={players} />
+        <GroupCheckRequestPanel
+          campaignId={campaignId}
+          players={players}
+          partyUnavailable={loadErrors.some(item => item.key === 'players' || item.key === 'campaign')}
+        />
 
         <DiceRollFlicker show={showDiceFlicker} rolls={diceRolls} label={diceLabel} modifier={diceModifier} total={diceTotal} animationValue={diceAnimationValue} isCrit={diceCrit} isFumble={diceFumble} theme="gm" onComplete={() => setShowDiceFlicker(false)} />
       </main>
