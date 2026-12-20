@@ -41,13 +41,14 @@ test('a staged image shares neither filename nor notes, including in local fallb
 test('only an explicit public caption is sent, with one outstanding request', async () => {
   let finish;
   apiClient.put.mockImplementationOnce((url, state) => new Promise(resolve => {
-    finish = () => resolve({ data: { ...state, campaign_id: 'c' } });
+    finish = () => resolve({ status: 200, data: { ...state, campaign_id: 'c' } });
   }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Player caption' }), { target: { value: '  City gate  ' } });
   fireEvent.click(send());
   expect(send()).toBeDisabled();
   expect(toast.success).not.toHaveBeenCalled();
   expect(apiClient.put).toHaveBeenCalledTimes(1);
+  expect(apiClient.put.mock.calls[0][2]).toEqual({ rqkExpectedAuthScope: 'user:fixture-gm' });
   const state = apiClient.put.mock.calls[0][1];
   expect(state.payload).toEqual({ image_url: image, display_target: 'standing-tv', caption: 'City gate', public_image_text: true });
   finish();
@@ -56,7 +57,7 @@ test('only an explicit public caption is sent, with one outstanding request', as
 });
 
 test('missing confirmation cannot be reported as a successful remote save', async () => {
-  apiClient.put.mockResolvedValueOnce({ data: null });
+  apiClient.put.mockResolvedValueOnce({ status: 200, data: null });
   fireEvent.click(send());
   await waitFor(() => expect(toast.warning).toHaveBeenCalled());
   expect(toast.success).not.toHaveBeenCalled();
