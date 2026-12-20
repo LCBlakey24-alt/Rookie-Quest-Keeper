@@ -13,14 +13,7 @@ import './LiveCampaignFinder.css';
  * tools already read once on load. Only the GM's own view changes.
  */
 export function handOffRecord(storage, campaignId, record) {
-  // Names are only for older records without IDs. A name fallback can
-  // otherwise select a different place before the requested ID is found.
-  if (record.kind === 'npc') {
-    persistLivePlayHandoff(storage, `gm.liveNpcSearch.${campaignId}`, record.id ? '' : record.name);
-    persistLivePlayHandoff(storage, `gm.liveNpcFocus.${campaignId}`, record.id || '');
-  } else if (record.kind === 'location') {
-    persistLivePlayHandoff(storage, `gm.liveLocationFocus.${campaignId}`, JSON.stringify(record.id ? { id: record.id } : { name: record.name }));
-  } else if (record.kind === 'quest' && record.id) {
+  if (record.kind === 'quest' && record.id) {
     persistLivePlayHandoff(storage, `gm.liveQuestFocus.${campaignId}`, record.id);
   }
   return FINDER_KINDS[record.kind]?.liveTool;
@@ -28,6 +21,9 @@ export function handOffRecord(storage, campaignId, record) {
 
 /** Options for the Live Play tool: open the selected record without persisting it. */
 export function toolOptionsFor(record) {
+  if (record.kind === 'npc' || record.kind === 'location') {
+    return { focus: record.id ? { id: record.id } : { name: record.name } };
+  }
   if (record.kind === 'handout' && record.id) return { handoutId: record.id };
   return record.kind === 'encounter' && record.id ? { encounterId: record.id } : {};
 }

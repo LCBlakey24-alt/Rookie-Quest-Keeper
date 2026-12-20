@@ -138,7 +138,9 @@ export default function LiveSessionGridMode({ campaignId, conditions, renderTool
 
   const selectTool = (toolId, options = {}) => {
     setActiveTool(toolId);
-    setFinderTarget(options.fromFinder ? { campaignId, handoutId: options.handoutId } : null);
+    setFinderTarget(options.fromFinder || options.focus
+      ? { campaignId, handoutId: options.handoutId, focus: options.focus }
+      : null);
     if (toolId !== 'overview') {
       setRecentTools(prev => [toolId, ...prev.filter(id => id !== toolId)].slice(0, 4));
     }
@@ -243,6 +245,9 @@ export default function LiveSessionGridMode({ campaignId, conditions, renderTool
                // Explicit handoff: a hidden/closed phone drawer has no DOM button
                // that an unrelated tool can safely click to open an encounter.
                openNotes: () => selectTool('notes'),
+               focus: finderTarget?.campaignId === campaignId ? finderTarget.focus : undefined,
+               openLocation: focus => selectTool('maps', { focus }),
+               openRoster: location => selectTool('npcs', { focus: { location } }),
                openEncounterReview: (encounterId = '') => selectTool('combat', { encounterId }),
              }) || <EmptyTool title={liveToolLabel(activeTool)} />
           )}

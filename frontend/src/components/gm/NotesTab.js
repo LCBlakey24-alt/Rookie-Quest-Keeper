@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Check, FileText, Send, Swords, X } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
 import NoteSharing from './NoteSharing';
-import { persistLivePlayHandoff } from '@/lib/livePlayHandoffs';
 
-export default function NotesTab({ theme = {}, campaignId, composer, sessionNotes = [], sharing, notesUnavailable }) {
+export default function NotesTab({ theme = {}, campaignId, composer, sessionNotes = [], sharing, notesUnavailable, openEncounterReview }) {
   const notes = sessionNotes.filter(note => typeof note?.id === 'string' && note.id.trim() && typeof note.content === 'string'
     && (!note.campaign_id || note.campaign_id === campaignId));
   const incomplete = notesUnavailable || notes.length !== sessionNotes.length;
@@ -21,31 +20,9 @@ export default function NotesTab({ theme = {}, campaignId, composer, sessionNote
   const panelBg = theme?.bg?.panel || '#2f2f2f';
   const inputBg = theme?.bg?.primary || '#242424';
 
-  useEffect(() => {
-    try {
-      const key = `gm.liveNotePrefill.${campaignId}`;
-      const prefill = localStorage.getItem(key) || '';
-      if (prefill && setQuickNote) {
-        setQuickNote(prev => String(prev || '').trim() ? `${prev}\n${prefill}` : prefill);
-        localStorage.removeItem(key);
-      }
-    } catch { /* ignore */ }
-  }, [campaignId, setQuickNote]);
-
-  const openSuggestedEncounter = (suggestion) => {
-    const encounterId = suggestion?.suggested_encounter_id;
-    if (!encounterId) return false;
-    if (!persistLivePlayHandoff(localStorage, `gm.questEncounter.${campaignId}`, encounterId)) {
-      toast.error('Could not prepare the linked encounter');
-      return false;
-    }
-    if (typeof document === 'undefined') return false;
-    const combatButton = document.querySelector('[data-testid="live-tool-combat"]');
-    if (!combatButton?.click) {
-      toast.error('Encounter Review is unavailable right now');
-      return false;
-    }
-    combatButton.click();
+  const openSuggestedEncounter = suggestion => {
+    if (!openEncounterReview || !suggestion?.suggested_encounter_id) return false;
+    openEncounterReview(suggestion.suggested_encounter_id);
     return true;
   };
 

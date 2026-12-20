@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Flag, FileText, Grid, Map, MapPin, Search, Undo2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
-import { persistLivePlayHandoff } from '@/lib/livePlayHandoffs';
 
 const rq = {
   bg: 'var(--rq-bg-main)', panel: 'var(--rq-bg-panel)', card: 'var(--rq-card)', red: 'var(--rq-accent-primary)',
@@ -22,12 +21,13 @@ export function visitedLocationIds(events) {
     .map(event => event.related_location_id));
 }
 
-export default function LiveMapsPanel({ campaignId }) {
+export default function LiveMapsPanel({ campaignId, focus, onOpenRoster, onNote }) {
   const [locations, setLocations] = useState([]);
   const [maps, setMaps] = useState([]);
   const [search, setSearch] = useState('');
   const [expandedLocationId, setExpandedLocationId] = useState('');
   const [focusedLocation, setFocusedLocation] = useState(null);
+  const [missingFocus, setMissingFocus] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadErrors, setLoadErrors] = useState([]);
   // "Mark visited" adds a timeline entry the players can see, so it is
@@ -93,8 +93,13 @@ export default function LiveMapsPanel({ campaignId }) {
 
   useEffect(() => {
     if (!campaignId) return;
+    let active = true;
     const load = async () => {
       setLoading(true);
+      setSearch('');
+      setExpandedLocationId('');
+      setFocusedLocation(null);
+      setMissingFocus(false);
       setLoadErrors([]);
       setLocations([]);
       setMaps([]);
@@ -103,36 +108,46 @@ export default function LiveMapsPanel({ campaignId }) {
           apiClient.get(`/campaigns/${campaignId}/locations`),
           apiClient.get(`/campaigns/${campaignId}/maps`),
         ]);
+        if (!active) return;
         const errors = [];
-        const loadedLocations = locationResult.status === 'fulfilled' ? safeArray(locationResult.value.data) : [];
-        const loadedMaps = mapResult.status === 'fulfilled' ? safeArray(mapResult.value.data) : [];
-        if (locationResult.status === 'rejected') errors.push('Locations could not be loaded');
-        if (mapResult.status === 'rejected') errors.push('Battle maps could not be loaded');
+        const records = (result, label) => {
+          const rows = result.value?.data;
+          if (Array.isArray(rows) && rows.every(row => row?.id && (!row.campaign_id || row.campaign_id === campaignId))) return rows;
+          errors.push(label + ' could not be loaded');
+          return [];
+        };
+        const loadedLocations = records(locationResult, 'Locations');
+        const loadedMaps = records(mapResult, 'Battle maps');
         setLocations(loadedLocations);
         setMaps(loadedMaps);
         setLoadErrors(errors);
         if (errors.length) toast.error(errors.join(' · '));
 
-        try {
-          const raw = localStorage.getItem(`gm.liveLocationFocus.${campaignId}`);
-          if (raw) {
-            const focus = JSON.parse(raw);
-            localStorage.removeItem(`gm.liveLocationFocus.${campaignId}`);
-            const match = loadedLocations.find(item => (focus.id && item.id === focus.id) || (focus.name && norm(item.name) === norm(focus.name)));
-            if (match) {
-              setFocusedLocation(match);
-              setExpandedLocationId(match.id);
-            } else if (focus.name) {
-              setSearch(focus.name);
-            }
+        if (focus?.id) {
+          const match = loadedLocations.find(item => item.id === focus.id);
+          if (match) {
+            setFocusedLocation(match);
+            setExpandedLocationId(match.id);
+          } else if (Array.isArray(locationResult.value?.data)) {
+            setMissingFocus(true);
           }
-        } catch { /* focus handoff is best effort */ }
+        } else if (focus?.name) {
+          // Older links only have a name. Let the GM choose between duplicates.
+          const matches = loadedLocations.filter(item => norm(item.name) === norm(focus.name));
+          if (matches.length === 1) {
+            setFocusedLocation(matches[0]);
+            setExpandedLocationId(matches[0].id);
+          } else {
+            setSearch(focus.name);
+          }
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     load();
-  }, [campaignId]);
+    return () => { active = false; };
+  }, [campaignId, focus]);
 
   const filteredLocations = useMemo(() => {
     const term = norm(search);
@@ -151,32 +166,6 @@ export default function LiveMapsPanel({ campaignId }) {
     return maps.filter(item => [item.name, item.description].some(value => norm(value).includes(term)));
   }, [maps, search]);
 
-  const openLiveTool = (testId, unavailableMessage) => {
-    const button = document.querySelector(`[data-testid="${testId}"]`);
-    if (!button?.click) {
-      toast.error(unavailableMessage);
-      return false;
-    }
-    button.click();
-    return true;
-  };
-
-  const quickNote = location => {
-    if (!persistLivePlayHandoff(localStorage, `gm.liveNotePrefill.${campaignId}`, `${location.name}: `)) {
-      toast.error('Could not prepare the location note');
-      return;
-    }
-    openLiveTool('live-tool-notes', 'Live Notes is unavailable right now');
-  };
-
-  const findNpcs = location => {
-    if (!persistLivePlayHandoff(localStorage, `gm.liveNpcSearch.${campaignId}`, location.name || '')) {
-      toast.error('Could not prepare the NPC search');
-      return;
-    }
-    openLiveTool('live-tool-npcs', 'Live NPCs is unavailable right now');
-  };
-
   if (loading) return <div style={emptyStyle}>Loading locations and maps…</div>;
 
   return (
@@ -187,7 +176,8 @@ export default function LiveMapsPanel({ campaignId }) {
           <span><strong>Some campaign data failed to load.</strong> {loadErrors.join(' · ')}. Empty lists below may be incomplete.</span>
         </div>
       )}
-      <label style={searchStyle}><Search size={15} /><input value={search} onChange={event => { setSearch(event.target.value); setFocusedLocation(null); }} placeholder="Find a location or battle map" style={searchInputStyle} /></label>
+      {missingFocus && <p role="status">The selected location is unavailable. Choose another from the list.</p>}
+      <label style={searchStyle}><Search size={15} /><input value={search} aria-label="Find a location or battle map" onChange={event => { setSearch(event.target.value); setFocusedLocation(null); setMissingFocus(false); }} placeholder="Find a location or battle map" style={searchInputStyle} /></label>
 
       <section style={sectionStyle}>
         <div style={sectionHeaderStyle}><span><MapPin size={14} /> Locations</span><strong>{filteredLocations.length}</strong></div>
@@ -210,8 +200,8 @@ export default function LiveMapsPanel({ campaignId }) {
                   <div style={bodyStyle}>
                     {(location.description || location.notes) && <div style={detailStyle}>{location.description || location.notes}</div>}
                     <div style={actionsStyle}>
-                      <button type="button" onClick={() => findNpcs(location)} style={actionStyle}><Users size={13} /> NPCs Here</button>
-                      <button type="button" onClick={() => quickNote(location)} style={actionStyle}><FileText size={13} /> Quick Note</button>
+                      <button type="button" disabled={!onOpenRoster} onClick={() => onOpenRoster({ id: location.id, name: location.name })} style={actionStyle}><Users size={13} /> NPCs Here</button>
+                      <button type="button" disabled={!onNote} onClick={() => onNote(`${location.name || 'Location'}: `)} style={actionStyle}><FileText size={13} /> Quick Note</button>
                       {!visited.has(location.id) && (
                         <button type="button" onClick={() => setConfirmVisitId(location.id)} style={actionStyle} data-testid={`mark-visited-${location.id}`} disabled={visitBusy}>
                           <Flag size={13} /> Mark Visited
@@ -274,7 +264,7 @@ const confirmStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', 
 const bodyStyle = { display: 'grid', gap: 6, padding: 7, borderTop: `1px solid ${rq.line}` };
 const detailStyle = { background: rq.bg, color: rq.soft, padding: 7, fontSize: 10, lineHeight: 1.4, maxHeight: 120, overflowY: 'auto' };
 const actionsStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))', gap: 4 };
-const actionStyle = { minHeight: 32, border: `1px solid ${rq.line}`, background: rq.bg, color: rq.text, padding: '0 7px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', fontSize: 9, fontWeight: 900 };
+const actionStyle = { minHeight: 44, border: `1px solid ${rq.line}`, background: rq.bg, color: rq.text, padding: '0 7px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', fontSize: 9, fontWeight: 900 };
 const detailsStyle = { background: rq.panel, border: `1px solid ${rq.line}` };
 const summaryStyle = { minHeight: 38, padding: '0 9px', display: 'flex', alignItems: 'center', gap: 6, color: rq.soft, cursor: 'pointer', listStyle: 'none', fontSize: 10, fontWeight: 900 };
 const countStyle = { marginLeft: 'auto', color: rq.muted, fontSize: 9 };
