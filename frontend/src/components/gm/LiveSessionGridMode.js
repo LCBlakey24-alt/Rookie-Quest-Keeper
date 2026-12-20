@@ -242,6 +242,7 @@ export default function LiveSessionGridMode({ campaignId, conditions, renderTool
                onShowAllHandouts: () => setFinderTarget({ campaignId }),
                // Explicit handoff: a hidden/closed phone drawer has no DOM button
                // that an unrelated tool can safely click to open an encounter.
+               openNotes: () => selectTool('notes'),
                openEncounterReview: (encounterId = '') => selectTool('combat', { encounterId }),
              }) || <EmptyTool title={liveToolLabel(activeTool)} />
           )}

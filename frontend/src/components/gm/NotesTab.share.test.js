@@ -13,7 +13,7 @@ jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }))
 const note = { id: 'note-1', content: 'Path through the marsh', campaign_id: 'camp' };
 function Workspace({ entry }) {
   const sharing = useNoteSharing('camp', campaignOwner());
-  return <NotesTab campaignId="camp" quickNote="" sessionNotes={[entry]} sharing={sharing} />;
+  return <NotesTab campaignId="camp" composer={{ draft: '', suggestions: [] }} sessionNotes={[entry]} sharing={sharing} />;
 }
 
 beforeEach(() => setAuthToken(['fixture', btoa(JSON.stringify({ sub: 'FixtureGM' })), 'fixture'].join('.')));
@@ -117,7 +117,7 @@ test('switching tools during a share does not discard the pending or confirmed s
   confirm();
   view.rerender(show(null));
   view.rerender(show());
-  expect(screen.getByRole('status')).toHaveTextContent('Sharing with players');
+  expect(screen.getByText('Sharing with players…')).toHaveAttribute('role', 'status');
   await act(async () => release({ status: 200, data: { synced_count: 1 } }));
   expect(screen.getByText('Shared with 1 player.')).toBeInTheDocument();
   expect(apiClient.post).toHaveBeenCalledTimes(1);
