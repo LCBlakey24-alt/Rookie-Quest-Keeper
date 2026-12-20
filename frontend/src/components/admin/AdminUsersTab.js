@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Download, RefreshCw, Search, Users as UsersIcon } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
+import useAdminCsv from './useAdminCsv';
 import './AdminUsersTab.css';
 
 const rq = {
@@ -35,7 +36,7 @@ export default function AdminUsersTab() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
-  const [exportingKind, setExportingKind] = useState('');
+  const { exportingKind, downloadCsv } = useAdminCsv();
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches);
 
   useEffect(() => {
@@ -62,27 +63,6 @@ export default function AdminUsersTab() {
   };
 
   useEffect(() => { loadUsers(); }, []);
-
-  const downloadCsv = async (kind) => {
-    try {
-      setExportingKind(kind);
-      const res = await apiClient.get(`/admin/export/${kind}.csv`, { responseType: 'blob' });
-      const blob = new Blob([res.data], { type: 'text/csv' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `rook-${kind}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-      toast.success(`Downloaded ${kind} CSV`);
-    } catch (err) {
-      toast.error(err?.response?.data?.detail || `Failed to export ${kind}`);
-    } finally {
-      setExportingKind('');
-    }
-  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
