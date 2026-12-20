@@ -4,11 +4,14 @@ Site-wide permissions come from the canonical admin identity check, never
 from a user-controlled role field or from being a campaign GM.
 """
 import asyncio
+import csv
+import io
 import importlib.util
 import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
@@ -75,6 +78,7 @@ def test_admin_summary_reports_real_role_and_safe_subscription_fields(monkeypatc
     assert "stripe_customer_id" not in str(result)
     assert "subscription" not in result
     assert fake_db.campaigns.queries == [{"dm_user_id": "owner"}]
+    assert fake_db.campaign_members.queries == [{"user_id": "owner", "status": {"$in": ["active", None]}}]
 
 
 def test_member_role_is_not_inferred_from_campaign_gm_status(monkeypatch):
@@ -114,7 +118,6 @@ def test_nonadmin_cannot_query_account_directory(monkeypatch):
 @pytest.mark.parametrize("target", ["fixture", "staff", "absent"])
 @pytest.mark.parametrize("staff", [True, False])
 def test_support_cannot_issue_member_sessions_or_look_up_targets(monkeypatch, target, staff):
-    from unittest.mock import AsyncMock
     from utils import auth
 
     verify = AsyncMock(return_value=None) if staff else AsyncMock(side_effect=HTTPException(status_code=403))
@@ -128,3 +131,82 @@ def test_support_cannot_issue_member_sessions_or_look_up_targets(monkeypatch, ta
     assert rejected.value.status_code == 403
     verify.assert_awaited_once_with(caller)
     lookup.assert_not_awaited()
+
+
+async def read_csv(response):
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.media_type == "text/csv"
+    text = "".join([line async for line in response.body_iterator])
+    return list(csv.DictReader(io.StringIO(text, newline="")))
+
+
+@pytest.mark.parametrize("endpoint", [module.admin_export_campaigns_csv, module.admin_export_users_csv])
+def test_nonstaff_cannot_start_a_download(monkeypatch, endpoint):
+    monkeypatch.setattr(module, "db", SimpleNamespace())
+    monkeypatch.setattr(module, "verify_admin", AsyncMock(side_effect=HTTPException(status_code=403)))
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(endpoint(username="player"))
+    assert error.value.status_code == 403
+
+
+def test_campaign_file_only_contains_own_fields_and_current_players(monkeypatch):
+    async def campaigns(query, fields):
+        assert query == {"dm_user_id": "staff"}
+        assert "world_setting_notes" not in fields and fields.get("name") == 1
+        yield {
+            "id": "mine", "dm_user_id": "staff", "name": 'Town, "Bridge"',
+            "world_setting": "custom", "world_setting_notes": "omit", "players": [],
+        }
+
+    verify = AsyncMock()
+    members = AsyncMock(return_value=["fixture", "second", None])
+    monkeypatch.setattr(module, "verify_admin", verify)
+    monkeypatch.setattr(module, "db", SimpleNamespace(
+        campaigns=SimpleNamespace(find=campaigns),
+        campaign_members=SimpleNamespace(distinct=members),
+    ))
+
+    async def run():
+        return await read_csv(await module.admin_export_campaigns_csv(username="staff"))
+
+    row, = asyncio.run(run())
+    verify.assert_awaited_once_with("staff")
+    members.assert_awaited_once_with("user_id", {"campaign_id": "mine", "status": {"$in": ["active", None]}})
+    assert row["player_count"] == "2"
+    assert row["name"] == 'Town, "Bridge"' and row["setting"] == "custom"
+    assert row["dm_user_id"] == "staff" and "omit" not in row.values()
+
+
+@pytest.mark.parametrize("text", [" =literal", "+text", " -text", "@name", "\ttext", "\rtext",
+                                  "\ntext", "\ufeff=Leading", "＝wide"])
+def test_download_treats_spreadsheet_controls_as_text(text):
+    from utils.admin_csv import admin_csv
+
+    async def rows():
+        yield {"message": text, "title": 'line 1\n"quoted", 2', "other": "omit"}
+
+    row, = asyncio.run(read_csv(admin_csv("test.csv", ("message", "title"), rows())))
+    assert row == {"message": "'" + text, "title": 'line 1\n"quoted", 2'}
+
+
+def test_feedback_export_uses_the_selected_category_and_excludes_other_fields(monkeypatch):
+    spec = importlib.util.spec_from_file_location("rqk_admin_feedback_tests", ROOT / "routes" / "admin_feedback.py")
+    feedback = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(feedback)
+    verify = AsyncMock()
+
+    async def records():
+        yield {"message": "=example", "extra": "omit"}
+
+    find = Mock(return_value=SimpleNamespace(sort=lambda *args: records()))
+    monkeypatch.setattr(feedback, "verify_admin", verify)
+    monkeypatch.setattr(feedback, "db", SimpleNamespace(improvement_feedback=SimpleNamespace(find=find)))
+
+    async def run():
+        return await read_csv(await feedback.admin_export_feedback_csv(kind="testing", username="staff"))
+
+    row, = asyncio.run(run())
+    verify.assert_awaited_once_with("staff")
+    assert find.call_args.args[0] == feedback.testing_note_query
+    assert row["message"] == "'=example" and "extra" not in row

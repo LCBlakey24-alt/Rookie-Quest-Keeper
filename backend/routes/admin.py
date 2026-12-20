@@ -9,6 +9,8 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from config import db
 from utils.auth import get_current_user
+from utils.admin_csv import admin_csv
+from utils.ruleset_sharing import ACTIVE_MEMBER_QUERY
 from utils.admin_identity import is_admin_username, require_admin
 from models import (
     Review, ReviewCreate, CustomCreature, CustomCreatureCreate,
@@ -75,6 +77,12 @@ async def verify_admin(username: str):
     await require_admin(username)
 
 
+_DIRECTORY_FIELDS = {
+    '_id': 0, 'username': 1, 'email': 1, 'created_at': 1, 'last_login_at': 1,
+    'subscription.tier': 1, 'subscription.subscription_status': 1,
+}
+
+
 async def _build_admin_user_summary(user: dict) -> dict:
     """Return safe user account information plus high-level usage counts."""
     username = user.get('username') or ''
@@ -82,7 +90,9 @@ async def _build_admin_user_summary(user: dict) -> dict:
 
     character_count = await db.player_characters.count_documents({'user_id': username})
     owned_campaign_count = await db.campaigns.count_documents({'dm_user_id': username})
-    joined_campaign_count = await db.campaign_members.count_documents({'username': username})
+    joined_campaign_count = await db.campaign_members.count_documents({
+        'user_id': username, 'status': ACTIVE_MEMBER_QUERY,
+    })
     feedback_count = await db.improvement_feedback.count_documents({'username': username})
     review_count = await db.reviews.count_documents({'username': username})
     subscription = user.get('subscription') if isinstance(user.get('subscription'), dict) else {}
@@ -115,7 +125,7 @@ async def admin_get_users(username: str = Depends(get_current_user)):
     await verify_admin(username)
     
     users = []
-    async for user in db.users.find({}, {'_id': 0, 'password_hash': 0}).sort('created_at', -1):
+    async for user in db.users.find({}, _DIRECTORY_FIELDS).sort('created_at', -1):
         users.append(await _build_admin_user_summary(user))
     
     return users
@@ -593,107 +603,40 @@ async def admin_impersonate_user(target_username: str, username: str = Depends(g
 
 # ==================== CSV EXPORT ====================
 
-def _csv_escape(value) -> str:
-    if value is None:
-        return ""
-    s = str(value)
-    if any(ch in s for ch in [',', '"', '\n', '\r']):
-        return '"' + s.replace('"', '""') + '"'
-    return s
-
-
 @router.get("/admin/export/users.csv")
 async def admin_export_users_csv(username: str = Depends(get_current_user)):
-    """Admin-only: stream a CSV of all users with safe usage counts."""
-    from fastapi.responses import StreamingResponse
+    """Export just the directory columns available to staff."""
     await verify_admin(username)
+    columns = ("username", "email", "created_at", "character_count", "owned_campaign_count",
+               "joined_campaign_count", "feedback_count", "review_count")
 
-    async def gen():
-        header = [
-            "username", "email", "created_at", "character_count",
-            "owned_campaign_count", "joined_campaign_count", "feedback_count", "review_count"
-        ]
-        yield ",".join(header) + "\n"
-        async for user in db.users.find({}, {'_id': 0, 'password_hash': 0}).sort('created_at', -1):
-            summary = await _build_admin_user_summary(user)
-            row = [
-                _csv_escape(summary.get('username')),
-                _csv_escape(summary.get('email')),
-                _csv_escape(summary.get('created_at')),
-                _csv_escape(summary.get('character_count')),
-                _csv_escape(summary.get('owned_campaign_count')),
-                _csv_escape(summary.get('joined_campaign_count')),
-                _csv_escape(summary.get('feedback_count')),
-                _csv_escape(summary.get('review_count')),
-            ]
-            yield ",".join(row) + "\n"
+    async def records():
+        async for user in db.users.find({}, _DIRECTORY_FIELDS).sort('created_at', -1):
+            yield await _build_admin_user_summary(user)
 
-    return StreamingResponse(
-        gen(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="rook-users.csv"'}
-    )
+    return admin_csv("rook-users.csv", columns, records())
 
 
 @router.get("/admin/export/campaigns.csv")
 async def admin_export_campaigns_csv(username: str = Depends(get_current_user)):
-    """Admin-only: stream a CSV of all campaigns."""
-    from fastapi.responses import StreamingResponse
+    """Staff see site totals in the dashboard. Campaign details belong to their own GM."""
     await verify_admin(username)
+    columns = ("id", "name", "dm_user_id", "system", "rules_edition", "setting",
+               "player_count", "created_at", "updated_at")
+    fields = {**dict.fromkeys(columns, 1), "world_setting": 1, "_id": 0}
 
-    async def gen():
-        header = ["id", "name", "dm_user_id", "system", "rules_edition",
-                  "setting", "player_count", "created_at", "updated_at"]
-        yield ",".join(header) + "\n"
-        async for c in db.campaigns.find({}, {'_id': 0}):
-            players = c.get('players') or []
-            row = [
-                _csv_escape(c.get('id')),
-                _csv_escape(c.get('name')),
-                _csv_escape(c.get('dm_user_id')),
-                _csv_escape(c.get('system')),
-                _csv_escape(c.get('rules_edition', '2024')),
-                _csv_escape(c.get('setting')),
-                _csv_escape(len(players) if isinstance(players, list) else 0),
-                _csv_escape(c.get('created_at')),
-                _csv_escape(c.get('updated_at')),
-            ]
-            yield ",".join(row) + "\n"
+    async def records():
+        async for campaign in db.campaigns.find({"dm_user_id": username}, fields):
+            campaign_id = campaign.get("id")
+            if not isinstance(campaign_id, str) or not campaign_id:
+                raise HTTPException(status_code=409, detail="Check the saved campaign before exporting.")
+            players = await db.campaign_members.distinct("user_id", {
+                "campaign_id": campaign_id, "status": ACTIVE_MEMBER_QUERY,
+            })
+            yield {
+                **campaign,
+                "setting": campaign.get("world_setting") or campaign.get("setting"),
+                "player_count": sum(bool(player) for player in players),
+            }
 
-    return StreamingResponse(
-        gen(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="rook-campaigns.csv"'}
-    )
-
-
-@router.get("/admin/export/feedback.csv")
-async def admin_export_feedback_csv(username: str = Depends(get_current_user)):
-    """Admin-only: stream a CSV of all feedback items."""
-    from fastapi.responses import StreamingResponse
-    await verify_admin(username)
-
-    async def gen():
-        header = ["id", "created_at", "username", "category", "area", "priority", "status", "page_path", "title", "message", "admin_notes"]
-        yield ",".join(header) + "\n"
-        async for item in db.improvement_feedback.find({}, {'_id': 0}).sort('created_at', -1):
-            row = [
-                _csv_escape(item.get('id')),
-                _csv_escape(item.get('created_at')),
-                _csv_escape(item.get('username')),
-                _csv_escape(item.get('category')),
-                _csv_escape(item.get('area')),
-                _csv_escape(item.get('priority')),
-                _csv_escape(item.get('status')),
-                _csv_escape(item.get('page_path')),
-                _csv_escape(item.get('title')),
-                _csv_escape(item.get('message')),
-                _csv_escape(item.get('admin_notes')),
-            ]
-            yield ",".join(row) + "\n"
-
-    return StreamingResponse(
-        gen(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="rook-feedback.csv"'}
-    )
+    return admin_csv("rook-campaigns.csv", columns, records())
