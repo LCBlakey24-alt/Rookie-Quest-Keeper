@@ -107,8 +107,13 @@ def normalise_range(raw_range: Any, fallback_index: int) -> str:
     return label[:120] if label else str(fallback_index)
 
 
+# Keep roll bounds representable by the browser. Long numeric labels must
+# not make a whole campaign collection unreadable.
+MAX_ROLL_FACE = 2**53 - 1
+
+
 def range_numbers(entry_range: Any) -> List[int]:
-    return [int(value) for value in re.findall(r"\d+", str(entry_range or ""))]
+    return [int(value) for value in re.findall(r"\d+", str(entry_range or "")) if len(value) <= 16]
 
 
 def entry_min(entry_range: Any) -> int:
@@ -122,7 +127,8 @@ def entry_max(entry_range: str) -> int:
 
 
 def has_numeric_range(entry_range: Any) -> bool:
-    return bool(re.match(r"^\d+(?:[–-]\d+)?$", str(entry_range or "").strip().replace(" ", "")))
+    value = str(entry_range or "").strip().replace(" ", "")
+    return bool(re.fullmatch(r"[0-9]{1,16}(?:[–-][0-9]{1,16})?", value))
 
 
 def roll_matches(entry_range: Any, roll: int) -> bool:
@@ -139,14 +145,17 @@ def normalise_die(raw_die: Any, entries: Optional[List[Dict[str, Any]]] = None) 
     if not all(has_numeric_range(entry.get("range")) for entry in clean_entries):
         return "reference"
 
-    row_sides = max(20, max(entry_max(entry["range"]) for entry in clean_entries))
+    row_sides = max(entry_max(entry["range"]) for entry in clean_entries)
     raw = str(raw_die or "").strip().lower().replace(" ", "")
     if raw == "reference":
         return "reference"
-    match = re.match(r"^d?(\d+)$", raw)
-    if match:
-        return f"d{max(row_sides, int(match.group(1)))}"
-    return f"d{row_sides}"
+    # Keep a declared die, including intentionally sparse tables. Older
+    # records without one can use the highest numbered outcome.
+    match = re.fullmatch(r"d?([0-9]+)", raw)
+    if match and len(match.group(1)) > 16:
+        return "reference"
+    sides = max(row_sides, int(match.group(1))) if match else row_sides
+    return f"d{sides}" if 2 <= sides <= MAX_ROLL_FACE else "reference"
 
 
 def clean_columns(columns: Optional[List[Any]]) -> List[str]:
@@ -248,30 +257,35 @@ async def find_campaign_table_or_404(campaign_id: str, table_id: str, *, player_
 
 def roll_campaign_table(table: Dict[str, Any]) -> Dict[str, Any]:
     entries = table.get("entries") or []
-    if not entries or table.get("die") == "reference" or not all(has_numeric_range(entry.get("range")) for entry in entries):
+    die = normalise_die(table.get("die"), entries)
+    if not entries or die == "reference":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reference tables cannot be rolled")
+    sides = int(die[1:])
+    last = 0
+    for entry in sorted(entries, key=lambda row: entry_min(row["range"])):
+        if entry_min(entry["range"]) <= last:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Table ranges must start at 1 or higher and cannot overlap",
+            )
+        last = entry_max(entry["range"])
 
-    sides = max(20, max(entry_max(entry["range"]) for entry in entries))
-    die_match = re.match(r"^d(\d+)$", str(table.get("die") or "").strip().lower())
-    if die_match:
-        sides = max(sides, int(die_match.group(1)))
-
-    for _ in range(20):
-        roll = random.randint(1, sides)
-        result = next((entry for entry in entries if roll_matches(entry.get("range"), roll)), None)
-        if result:
-            return {"roll": roll, "result": result}
-
-    result = random.choice(entries)
-    fallback_numbers = range_numbers(result.get("range"))
-    return {"roll": fallback_numbers[0] if fallback_numbers else 1, "result": result}
+    # Preserve the actual outcome even when the GM left a gap.
+    roll = random.randint(1, sides)
+    result = next((entry for entry in entries if roll_matches(entry["range"], roll)), None)
+    if not result:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Rolled {roll} on {die}, but no table row covers that result.",
+        )
+    return {"roll": roll, "result": result}
 
 
 class CampaignTableCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     category: str = "general"
     description: str = ""
-    die: str = "d20"
+    die: str = ""
     columns: List[str] = []
     entries: List[Any] = []
     is_player_safe: bool = False
