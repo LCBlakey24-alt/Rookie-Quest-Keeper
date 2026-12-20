@@ -6,7 +6,8 @@ import { GM_REFERENCE_PACK_TABLES_BY_EDITION } from '@/data/gmReferenceTablesByE
 import DiceRollFlicker from '@/components/DiceRollFlicker';
 import { dieForTable, parseRollTableDie, parseRollTableRange, resolveRollTableResult } from '@/data/rollTableRules';
 import { tableDraftStore, tableOwner, useTableOwner, validTable } from './tableDrafts';
-import { createDisplayState, isOfflineResponse, publishCampaignDisplayState } from '@/lib/liveDisplayBus';
+import { isOfflineResponse } from '@/lib/liveDisplayBus';
+import useDisplaySend from './useDisplaySend';
 
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 const theme = {
@@ -345,16 +346,16 @@ function cleanCopyName(name) {
   return String(name || '').replace(/^\d{4}\s+—\s+/, '').trim();
 }
 
-function RowActions({ onCopy, onSend, allowDisplay }) {
+function RowActions({ onCopy, onSend, allowDisplay, sendDisabled }) {
   return (
     <span style={rowActionStyle}>
       <button type="button" onClick={onCopy} style={rowActionButtonStyle}><Copy size={12} /> Copy</button>
-      {allowDisplay && <button type="button" onClick={onSend} style={rowActionButtonStyle}><Send size={12} /> TV</button>}
+      {allowDisplay && <button type="button" onClick={onSend} title="Show this row on Player Display" disabled={sendDisabled} style={rowActionButtonStyle}><Send size={12} /> TV</button>}
     </span>
   );
 }
 
-function StructuredEntries({ table, entries, activeIsRollable, allowDisplay, onCopyRow, onSendRow }) {
+function StructuredEntries({ table, entries, activeIsRollable, allowDisplay, sendDisabled, onCopyRow, onSendRow }) {
   const columns = columnsForTable(table, entries);
   const canRenderColumns = columns.length > 1 && entries.some(entry => entry?.cells);
   if (!canRenderColumns) {
@@ -362,9 +363,9 @@ function StructuredEntries({ table, entries, activeIsRollable, allowDisplay, onC
       <div style={entriesListStyle}>
         {entries.map((entry, index) => (
           <article key={`${entry.range}-${index}`} style={entryRowStyle}>
-            <strong>{entry.range}</strong>
-            <span>{entry.text}</span>
-            <RowActions allowDisplay={allowDisplay} onCopy={() => onCopyRow(entry)} onSend={() => onSendRow(entry)} />
+            <strong style={rangeStyle}>{entry.range}</strong>
+            <span style={rowTextStyle}>{entry.text}</span>
+            <RowActions allowDisplay={allowDisplay} sendDisabled={sendDisabled} onCopy={() => onCopyRow(entry)} onSend={() => onSendRow(entry)} />
           </article>
         ))}
       </div>
@@ -378,7 +379,7 @@ function StructuredEntries({ table, entries, activeIsRollable, allowDisplay, onC
           {entries.map((entry, index) => (
             <tr key={`${entry.range}-${index}`}>
               {columns.map((column, columnIndex) => <td key={column} style={columnIndex === 0 ? tableFirstCellStyle : tableCellStyle}>{entry.cells?.[column] ?? (columnIndex === 0 ? entry.range : '—')}</td>)}
-              <td style={tableCellStyle}><RowActions allowDisplay={allowDisplay} onCopy={() => onCopyRow(entry)} onSend={() => onSendRow(entry)} /></td>
+              <td style={tableCellStyle}><RowActions allowDisplay={allowDisplay} sendDisabled={sendDisabled} onCopy={() => onCopyRow(entry)} onSend={() => onSendRow(entry)} /></td>
             </tr>
           ))}
         </tbody>
@@ -545,6 +546,8 @@ function RollTableTools({
   campaignId, campaignTables, drafts, loadingTables, disabled, writing, write, remote, saveDrafts, current, remove,
   onSaveAsNote, allowDisplay = true, allowAddNote = true,
 }) {
+  const { sending, send } = useDisplaySend(campaignId);
+  const sendDisabled = !allowDisplay || disabled || sending || !campaignId;
   const [activeTableId, setActiveTableId] = useState('travel-d20');
   const [lastRoll, setLastRoll] = useState(null);
   const [pendingRoll, setPendingRoll] = useState(null);
@@ -740,15 +743,15 @@ function RollTableTools({
   const copyRowToClipboard = (entry) => copyText(rowCopyText(activeTable, entry));
 
   const sendRowToDisplay = (entry) => {
-    publishCampaignDisplayState(campaignId, createDisplayState('table-result', {
+    if (sendDisabled) return;
+    return send('table-result', {
       eyebrow: activeIsRollable ? 'Table Result' : 'Reference Lookup',
       title: activeTable.name,
       die: activeIsRollable ? activeTable.die : 'Lookup',
       roll: entry.range,
       result: entry.text,
       display_target: 'standing-tv',
-    }));
-    toast.success(activeIsRollable ? 'Table row sent to player display' : 'Reference lookup sent to player display');
+    }, activeIsRollable ? 'Table row saved to Player Display' : 'Reference lookup saved to Player Display');
   };
 
   const deleteCustomTable = tableId => write(async () => {
@@ -761,9 +764,15 @@ function RollTableTools({
 
   const resultText = lastRoll ? `${lastRoll.tableName}: ${lastRoll.die} rolled ${lastRoll.roll} — ${lastRoll.text}` : '';
   const sendResultToDisplay = () => {
-    if (!lastRoll) return;
-    publishCampaignDisplayState(campaignId, createDisplayState('table-result', { eyebrow: 'Table Roll', title: lastRoll.tableName, roll: lastRoll.roll, die: lastRoll.die, result: lastRoll.text, display_target: 'standing-tv' }));
-    toast.success('Table result sent to player display');
+    if (!lastRoll || sendDisabled) return;
+    return send('table-result', {
+      eyebrow: 'Table Roll',
+      title: lastRoll.tableName,
+      roll: lastRoll.roll,
+      die: lastRoll.die,
+      result: lastRoll.text,
+      display_target: 'standing-tv',
+    }, 'Table result saved to Player Display');
   };
 
   return (
@@ -827,14 +836,14 @@ function RollTableTools({
 
           {activeIsRollable ? <button type="button" onClick={() => rollTable(activeTable)} disabled={Boolean(pendingRoll)} style={rollButtonStyle}><Dice6 size={22} /> Roll {activeTable.die || 'd20'}</button> : <div style={referenceOnlyStyle}>Reference only — use this table for quick lookup during prep or live play. Use Copy or TV on a row to share one lookup cleanly.</div>}
 
-          {lastRoll && lastRoll.tableId === activeTable.id ? <section role="status" style={resultStyle}><p style={resultMetaStyle}>{lastRoll.tableName} · {lastRoll.die} result</p><strong style={rollNumberStyle}>{lastRoll.roll}</strong><p style={resultTextStyle}>{lastRoll.text}</p><div style={buttonRowStyle}><button type="button" onClick={() => copyText(resultText)} style={secondaryButtonStyle}><Copy size={14} /> Copy</button>{allowAddNote && onSaveAsNote && <button type="button" onClick={() => onSaveAsNote(resultText)} style={secondaryButtonStyle}>Add to Notes</button>}{allowDisplay && <button type="button" onClick={sendResultToDisplay} style={primaryButtonStyle}><Send size={14} /> Send to TV</button>}</div></section> : activeIsRollable ? <section style={emptyResultStyle}><p>Roll this table when you need a live result. It stays private until you copy, save, or send it to the player display.</p></section> : null}
+          {lastRoll && lastRoll.tableId === activeTable.id ? <section role="status" style={resultStyle}><p style={resultMetaStyle}>{lastRoll.tableName} · {lastRoll.die} result</p><strong style={rollNumberStyle}>{lastRoll.roll}</strong><p style={resultTextStyle}>{lastRoll.text}</p><div style={buttonRowStyle}><button type="button" onClick={() => copyText(resultText)} style={secondaryButtonStyle}><Copy size={14} /> Copy</button>{allowAddNote && onSaveAsNote && <button type="button" onClick={() => onSaveAsNote(resultText)} style={secondaryButtonStyle}>Add to Notes</button>}{allowDisplay && <button type="button" onClick={sendResultToDisplay} disabled={sendDisabled} style={primaryButtonStyle}><Send size={14} /> Send to TV</button>}</div></section> : activeIsRollable ? <section style={emptyResultStyle}><p>Roll this table when you need a live result. It stays private until you copy, save, or send it to the player display.</p></section> : null}
 
           <section style={entriesStyle}>
             <div style={entriesHeaderStyle}>
               <strong>{filteredActiveEntries.length} of {activeEntries.length} rows</strong>
               <label style={rowSearchBoxStyle}><Search size={13} /><input value={rowSearch} onChange={(event) => setRowSearch(event.target.value)} placeholder="Search rows: rapier, vex, healing..." style={rowSearchInputStyle} /></label>
             </div>
-            <StructuredEntries table={activeTable} entries={filteredActiveEntries} activeIsRollable={activeIsRollable} allowDisplay={allowDisplay} onCopyRow={copyRowToClipboard} onSendRow={sendRowToDisplay} />
+            <StructuredEntries table={activeTable} entries={filteredActiveEntries} activeIsRollable={activeIsRollable} allowDisplay={allowDisplay} sendDisabled={sendDisabled} onCopyRow={copyRowToClipboard} onSendRow={sendRowToDisplay} />
             {rowSearch && filteredActiveEntries.length === 0 && <p style={mutedTextStyle}>No rows match “{rowSearch}”.</p>}
           </section>
         </main>
@@ -888,21 +897,24 @@ const searchInputStyle = { flex: 1, minWidth: 0, background: 'transparent', bord
 const rowSearchBoxStyle = { display: 'flex', alignItems: 'center', gap: 7, minHeight: 34, minWidth: 'min(100%, 320px)', background: theme.card, border: `1px solid ${theme.line}`, color: theme.muted, padding: '0 8px', textTransform: 'none', letterSpacing: 0 };
 const rowSearchInputStyle = { flex: 1, minWidth: 0, background: 'transparent', border: 0, outline: 'none', color: theme.text, fontFamily: fontStack, fontSize: 12 };
 const buttonRowStyle = { display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center' };
-const primaryButtonStyle = { minHeight: 34, border: `1px solid ${theme.pink}`, background: theme.card, color: theme.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 950, cursor: 'pointer', fontFamily: fontStack };
-const secondaryButtonStyle = { minHeight: 34, border: 0, background: theme.bg, color: theme.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
+const primaryButtonStyle = { minHeight: 44, border: `1px solid ${theme.pink}`, background: theme.card, color: theme.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 950, cursor: 'pointer', fontFamily: fontStack };
+const secondaryButtonStyle = { minHeight: 44, border: 0, background: theme.bg, color: theme.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
 const dangerButtonStyle = { minHeight: 32, border: 0, background: '#661111', color: theme.text, padding: '0 9px', display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
 const mutedTextStyle = { margin: 0, color: theme.muted, fontSize: 12 };
 const entriesStyle = { display: 'grid', gap: 8, background: theme.bg, border: `1px solid ${theme.line}`, padding: 10 };
 const entriesHeaderStyle = { display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', color: theme.muted, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.06em', flexWrap: 'wrap' };
 const entriesListStyle = { display: 'grid', gap: 5, maxHeight: 360, overflowY: 'auto' };
-const entryRowStyle = { display: 'grid', gridTemplateColumns: 'minmax(72px, 0.18fr) minmax(0, 1fr) auto', gap: 8, alignItems: 'start', background: theme.card, borderLeft: `1px solid ${theme.pink}`, padding: '7px 9px', color: theme.soft, fontSize: 12, lineHeight: 1.35 };
+// On a narrow panel, wrap the action pair underneath before squeezing the result.
+const rangeStyle = { flex: '0 0 3rem' };
+const rowTextStyle = { flex: '1 1 7rem', minWidth: 0 };
+const entryRowStyle = { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', overflowWrap: 'anywhere', background: theme.card, borderLeft: `1px solid ${theme.pink}`, padding: '7px 9px', color: theme.soft, fontSize: 12, lineHeight: 1.35 };
 const structuredTableWrapStyle = { overflowX: 'auto', maxHeight: 420, border: `1px solid ${theme.line}`, background: theme.card };
 const structuredTableStyle = { width: '100%', borderCollapse: 'collapse', minWidth: 720, fontSize: 12, color: theme.soft };
 const tableHeaderCellStyle = { position: 'sticky', top: 0, zIndex: 1, textAlign: 'left', background: theme.bg, color: theme.text, padding: '8px 9px', borderBottom: `1px solid ${theme.lineStrong}`, whiteSpace: 'nowrap', fontWeight: 950 };
 const tableCellStyle = { padding: '8px 9px', borderBottom: `1px solid ${theme.line}`, verticalAlign: 'top', lineHeight: 1.35 };
 const tableFirstCellStyle = { ...tableCellStyle, color: theme.text, fontWeight: 900, whiteSpace: 'nowrap' };
-const rowActionStyle = { display: 'inline-flex', gap: 5, justifyContent: 'flex-end', flexWrap: 'wrap' };
-const rowActionButtonStyle = { minHeight: 26, border: `1px solid ${theme.line}`, background: theme.bg, color: theme.text, padding: '0 7px', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
+const rowActionStyle = { display: 'inline-flex', marginInlineStart: 'auto', gap: 5, justifyContent: 'flex-end', flexWrap: 'wrap' };
+const rowActionButtonStyle = { minHeight: 44, minWidth: 44, justifyContent: 'center', border: `1px solid ${theme.line}`, background: theme.bg, color: theme.text, padding: '0 7px', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 900, cursor: 'pointer', fontFamily: fontStack };
 
 if (typeof document !== 'undefined' && !document.getElementById('live-roll-tables-panel-css')) {
   const style = document.createElement('style');

@@ -125,3 +125,56 @@ test('a custom die above the tray limit never shows a clamped face', async () =>
   expect(screen.queryByTestId('tray')).toBeNull();
   expect(toast.error).toHaveBeenCalledWith('Uncovered roll', { description: expect.stringMatching(/119 on d120/) });
 });
+
+test('shares one row after confirmation and stops double sends across the table', async () => {
+  await open();
+  let finish;
+  apiClient.put.mockImplementationOnce((path, scene) => new Promise(resolve => {
+    finish = () => resolve({ status: 200, data: { ...scene, campaign_id: 'one' } });
+  }));
+  const buttons = screen.getAllByRole('button', { name: 'TV' });
+  expect(buttons[0]).toHaveStyle({ minHeight: '44px', minWidth: '44px' });
+  fireEvent.click(buttons[0]);
+  expect(apiClient.put).toHaveBeenCalledWith('/campaigns/one/display-state', expect.objectContaining({
+    mode: 'table-result', payload: expect.objectContaining({ title: 'Wind', result: 'Still' }),
+  }), { rqkExpectedAuthScope: 'user:tablegm' });
+  expect(JSON.stringify(apiClient.put.mock.calls[0][1])).not.toContain('Gale');
+  expect(buttons[1]).toBeDisabled();
+  fireEvent.click(buttons[1]);
+  expect(apiClient.put).toHaveBeenCalledTimes(1);
+  expect(toast.success).not.toHaveBeenCalled();
+  await act(async () => { finish(); });
+  expect(toast.success).toHaveBeenCalledWith('Table row saved to Player Display', expect.any(Object));
+  expect(buttons[1]).toBeEnabled();
+});
+
+test('a failed result share is retryable with exactly the landed die and no automatic reroll', async () => {
+  await open();
+  jest.spyOn(Math, 'random').mockReturnValue(0.99);
+  click('Roll d4');
+  click('Land');
+  click('Close roll');
+  apiClient.put.mockRejectedValueOnce({ response: { status: 503 } });
+  await act(async () => { click('Send to TV'); });
+  expect(toast.warning).toHaveBeenCalledWith('Remote update not confirmed', expect.any(Object));
+  expect(toast.success).not.toHaveBeenCalled();
+  apiClient.put.mockImplementationOnce(async (path, scene) => ({
+    status: 200, data: { ...scene, campaign_id: 'one' },
+  }));
+  await act(async () => { click('Send to TV'); });
+  expect(apiClient.put).toHaveBeenCalledTimes(2);
+  for (const [, scene] of apiClient.put.mock.calls) {
+    expect(scene.payload).toMatchObject({ roll: 4, die: 'd4', result: 'Gale' });
+  }
+  expect(toast.success).toHaveBeenCalledWith('Table result saved to Player Display', expect.any(Object));
+});
+
+test('a successful HTTP response without a saved scene cannot confirm a reference lookup', async () => {
+  await open();
+  click(/Reference list/);
+  apiClient.put.mockResolvedValueOnce({ status: 200, data: {} });
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'TV' })[0]); });
+  expect(apiClient.put.mock.calls[0][1].payload).toMatchObject({ eyebrow: 'Reference Lookup', result: 'A' });
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(toast.warning).toHaveBeenCalledWith('Remote update not confirmed', expect.any(Object));
+});
