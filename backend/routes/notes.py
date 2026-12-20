@@ -8,7 +8,7 @@ from utils.auth import (
 from utils.character_campaign_link import ACTIVE_LINK_STATUSES
 from utils.helpers import get_campaign_context
 from models import (
-    InGameNote, InGameNoteCreate, SessionRecap, PlayerNote,
+    InGameNote, InGameNoteCreate, PlayerNote,
     PlayerNoteCreate, PlayerNoteUpdate, TimelineEvent, TimelineEventCreate, GMNoteSync
 )
 from typing import Any, Dict, Optional, List
@@ -32,7 +32,7 @@ def _source_boundary() -> str:
 
 
 async def _approved_campaign_characters(campaign_id: str, character_ids: Optional[List[str]] = None):
-    """Only active sheets may receive new notes or recaps, including legacy links."""
+    """Only active sheets may receive new notes, including legacy links."""
     query = {'campaign_id': campaign_id, 'campaign_join_status': {'$in': ACTIVE_LINK_STATUSES}}
     if character_ids is not None:
         query['id'] = {'$in': character_ids}
@@ -165,21 +165,13 @@ async def delete_ingame_note(campaign_id: str, note_id: str, username: str = Dep
 
 @router.post("/campaigns/{campaign_id}/session-recaps")
 async def generate_and_sync_session_recap(campaign_id: str, username: str = Depends(get_current_user)):
-    """
-    GM generates a session recap from notes and syncs it to all players in the campaign.
-    This reads ingame-notes, generates AI recap, and saves to all linked players.
-    """
+    """Draft for GM review. Sharing uses the existing, explicit note workflow."""
     await verify_campaign_ownership(campaign_id, username)
-    
-    # Get campaign details
-    campaign = await db.campaigns.find_one({'id': campaign_id}, {'_id': 0})
-    if not campaign:
-        raise HTTPException(status_code=404, detail="Campaign not found")
-    
+
     # Get all ingame notes
     notes = await db.ingame_notes.find(
-        {'campaign_id': campaign_id}, 
-        {'_id': 0}
+        {'campaign_id': campaign_id},
+        {'_id': 0, 'content': 1, 'session_date': 1, 'created_at': 1}
     ).sort('created_at', -1).to_list(100)
     
     if not notes:
@@ -214,7 +206,7 @@ Write the recap now:"""
         
         llm_chat = LlmChat(
             api_key=get_llm_api_key("openai"),
-            session_id=f"session-recap-{campaign_id}",
+            session_id=f"session-recap-{uuid.uuid4().hex}",
             system_message=(
                 "You are a creative fantasy storyteller who writes engaging session recaps for tabletop RPG groups.\n\n"
                 + _source_boundary()
@@ -224,53 +216,44 @@ Write the recap now:"""
         
         user_message = UserMessage(text=prompt)
         response = await llm_chat.send_message(user_message)
-        recap_content = response
-        
         await record_ai_usage(username)
+        if not isinstance(response, str) or not response.strip():
+            raise HTTPException(status_code=502, detail="No recap was returned. No players were contacted.")
         
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"AI recap generation failed: {e}")
+    except Exception:
+        logger.error("AI recap generation failed")
         raise HTTPException(status_code=500, detail="Failed to generate recap")
     
-    # Deliver only to approved campaign players. Pending/removed character
-    # links remain stored for safe approval/rejoin flows but do not receive
-    # campaign content.
-    player_characters = await _approved_campaign_characters(campaign_id)
-    player_user_ids = list({char['user_id'] for char in player_characters if char.get('user_id')})
-    
-    # Create session recap for each player
-    session_date = datetime.now(timezone.utc).isoformat()
-    recaps_created = 0
-    
-    for player_user_id in player_user_ids:
-        recap = SessionRecap(
-            campaign_id=campaign_id,
-            campaign_name=campaign.get('name', 'Unknown Campaign'),
-            user_id=player_user_id,
-            content=recap_content,
-            session_date=session_date,
-            created_by=username
-        )
-        await db.session_recaps.insert_one(recap.model_dump())
-        recaps_created += 1
-    
     return {
-        "message": f"Recap generated and synced to {recaps_created} players!",
-        "recap": recap_content,
-        "players_synced": recaps_created
+        "message": "Private draft. Review it and share the approved text from Notes.",
+        "recap": response.strip(),
+        "players_synced": 0,
     }
+
+
+async def _existing_campaign_ids(access):
+    """Exclude stale links to campaigns removed since delivery."""
+    if not access:
+        return []
+    campaigns = await db.campaigns.find(
+        {'id': {'$in': list(access)}}, {'_id': 0, 'id': 1},
+    ).to_list(None)
+    return [campaign['id'] for campaign in campaigns]
 
 
 @router.get("/player/session-recaps")
 async def get_player_session_recaps(username: str = Depends(get_current_user)):
-    """Get all session recaps shared with the current player"""
-    recaps = await db.session_recaps.find(
-        {'user_id': username},
-        {'_id': 0}
+    """Existing deliveries belong to this recipient in currently accessible campaigns."""
+    ids = await _existing_campaign_ids(await _timeline_access(username))
+    if not ids:
+        return []
+    return await db.session_recaps.find(
+        {'user_id': username, 'campaign_id': {'$in': ids}},
+        {'_id': 0, 'id': 1, 'campaign_id': 1, 'campaign_name': 1, 'content': 1,
+         'session_date': 1, 'created_at': 1, 'created_by': 1},
     ).sort('created_at', -1).to_list(100)
-    return recaps
 
 
 @router.get("/player/notes")
@@ -481,14 +464,11 @@ async def sync_gm_note_to_players(campaign_id: str, note_data: GMNoteSync, usern
 async def get_player_timeline(username: str = Depends(get_current_user)):
     """Get all timeline events from campaigns the player is part of"""
     access = await _timeline_access(username)
-    
-    if not access:
+    ids = await _existing_campaign_ids(access)
+    if not ids:
         return []
-
-    # Stale links must not keep a deleted campaign visible in the combined feed.
-    campaigns = await db.campaigns.find({'id': {'$in': list(access)}}, {'_id': 0, 'id': 1}).to_list(None)
     events = await db.timeline_events.find(
-        {'campaign_id': {'$in': [campaign['id'] for campaign in campaigns]}},
+        {'campaign_id': {'$in': ids}},
         {'_id': 0}
     ).sort('timestamp', -1).to_list(200)
     
