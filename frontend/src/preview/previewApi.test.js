@@ -58,7 +58,13 @@ test('new handouts stay private until shared, then read and saved state persists
   const api = createPreviewApi(storage);
   const handout = api.request('post', `/campaigns/${campaignId}/handouts`, { title: 'Shared clue', content: 'Sample clue' });
   expect(api.request('get', '/player/handouts').some(item => item.id === handout.id)).toBe(false);
-  api.request('post', `/campaigns/${campaignId}/handouts/${handout.id}/share`, { recipients: [PREVIEW_USER] });
+  const path = `/campaigns/${campaignId}/handouts/${handout.id}/share`;
+  expect(() => api.request('post', path, { recipients: ['other'] })).toThrow();
+  const share = { recipients: [PREVIEW_USER], expected_updated_at: handout.updated_at };
+  const receipt = api.request('post', path, share);
+  expect(receipt).toMatchObject({ shared_count: 1, shared_with: [PREVIEW_USER], updated_at: expect.any(String) });
+  expect(receipt.updated_at).not.toBe(handout.updated_at);
+  expect(() => api.request('post', path, share)).toThrow();
   api.request('patch', `/player/handouts/${handout.id}/read`);
   api.request('patch', `/player/handouts/${handout.id}/saved`, { saved: true });
   expect(createPreviewApi(storage).request('get', '/player/handouts')).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Shared clue', read: true, saved: true })]));

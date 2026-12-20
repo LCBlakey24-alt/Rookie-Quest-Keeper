@@ -1,7 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Edit3, Eye, FileText, Image as ImageIcon, Mail, Plus, Search, Send, Trash2, Upload, Volume2, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Edit3, FileText, Image as ImageIcon, Plus, Search, Trash2, Upload, Volume2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
+
+import GMHandoutAudience, { knownRecipients } from './GMHandoutAudience';
+import { useCampaignOwner } from './campaignOwner';
+import { useGMHandouts, GMHandoutStatus } from './useGMHandouts';
 
 const rq = {
   bg: 'var(--rq-bg-main)', panel: 'var(--rq-bg-panel)', card: 'var(--rq-card)',
@@ -17,36 +21,19 @@ const attachmentUrl = item => item?.attachment_url || item?.image_url || '';
 const attachmentType = item => item?.attachment_type || (item?.image_url ? 'image/upload' : '');
 
 export default function GMHandoutsWorkspace({ campaignId }) {
-  const [items, setItems] = useState([]);
-  const [recipients, setRecipients] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const owner = useCampaignOwner();
+  return <PrepHandouts key={JSON.stringify([owner, campaignId])} campaignId={campaignId} owner={owner} />;
+}
+
+function PrepHandouts({ campaignId, owner }) {
+  const workspace = useGMHandouts(campaignId, owner);
+  const { handouts: items, setHandouts: setItems, loading, loadError } = workspace;
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [expandedId, setExpandedId] = useState('');
   const [editor, setEditor] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
-  const [selectedRecipients, setSelectedRecipients] = useState({});
   const [saving, setSaving] = useState(false);
-  const [sharingId, setSharingId] = useState('');
-
-  const load = useCallback(async () => {
-    if (!campaignId) return;
-    setLoading(true);
-    try {
-      const [itemRes, recipientRes] = await Promise.all([
-        apiClient.get(`/campaigns/${campaignId}/handouts`),
-        apiClient.get(`/campaigns/${campaignId}/handout-recipients`).catch(() => ({ data: { recipients: [] } })),
-      ]);
-      setItems(Array.isArray(itemRes.data) ? itemRes.data : []);
-      setRecipients(Array.isArray(recipientRes.data?.recipients) ? recipientRes.data.recipients : []);
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not load handouts');
-    } finally {
-      setLoading(false);
-    }
-  }, [campaignId]);
-
-  useEffect(() => { load(); }, [load]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -100,34 +87,6 @@ export default function GMHandoutsWorkspace({ campaignId }) {
     }
   };
 
-  const reveal = async (item, selectedOnly = false) => {
-    const selected = selectedRecipients[item.id] || [];
-    if (selectedOnly && !selected.length) return;
-    setSharingId(item.id);
-    try {
-      await apiClient.post(`/campaigns/${campaignId}/handouts/${item.id}/share`, { recipients: selectedOnly ? selected : [] });
-      const revealedTo = selectedOnly ? selected : recipients.map(recipient => recipient.username);
-      setItems(prev => prev.map(entry => entry.id === item.id ? {
-        ...entry,
-        shared_with: Array.from(new Set([...(entry.shared_with || []), ...revealedTo])),
-        delivery_count: Math.max(Number(entry.delivery_count || 0), revealedTo.length),
-      } : entry));
-      toast.success(selectedOnly ? `Revealed to ${selected.length} player(s)` : 'Revealed to all players');
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not reveal handout');
-    } finally {
-      setSharingId('');
-    }
-  };
-
-  const toggleRecipient = (itemId, username) => {
-    setSelectedRecipients(prev => {
-      const set = new Set(prev[itemId] || []);
-      if (set.has(username)) set.delete(username); else set.add(username);
-      return { ...prev, [itemId]: [...set] };
-    });
-  };
-
   const handleFile = event => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -143,11 +102,14 @@ export default function GMHandoutsWorkspace({ campaignId }) {
     reader.readAsDataURL(file);
   };
 
+  if (loading || loadError) return <GMHandoutStatus workspace={workspace} />;
+
   return (
     <section data-testid="gm-handouts-tab" style={shellStyle}>
+      <GMHandoutStatus workspace={workspace} shown={visible.filter(item => item.id === expandedId).map(item => item.id)} />
       <div style={toolbarStyle}>
-        <label style={searchStyle}><Search size={14} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search handouts…" style={searchInputStyle} /></label>
-        <select value={filter} onChange={event => setFilter(event.target.value)} style={selectStyle}>
+        <label style={searchStyle}><Search size={14} /><input aria-label="Search handouts" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search handouts…" style={searchInputStyle} /></label>
+        <select aria-label="Handout category" value={filter} onChange={event => setFilter(event.target.value)} style={selectStyle}>
           <option value="all">All</option>{CATEGORIES.map(category => <option key={category} value={category}>{nice(category)}</option>)}
         </select>
         <button type="button" onClick={openCreate} style={primaryButtonStyle}><Plus size={14} /> New</button>
@@ -170,15 +132,14 @@ export default function GMHandoutsWorkspace({ campaignId }) {
         </section>
       )}
 
-      {loading ? <div style={emptyStyle}>Loading handouts…</div> : visible.length === 0 ? <div style={emptyStyle}>{items.length ? 'No matching handouts.' : 'No handouts yet.'}</div> : (
+      {visible.length === 0 ? <div style={emptyStyle}>{items.length ? 'No matching handouts.' : 'No handouts yet.'}</div> : (
         <div style={listStyle}>
           {visible.map(item => {
             const open = expandedId === item.id;
-            const known = item.delivery_status?.map(status => status.username) || item.shared_with || [];
-            const selected = selectedRecipients[item.id] || [];
+            const known = knownRecipients(item);
             return (
               <article key={item.id} style={cardStyle}>
-                <button type="button" onClick={() => setExpandedId(open ? '' : item.id)} style={cardToggleStyle}>
+                <button type="button" aria-expanded={open} onClick={() => setExpandedId(open ? '' : item.id)} style={cardToggleStyle}>
                   <span style={categoryStyle}>{nice(item.category || 'other')}</span>
                   <span style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
                     <strong style={titleStyle}>{item.title}</strong>
@@ -193,23 +154,11 @@ export default function GMHandoutsWorkspace({ campaignId }) {
                     {item.content && <p style={contentStyle}>{item.content}</p>}
                     <AttachmentPreview item={item} />
                     <div style={actionRowStyle}>
-                      <button type="button" onClick={() => openEdit(item)} style={smallButtonStyle}><Edit3 size={12} /> Edit</button>
-                      <button type="button" disabled={sharingId === item.id || !recipients.length} onClick={() => reveal(item, false)} style={revealButtonStyle}><Send size={12} /> Reveal all</button>
-                      <button type="button" onClick={() => remove(item)} style={deleteButtonStyle}><Trash2 size={12} /> Delete</button>
+                      <button type="button" disabled={Boolean(workspace.pending)} onClick={() => openEdit(item)} style={smallButtonStyle}><Edit3 size={12} /> Edit</button>
+                      <button type="button" disabled={Boolean(workspace.pending)} onClick={() => remove(item)} style={deleteButtonStyle}><Trash2 size={12} /> Delete</button>
                     </div>
 
-                    {recipients.length > 0 && (
-                      <section style={recipientSectionStyle}>
-                        <div style={recipientHeaderStyle}><strong><Eye size={13} /> Reveal to selected</strong><button type="button" disabled={!selected.length || sharingId === item.id} onClick={() => reveal(item, true)} style={primaryMiniStyle}>Reveal ({selected.length})</button></div>
-                        <div style={recipientGridStyle}>
-                          {recipients.map(recipient => {
-                            const username = recipient.username;
-                            const already = known.includes(username);
-                            return <label key={username} style={recipientChipStyle(already, selected.includes(username))}><input type="checkbox" checked={selected.includes(username)} onChange={() => toggleRecipient(item.id, username)} /><span>{recipient.character_name || recipient.display_name || username}</span>{already && <small>knows</small>}</label>;
-                          })}
-                        </div>
-                      </section>
-                    )}
+                    <GMHandoutAudience handout={item} workspace={workspace} editing={editor?.id === item.id} />
                   </div>
                 )}
               </article>
@@ -235,12 +184,12 @@ function AttachmentPreview({ item }) {
   return <img src={url} alt={name} style={imageStyle} />;
 }
 
-const shellStyle = { display: 'grid', gap: 8, minWidth: 0, color: rq.text, fontFamily: fontStack };
-const toolbarStyle = { display: 'grid', gridTemplateColumns: 'minmax(160px,1fr) minmax(110px,180px) auto', gap: 5 };
-const searchStyle = { minHeight: 38, display: 'flex', alignItems: 'center', gap: 6, background: rq.panel, border: `1px solid ${rq.line}`, padding: '0 8px', color: rq.muted, minWidth: 0 };
+const shellStyle = { overflowWrap: 'anywhere', gridTemplateColumns: 'minmax(0,1fr)', display: 'grid', gap: 8, minWidth: 0, color: rq.text, fontFamily: fontStack };
+const toolbarStyle = { display: 'flex', flexWrap: 'wrap', gap: 8 };
+const searchStyle = { flex: '2 1 160px', minHeight: 44, display: 'flex', alignItems: 'center', gap: 6, background: rq.panel, border: `1px solid ${rq.line}`, padding: '0 8px', color: rq.muted, minWidth: 0 };
 const searchInputStyle = { minWidth: 0, flex: 1, minHeight: 36, border: 0, outline: 0, background: 'transparent', color: rq.text, fontSize: 11 };
-const selectStyle = { minHeight: 38, background: rq.panel, border: `1px solid ${rq.line}`, color: rq.text, padding: '0 7px' };
-const primaryButtonStyle = { minHeight: 38, border: `1px solid ${rq.pink}`, background: rq.card, color: '#FFFFFF', padding: '0 10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', fontWeight: 950, whiteSpace: 'nowrap' };
+const selectStyle = { flex: '1 1 105px', minWidth: 0, minHeight: 44, background: rq.panel, border: `1px solid ${rq.line}`, color: rq.text, padding: '0 7px' };
+const primaryButtonStyle = { minHeight: 44, border: `1px solid ${rq.pink}`, background: rq.card, color: '#FFFFFF', padding: '0 10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', fontWeight: 950, whiteSpace: 'nowrap' };
 const secondaryButtonStyle = { minHeight: 36, border: `1px solid ${rq.line}`, background: rq.bg, color: rq.soft, padding: '0 9px', cursor: 'pointer', fontWeight: 850 };
 const editorStyle = { display: 'grid', gap: 7, background: rq.card, border: `1px solid ${rq.line}`, borderLeft: `1px solid ${rq.pink}`, padding: 8 };
 const editorHeaderStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 };
@@ -253,23 +202,17 @@ const uploadButtonStyle = { minHeight: 32, display: 'inline-flex', alignItems: '
 const shareToggleStyle = { display: 'inline-flex', alignItems: 'center', gap: 5, color: rq.muted, fontSize: 10 };
 const editorActionsStyle = { display: 'flex', justifyContent: 'flex-end', gap: 5 };
 const iconButtonStyle = { width: 30, height: 30, border: `1px solid ${rq.line}`, background: rq.bg, color: rq.soft, display: 'grid', placeItems: 'center', cursor: 'pointer' };
-const listStyle = { display: 'grid', gap: 4 };
-const cardStyle = { background: rq.card, border: `1px solid ${rq.line}`, borderLeft: `1px solid ${rq.pink}` };
+const listStyle = { minWidth: 0, display: 'grid', gap: 4 };
+const cardStyle = { minWidth: 0, background: rq.card, border: `1px solid ${rq.line}`, borderLeft: `1px solid ${rq.pink}` };
 const cardToggleStyle = { width: '100%', minHeight: 50, border: 0, background: 'transparent', color: rq.text, padding: 7, display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer' };
 const categoryStyle = { minWidth: 52, padding: '3px 5px', background: rq.bg, color: rq.muted, fontSize: 8, fontWeight: 950, textTransform: 'uppercase', textAlign: 'center' };
 const titleStyle = { display: 'block', fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 const metaStyle = { display: 'block', color: rq.muted, fontSize: 9, marginTop: 1 };
-const detailsStyle = { display: 'grid', gap: 7, padding: '0 8px 8px', borderTop: `1px solid ${rq.line}` };
+const detailsStyle = { gridTemplateColumns: 'minmax(0,1fr)', display: 'grid', gap: 7, padding: '0 8px 8px', borderTop: `1px solid ${rq.line}` };
 const contentStyle = { margin: '7px 0 0', color: rq.soft, fontSize: 11, lineHeight: 1.45, whiteSpace: 'pre-wrap' };
 const actionRowStyle = { display: 'flex', gap: 5, flexWrap: 'wrap' };
-const smallButtonStyle = { minHeight: 31, border: `1px solid ${rq.line}`, background: rq.bg, color: rq.soft, padding: '0 7px', display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 9, fontWeight: 850 };
-const revealButtonStyle = { ...smallButtonStyle, background: rq.card, color: '#FFFFFF', border: `1px solid ${rq.blue}` };
+const smallButtonStyle = { minHeight: 44, border: `1px solid ${rq.line}`, background: rq.bg, color: rq.soft, padding: '0 7px', display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 9, fontWeight: 850 };
 const deleteButtonStyle = { ...smallButtonStyle, color: '#FFFFFF', borderColor: rq.pink };
-const recipientSectionStyle = { display: 'grid', gap: 5, background: rq.panel, border: `1px solid ${rq.line}`, padding: 6 };
-const recipientHeaderStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 10 };
-const primaryMiniStyle = { minHeight: 28, border: `1px solid ${rq.pink}`, background: rq.card, color: '#FFFFFF', padding: '0 7px', fontSize: 9, fontWeight: 900, cursor: 'pointer' };
-const recipientGridStyle = { display: 'flex', gap: 4, flexWrap: 'wrap' };
-const recipientChipStyle = (known, selected) => ({ minHeight: 28, display: 'inline-flex', alignItems: 'center', gap: 4, background: known ? 'rgba(31,157,102,0.16)' : selected ? 'rgba(208,0,0,0.16)' : rq.bg, border: `1px solid ${known ? 'rgba(31,157,102,.45)' : selected ? 'rgba(208,0,0,.45)' : rq.line}`, color: rq.soft, padding: '0 6px', fontSize: 9, cursor: 'pointer' });
 const fileLinkStyle = { minHeight: 34, display: 'inline-flex', alignItems: 'center', gap: 5, color: rq.text, background: rq.bg, border: `1px solid ${rq.line}`, padding: '0 8px', fontSize: 10, textDecoration: 'none' };
 const imageStyle = { width: '100%', maxHeight: 260, objectFit: 'contain', background: rq.bg, border: `1px solid ${rq.line}` };
 const emptyStyle = { minHeight: 100, display: 'grid', placeItems: 'center', background: rq.panel, border: `1px solid ${rq.line}`, color: rq.muted, fontSize: 10 };
