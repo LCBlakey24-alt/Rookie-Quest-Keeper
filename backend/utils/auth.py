@@ -3,7 +3,7 @@ import re
 import jwt
 import bcrypt
 from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, Optional
+from typing import Any, Dict, NamedTuple, Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from config import (
@@ -95,7 +95,7 @@ def _session_matches_account(payload: Dict[str, Any], user: dict) -> bool:
     return int(payload['iat']) >= int(created.timestamp())
 
 
-async def authenticate_session_token(token: Optional[str]) -> Dict[str, Any]:
+async def _authenticated_record(token: Optional[str]) -> tuple[dict, dict]:
     """The one session check for every authenticated entry point.
 
     HTTP requests (via `get_current_user`) and the live campaign WebSocket
@@ -104,7 +104,7 @@ async def authenticate_session_token(token: Optional[str]) -> Dict[str, Any]:
     `verify_token` alone only proves the signature and expiry, which is why
     the WebSocket used to accept tokens the HTTP API had already retired.
 
-    Returns the decoded claims. Raises 401 with the same messages as before;
+    Returns the decoded claims and their account projection. Raises 401 with the same messages as before;
     the token itself never appears in an error.
     """
     if not token:
@@ -120,7 +120,7 @@ async def authenticate_session_token(token: Optional[str]) -> Dict[str, Any]:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
     user = await db.users.find_one(
         {'username': username},
-        {'_id': 0, 'id': 1, 'created_at': 1, 'session_identity_required': 1, 'token_version': 1},
+        {'_id': 1, 'id': 1, 'created_at': 1, 'session_identity_required': 1, 'token_version': 1},
     )
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
@@ -132,7 +132,29 @@ async def authenticate_session_token(token: Optional[str]) -> Dict[str, Any]:
         valid = False
     if not valid:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please sign in again.")
-    return payload
+    return payload, user
+
+
+class SessionAccount(NamedTuple):
+    username: str
+    owner_id: str
+    created_at: Any
+    requires_identity: bool
+
+
+async def authenticate_session_token(token: Optional[str]) -> Dict[str, Any]:
+    """Validate both HTTP and live session credentials against the current record."""
+    claims, _ = await _authenticated_record(token)
+    return claims
+
+
+async def get_session_account(credentials: HTTPAuthorizationCredentials = Depends(security)) -> SessionAccount:
+    """Return the identity checked with the token, without a second lookup by handle."""
+    claims, user = await _authenticated_record(getattr(credentials, 'credentials', None))
+    owner_id = user.get('id') or user.get('_id')
+    if not owner_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account unavailable")
+    return SessionAccount(claims['sub'], str(owner_id), user.get('created_at'), bool(user.get('session_identity_required')))
 
 
 async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> str:

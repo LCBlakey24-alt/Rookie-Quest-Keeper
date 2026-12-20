@@ -1,18 +1,34 @@
 # Privacy rights request handling — engineering runbook
 
-**Draft as of 14 November 2026. This is not a completed international compliance programme or legal advice.**
+**Engineering review, 20 December 2026.** The operator still needs qualified advice, a verified contact route and a private operating process before expanding the beta.
 
 ## Purpose
 Keeper users need a trustworthy way to request access, rectification, erasure, restriction, objection and portability. A request is **not** itself proof of identity, confirmation that an exemption applies, completed deletion, or fulfilment of any country-specific obligation.
 
 ## Intake and access safeguards
 - Signed-in account holders can submit typed requests in **Account Settings → Privacy rights requests**.
-- A request receives a unique reference, username derived from the authenticated JWT, category, optional minimal description and submission time. The app avoids asking for IDs, birthdays, addresses or passwords in the request form.
+- A request receives a reference, authenticated username, internal account identifier, category, optional description and submission time. The app avoids asking for IDs, birthdays, addresses or passwords in the request form.
 - Users may view **only their own** requests and public status messages through `GET /api/privacy/requests`.
 - A server-authorised administrator can access the queue at **Admin → Privacy Requests**, record internal notes and choose a review status. `require_admin` runs on every admin endpoint **before** any database read/write.
 - Public responses use an allowlist: internal notes, moderator identity and other requesters' information are excluded. Private GET/POST/PATCH responses set `Cache-Control: private, no-store`.
 - Creating a request is rate-limited to five per account per hour by the existing single-process limiter. This needs a shared store before multi-instance scaling.
 - No request automatically exports data, contacts third-party processors or deletes an account.
+
+## Account changes and private verification
+
+- Keeper resolves the account identifier from the same server record used to validate the session. The requester and staff API responses omit this identifier. A later account with the same display name cannot claim the earlier account's identified requests.
+- For an older request without an identifier, self-service history requires a matching account name, a registration before mandatory identity binding and a trustworthy registration time strictly earlier than submission. The most recent 100 matching names are checked. A missing item in this window never authorises disclosure. Use a verified private channel for any further history.
+- Preserve older or ambiguous items in the restricted queue. Verify the person independently of their current handle before any disclosure. If access may have crossed accounts, record the facts and start the incident workflow below. Never reassign records by name alone.
+- The admin API accepts the last reviewed `expected_updated_at` value, rejects stale changes with HTTP 409, retains omitted notes and preserves the first response timestamp. A stale client must refresh and review. Clients omitting the field cannot detect all outdated edits.
+- Run `python -m pytest -q tests/test_privacy_rights_requests.py` from `backend/`. These in-memory cases run in the default suite. Keep external service and real-user data out of fixtures.
+
+## Incident assessment
+
+The operator should keep a private chronology including the awareness time, affected systems, categories and approximate numbers of people and records, containment, likely consequences and mitigations. Preserve necessary evidence securely. Exclude personal content, credentials and working links from GitHub. Distinguish a reproducible software fault from evidence of actual access.
+
+For any applicable UK or EU GDPR processing, assess risk immediately. Where notification is required, notify the competent authority without undue delay and where feasible within 72 hours of awareness. Document any delay and supplement incomplete reports. If risk to people is high, consider applicable exceptions and communicate without undue delay in clear language. Keep the assessment and reasons even where notification is unnecessary. Check other applicable regulators and contractual deadlines with qualified support. Tracking a request or merging a patch does not complete incident handling.
+
+See the [ICO breach guide](https://ico.org.uk/for-organisations/report-a-breach/personal-data-breach/personal-data-breaches-a-guide/) and [EDPB breach guidance](https://www.edpb.europa.eu/sme/assess-the-risks/data-breaches_en).
 
 ## Manual operator workflow — REQUIRED
 1. Check the protected queue frequently; there is currently **no email notification or scheduled deadline monitor**. The operator must establish a reliable notification/triage workflow before opening worldwide registrations.
