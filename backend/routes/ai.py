@@ -7,6 +7,7 @@ from utils.auth import (
     get_campaign_rule_system
 )
 from utils.helpers import get_campaign_context
+from utils.player_views import public_party_characters
 from models import (
     UnseenServantRequest, UnseenServantResponse, AIGenerationRequest, AIGenerationResponse,
     RookChatRequest, RookFormFillRequest, RookFormFillResponse, SmartNoteParseRequest, SmartNoteParseResponse, EntityMention, TimeChange,
@@ -457,12 +458,15 @@ async def generate_ai_content(request: AIGenerationRequest, username: str = Depe
         system_context = ""
         world_context = ""
         edition_context = ""
-        if hasattr(request, 'campaign_id') and request.campaign_id:
-            await verify_campaign_membership(request.campaign_id, username)
-            campaign = await db.campaigns.find_one({'id': request.campaign_id})
-            if campaign:
-                system_context = f" for {campaign.get('system', '5e Compatible')} system"
-                edition_context = f"\n\nRULES EDITION:\n{edition_prompt_fragment(campaign)}"
+        if request.campaign_id:
+            campaign = await verify_campaign_membership(request.campaign_id, username)
+            system_context = f" for {campaign.get('system', '5e Compatible')} system"
+            edition_context = f"\n\nRULES EDITION:\n{edition_prompt_fragment(campaign)}"
+            if campaign.get('dm_user_id') != username:
+                # Membership permits rules help. Only the GM can supply saved
+                # prep, custom uploads or world notes to the provider.
+                world_context = f"\n\n{ai_source_boundary_fragment()}{edition_context}"
+            else:
                 saved_campaign_context = await get_campaign_context(request.campaign_id)
                 
                 # Build world setting context. Genre presets are tone labels only;
@@ -538,8 +542,8 @@ async def generate_ai_content(request: AIGenerationRequest, username: str = Depe
         )
     except HTTPException:
         raise
-    except Exception as e:
-        logger.exception("AI generation error")
+    except Exception:
+        logger.error("AI generation error")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="AI generation failed. Please try again.")
 
 def _extract_json_object(raw: str) -> Dict[str, Any]:
@@ -1033,17 +1037,17 @@ async def get_entity_token(
 
 @router.get("/ai/session-recaps/{campaign_id}")
 async def get_session_recaps(campaign_id: str, username: str = Depends(get_current_user)):
-    """Get all session recaps for a campaign"""
-    await verify_campaign_membership(campaign_id, username)
+    """The complete delivery list is GM-only. Players have a personal feed."""
+    await verify_campaign_ownership(campaign_id, username)
     recaps = await db.session_recaps.find(
         {'campaign_id': campaign_id},
         {'_id': 0}
-    ).sort('generated_at', -1).to_list(50)
+    ).sort('created_at', -1).to_list(50)
     return {"recaps": recaps}
 
 @router.post("/ai/session-outline/{campaign_id}")
 async def generate_session_outline(campaign_id: str, request: Dict[str, Any], username: str = Depends(get_current_user)):
-    """AI generates a session outline based on campaign context (notes, NPCs, locations, journal)."""
+    """AI generates a session outline based on campaign context (notes, NPCs and locations)."""
     await verify_campaign_ownership(campaign_id, username)
 
     can_use_ai = await check_ai_access(username, 'ai')
@@ -1061,13 +1065,11 @@ async def generate_session_outline(campaign_id: str, request: Dict[str, Any], us
     notes = await db.ingame_notes.find({'campaign_id': campaign_id}, {'_id': 0}).sort('created_at', -1).to_list(20)
     npcs = await db.npcs.find({'campaign_id': campaign_id}, {'_id': 0, 'name': 1, 'role': 1, 'description': 1}).to_list(30)
     locations = await db.locations.find({'campaign_id': campaign_id}, {'_id': 0, 'name': 1, 'description': 1, 'type': 1}).to_list(20)
-    journal = await db.player_journal.find({'campaign_id': campaign_id}, {'_id': 0}).sort('created_at', -1).to_list(10)
     saved_campaign_context = await get_campaign_context(campaign_id, limit=8)
 
     notes_text = "\n".join([f"- {n.get('title','')}: {n.get('content','')}" for n in notes[:10]]) or "No session notes yet."
     npcs_text = "\n".join([f"- {n.get('name','Unknown')}: {n.get('role','')}" for n in npcs[:15]]) or "No NPCs."
     locs_text = "\n".join([f"- {l.get('name','Unknown')} ({l.get('type','')})" for l in locations[:10]]) or "No locations."
-    journal_text = "\n".join([f"- {j.get('title','')}: {j.get('content','')[:200]}" for j in journal[:5]]) or "No journal entries."
 
     focus = request.get('focus', 'balanced')
     tone = request.get('tone', 'classic fantasy')
@@ -1094,9 +1096,6 @@ Active NPCs:
 
 Known Locations:
 {locs_text}
-
-Player Journal Highlights:
-{journal_text}
 
 Saved Campaign Context:
 {saved_campaign_context or "No additional saved campaign context."}
@@ -1154,8 +1153,8 @@ An ending hook to leave players eager for next session.
 
     except HTTPException:
         raise
-    except Exception as e:
-        logger.exception("Session outline generation failed")
+    except Exception:
+        logger.error("Session outline generation failed")
         raise HTTPException(status_code=500, detail="AI generation failed. Please try again.")
 
 
@@ -1325,12 +1324,14 @@ async def generate_session_replay(campaign_id: str, request: Dict[str, Any], use
         raise HTTPException(status_code=404, detail="Campaign not found")
 
     notes = await db.ingame_notes.find({'campaign_id': campaign_id}, {'_id': 0}).sort('created_at', -1).to_list(15)
-    journal = await db.player_journal.find({'campaign_id': campaign_id}, {'_id': 0}).sort('created_at', -1).to_list(10)
-    characters = await db.player_characters.find({'campaign_id': campaign_id}, {'_id': 0, 'name': 1, 'race': 1, 'class_name': 1, 'level': 1}).to_list(10)
+    characters = await public_party_characters(db, campaign_id, limit=10)
 
     notes_text = "\n".join([f"- {n.get('title','')}: {n.get('content','')}" for n in notes[:10]]) or "No notes."
-    journal_text = "\n".join([f"- {j.get('title','')}: {j.get('content','')[:300]}" for j in journal[:5]]) or "No journal."
-    chars_text = "\n".join([f"- {c.get('name','')}, Level {c.get('level',1)} {c.get('race','')} {c.get('class_name','')}" for c in characters]) or "No characters."
+    chars_text = "\n".join(
+        f"- {c.get('name') or c.get('character_name') or 'Unknown'}, "
+        f"Level {c.get('level', 1)} {c.get('class_name') or c.get('character_class') or ''}"
+        for c in characters
+    ) or "No characters."
 
     style = request.get('style', 'narrative')
     session_number = request.get('session_number', '')
@@ -1357,9 +1358,6 @@ Party Members:
 
 Session Notes:
 {notes_text}
-
-Player Journal Entries:
-{journal_text}
 
 Write a compelling session replay in Markdown. Include:
 1. **Opening Scene** — Set the stage with atmosphere and location
@@ -1396,8 +1394,8 @@ Make it feel like reading a fantasy novel chapter. Use character names and make 
 
     except HTTPException:
         raise
-    except Exception as e:
-        logger.exception("Session replay generation failed")
+    except Exception:
+        logger.error("Session replay generation failed")
         raise HTTPException(status_code=500, detail="AI generation failed. Please try again.")
 
 
