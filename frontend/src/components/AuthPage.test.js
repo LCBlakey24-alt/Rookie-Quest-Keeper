@@ -238,7 +238,8 @@ describe('AuthPage', () => {
   });
 
   test('submits login credentials and reports the authenticated user', async () => {
-    apiClient.post.mockResolvedValueOnce({ data: { token: 'keeper-token', username: 'Rook', is_admin: false } });
+    const data = { ...sessionData(), is_admin: false };
+    apiClient.post.mockResolvedValueOnce({ status: 200, data });
     const { onLogin } = renderAuthPage();
 
     fireEvent.change(screen.getByTestId('login-username'), { target: { value: ' player@example.com ' } });
@@ -250,11 +251,11 @@ describe('AuthPage', () => {
         username: 'player@example.com',
         email: 'player@example.com',
         password: disposablePassword,
-      });
+      }, { rqkSessionCurrent: expect.any(Function) });
     });
 
     expect(toast.success).toHaveBeenCalledWith('Welcome back!');
-    expect(onLogin).toHaveBeenCalledWith('keeper-token', 'Rook', false);
+    expect(onLogin).toHaveBeenCalledWith(data.token, 'Rook', false);
     expect(toast.info).toHaveBeenCalledWith('Add a recovery email', expect.objectContaining({ action: expect.objectContaining({ label: 'Account settings' }) }));
   });
 
@@ -269,6 +270,14 @@ describe('AuthPage', () => {
     fireEvent.change(screen.getByLabelText(/email/i, { selector: 'input' }), { target: { value: 'new@example.test' } });
     fireEvent.change(screen.getByLabelText(/^password/i, { selector: 'input' }), { target: { value: disposablePassword } });
     fireEvent.change(screen.getByLabelText(/confirm password/i, { selector: 'input' }), { target: { value: disposablePassword } });
+    const age = screen.getByTestId('register-adult-attestation');
+    expect(fireEvent.invalid(age)).toBe(false);
+    expect(age).toHaveFocus();
+    expect(age).toHaveAccessibleDescription(/tick the box/);
+    fireEvent.click(age);
+    expect(age).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(/tick the box/)).toBeNull();
+    fireEvent.click(age);
     fireEvent.submit(document.getElementById('rqk-auth-panel-register'));
     expect(apiClient.post).not.toHaveBeenCalledWith('/auth/register', expect.anything());
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/adults aged 18 or over/i));
@@ -288,7 +297,8 @@ describe('AuthPage', () => {
   });
 
   test('creates an account with email and password without a nickname', async () => {
-    apiClient.post.mockResolvedValueOnce({ data: { token: 'new-token', username: 'hero', email: 'hero@example.com' } });
+    const data = { ...sessionData('hero'), email: 'hero@example.com' };
+    apiClient.post.mockResolvedValueOnce({ status: 201, data });
     const { onLogin } = renderAuthPage();
     fireEvent.click(screen.getByRole('tab', { name: /create account/i }));
     fireEvent.change(screen.getByLabelText(/email/i, { selector: 'input' }), { target: { value: 'Hero@Example.com' } });
@@ -298,12 +308,12 @@ describe('AuthPage', () => {
     fireEvent.submit(document.getElementById('rqk-auth-panel-register'));
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/auth/register', {
       email: 'Hero@Example.com', password: disposablePassword, adult_self_attested: true,
-    }));
-    expect(onLogin).toHaveBeenCalledWith('new-token', 'hero', undefined);
+    }, { rqkSessionCurrent: expect.any(Function) }));
+    expect(onLogin).toHaveBeenCalledWith(data.token, 'hero', undefined);
   });
 
   test('keeps a sheet destination when switching auth tabs and signing in', async () => {
-    apiClient.post.mockResolvedValueOnce({ data: { token: 'keeper-token', username: 'Rook' } });
+    apiClient.post.mockResolvedValueOnce({ status: 200, data: sessionData() });
     render(<MemoryRouter initialEntries={[{
       pathname: '/auth', state: { from: { pathname: '/characters/hero-1', search: '?tab=spells', hash: '#prepared' } },
     }]}><AuthPage /><CurrentLocation /></MemoryRouter>);
@@ -322,5 +332,91 @@ describe('AuthPage', () => {
   test('preserves the Live Play combat handoff state', () => {
     const state = { campaignId: 'campaign-1', source: 'live-play' };
     expect(getSignInDestination({ pathname: '/combat', state })).toEqual({ to: '/combat', state });
+  });
+});
+
+const sessionData = (username = 'Rook', exp = Date.now() / 1000 + 300) => ({
+  username, token: ['fixture', btoa(JSON.stringify({ sub: username, exp })), 'fixture'].join('.'),
+});
+
+function submitLogin() {
+  fireEvent.change(screen.getByTestId('login-username'), { target: { value: 'Rook' } });
+  fireEvent.change(screen.getByTestId('login-password'), { target: { value: disposablePassword } });
+  fireEvent.submit(document.getElementById('rqk-auth-panel-login'));
+}
+
+describe('confirmed sign-in', () => {
+  beforeEach(() => { jest.clearAllMocks(); localStorage.clear(); });
+  afterEach(() => localStorage.clear());
+
+  test.each([
+    { status: 200, data: {} },
+    { status: 202, data: sessionData() },
+    { status: 200, rqkOffline: true, data: sessionData() },
+    { status: 200, headers: { 'x-rqk-offline-cache': '1' }, data: sessionData() },
+    { status: 200, data: { ...sessionData(), username: 'Other' } },
+    { status: 200, data: { ...sessionData(), token: 'incomplete' } },
+    { status: 200, data: sessionData('Rook', 1) },
+    { status: 200, data: sessionData('Rook', null) },
+  ])('does not open the workspace or announce an unconfirmed login %#', async reply => {
+    apiClient.post.mockResolvedValueOnce(reply);
+    const { onLogin } = renderAuthPage();
+    await act(async () => submitLogin());
+    expect(onLogin).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/confirm/i));
+    expect(screen.getByTestId('login-btn')).toBeEnabled();
+  });
+
+  test('a late login cannot replace another tab’s session or announce success', async () => {
+    let finish;
+    apiClient.post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const { onLogin } = renderAuthPage();
+    submitLogin();
+    fireEvent.submit(document.getElementById('rqk-auth-panel-login'));
+    const { rqkSessionCurrent } = apiClient.post.mock.calls[0][2];
+    expect(rqkSessionCurrent()).toBe(true);
+    const current = sessionData('Second');
+    localStorage.setItem('dm_token', current.token);
+    expect(rqkSessionCurrent()).toBe(false);
+    await act(async () => finish({ status: 200, data: sessionData() }));
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(onLogin).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(localStorage.getItem('dm_token') === current.token).toBe(true);
+  });
+
+  test('leaving the form cancels a late reply', async () => {
+    let finish;
+    apiClient.post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const { onLogin, unmount } = renderAuthPage();
+    submitLogin();
+    unmount();
+    await act(async () => finish({ status: 200, data: sessionData() }));
+    expect(onLogin).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  test('a registration without a 201 and a complete session is not confirmed', async () => {
+    apiClient.post.mockResolvedValueOnce({ status: 200, data: sessionData() });
+    const { onLogin } = renderAuthPage('/auth?mode=register');
+    fireEvent.change(screen.getByLabelText(/email/i, { selector: 'input' }), { target: { value: 'test@example.invalid' } });
+    for (const field of ['register-password', 'register-confirm-password']) {
+      fireEvent.change(document.getElementById(field), { target: { value: disposablePassword } });
+    }
+    fireEvent.click(screen.getByTestId('register-adult-attestation'));
+    await act(async () => fireEvent.submit(document.getElementById('rqk-auth-panel-register')));
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(onLogin).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/confirm/i));
+  });
+
+  test('removes obsolete staging secrets without touching other browser records', () => {
+    localStorage.setItem('rqk.stagingTestCredentials', freshValue());
+    localStorage.setItem('unrelated', 'keep');
+    renderAuthPage();
+    expect(localStorage.getItem('rqk.stagingTestCredentials') === null).toBe(true);
+    expect(localStorage.getItem('unrelated')).toBe('keep');
   });
 });

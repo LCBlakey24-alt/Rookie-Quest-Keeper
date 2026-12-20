@@ -1,11 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import apiClient from '@/lib/apiClient';
-import { AUTH_USERNAME_KEY, setAuthToken } from '@/lib/auth';
-import { getSignInDestination } from '@/components/auth/SignInRedirect';
-import { getErrorMessage } from '@/lib/errorMessage';
+import AdultDeclaration from '@/components/auth/AdultDeclaration';
 import '../AuthDemoAccess.css';
 
 const GOOGLE_CLIENT_ID = String(process.env.REACT_APP_GOOGLE_CLIENT_ID || '').trim();
@@ -15,115 +11,132 @@ function loadGoogleIdentityScript() {
   if (window.google?.accounts?.id) return Promise.resolve(window.google);
 
   return new Promise((resolve, reject) => {
-    let script = document.getElementById(GOOGLE_SCRIPT_ID);
-
-    const handleLoad = () => {
-      if (window.google?.accounts?.id) resolve(window.google);
-      else reject(new Error('Google Identity Services did not initialise'));
+    const existing = document.getElementById(GOOGLE_SCRIPT_ID);
+    const script = existing || document.createElement('script');
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      script.removeEventListener('load', handleLoad);
+      script.removeEventListener('error', handleError);
     };
-    const handleError = () => reject(new Error('Could not load Google Identity Services'));
-
-    if (!script) {
-      script = document.createElement('script');
+    const handleError = () => {
+      cleanup();
+      script.remove();
+      reject(new Error('Could not load Google Identity Services'));
+    };
+    const handleLoad = () => {
+      if (!window.google?.accounts?.id) return handleError();
+      cleanup();
+      resolve(window.google);
+    };
+    const timer = window.setTimeout(handleError, 12000);
+    script.addEventListener('load', handleLoad);
+    script.addEventListener('error', handleError);
+    if (!existing) {
       script.id = GOOGLE_SCRIPT_ID;
       script.src = 'https://accounts.google.com/gsi/client';
       script.async = true;
       script.defer = true;
       document.head.appendChild(script);
     }
-
-    script.addEventListener('load', handleLoad, { once: true });
-    script.addEventListener('error', handleError, { once: true });
   });
 }
 
-export default function ReadOnlyDemoAccess() {
+export default function ReadOnlyDemoAccess({ requestSignIn }) {
   const buttonRef = useRef(null);
-  const location = useLocation();
-  const navigate = useNavigate();
-  const destination = useMemo(
-    () => getSignInDestination(location.state?.from),
-    [location.state?.from],
-  );
-
+  const panel = useRef(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [pendingCredential, setPendingCredential] = useState('');
   const [rookieName, setRookieName] = useState('');
   const [adultSelfAttested, setAdultSelfAttested] = useState(false);
-  const [googleReady, setGoogleReady] = useState(false);
-
-  const completeGoogleLogin = useCallback((data) => {
-    if (!data?.token || !data?.username) throw new Error('Google sign-in returned an incomplete session');
-
-    localStorage.setItem(AUTH_USERNAME_KEY, data.username);
-    setAuthToken(data.token);
-    toast.success('Signed in with Google');
-    navigate(destination.to, { replace: true, state: destination.state });
-  }, [destination, navigate]);
+  const [googleState, setGoogleState] = useState('loading');
+  const [attempt, setAttempt] = useState(0);
 
   const exchangeGoogleCredential = useCallback(async (credential, username = '', adultConfirmed = false) => {
-    if (!credential) return;
-
+    const current = panel.current;
+    if (!current || current.busy || !credential) return;
+    const stillOpen = () => panel.current === current && current.details?.open !== false;
+    if (!stillOpen()) return;
+    current.busy = true;
     setGoogleLoading(true);
+    if (!username) setAdultSelfAttested(false);
     try {
       const payload = { credential };
-      if (username.trim()) {
-        payload.username = username.trim();
+      if (username) {
+        payload.username = username;
         payload.adult_self_attested = adultConfirmed;
       }
-
-      const response = await apiClient.post('/auth/google', payload);
-      if (response.data?.requires_username) {
+      const reply = await requestSignIn('google', payload, stillOpen);
+      if (stillOpen() && reply?.requires_username) {
         setAdultSelfAttested(false);
         setPendingCredential(credential);
-        setRookieName(response.data.suggested_username || '');
-        return;
+        setRookieName(reply.suggested_username);
       }
-
-      completeGoogleLogin(response.data);
-    } catch (error) {
-      toast.error(getErrorMessage(error, 'Google sign-in failed'));
     } finally {
-      setGoogleLoading(false);
+      current.busy = false;
+      if (stillOpen()) setGoogleLoading(false);
     }
-  }, [completeGoogleLogin]);
+  }, [requestSignIn]);
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID) return undefined;
-
-    let active = true;
+    const button = buttonRef.current;
+    if (!GOOGLE_CLIENT_ID || !button) return undefined;
+    const current = { details: button.closest('details'), busy: false };
+    panel.current = current;
+    let observer;
+    let lastWidth;
+    const failed = () => {
+      if (panel.current === current) setGoogleState('failed');
+    };
     loadGoogleIdentityScript()
       .then((google) => {
-        if (!active || !buttonRef.current) return;
-
+        if (panel.current !== current) return;
         google.accounts.id.initialize({
           client_id: GOOGLE_CLIENT_ID,
-          callback: ({ credential }) => exchangeGoogleCredential(credential),
+          callback: (reply) => {
+            if (panel.current === current) exchangeGoogleCredential(reply?.credential);
+          },
           auto_select: false,
           cancel_on_tap_outside: true,
         });
 
-        buttonRef.current.innerHTML = '';
-        google.accounts.id.renderButton(buttonRef.current, {
-          type: 'standard',
-          theme: 'outline',
-          size: 'large',
-          text: 'continue_with',
-          shape: 'pill',
-          logo_alignment: 'left',
-          width: 320,
-        });
-        setGoogleReady(true);
+        // Google renders a fixed-width iframe. Fit the space available
+        // after card padding, including after a phone changes orientation.
+        const render = () => {
+          if (panel.current !== current) return;
+          const width = Math.min(320, button.clientWidth || 240);
+          if (width === lastWidth) return;
+          lastWidth = width;
+          button.replaceChildren();
+          try {
+            google.accounts.id.renderButton(button, {
+              type: 'standard', theme: 'outline', size: 'large',
+              text: 'continue_with', shape: 'pill', logo_alignment: 'left', width,
+            });
+            setGoogleState('ready');
+          } catch { failed(); }
+        };
+        render();
+        if (typeof ResizeObserver === 'function') {
+          observer = new ResizeObserver(render);
+          observer.observe(button);
+        }
       })
-      .catch(() => {
-        if (active) setGoogleReady(false);
-      });
+      .catch(failed);
 
     return () => {
-      active = false;
+      panel.current = null;
+      observer?.disconnect();
       try { window.google?.accounts?.id?.cancel(); } catch {}
     };
-  }, [exchangeGoogleCredential]);
+  }, [attempt, exchangeGoogleCredential]);
+
+  const startOver = () => {
+    setPendingCredential('');
+    setRookieName('');
+    setAdultSelfAttested(false);
+    setGoogleState('loading');
+    setAttempt(count => count + 1);
+  };
 
   const finishGoogleSignup = async (event) => {
     event.preventDefault();
@@ -152,20 +165,23 @@ export default function ReadOnlyDemoAccess() {
             <p>Use your Google account, then keep the same Rookie Quest characters, campaigns, and table tools.</p>
           </div>
 
-          {!pendingCredential ? (
-            <>
-              <div
-                ref={buttonRef}
-                className="rqk-google-access__official-button"
-                aria-busy={googleLoading ? 'true' : undefined}
-              />
-              {!googleReady && (
-                <p className="rqk-google-access__status" role="status">
-                  Preparing secure Google sign in…
-                </p>
-              )}
-            </>
-          ) : (
+          <div hidden={Boolean(pendingCredential)}>
+            <div
+              ref={buttonRef}
+              className="rqk-google-access__official-button"
+              aria-busy={googleLoading || googleState === 'loading'}
+            />
+            {googleState === 'loading' && <p role="status">Preparing Google sign-in…</p>}
+            {googleState === 'failed' && (
+              <>
+                <p role="status">Google sign-in is unavailable. Try again or use your Keeper password above.</p>
+                <button type="button" className="rqk-auth-secondary" onClick={startOver}>
+                  Retry Google sign-in
+                </button>
+              </>
+            )}
+          </div>
+          {pendingCredential && (
             <form className="rqk-google-access__nickname" onSubmit={finishGoogleSignup}>
               <label htmlFor="google-rookie-name">
                 <span>Choose your Rookie name</span>
@@ -178,31 +194,30 @@ export default function ReadOnlyDemoAccess() {
                 onChange={(event) => setRookieName(event.target.value)}
                 minLength={3}
                 maxLength={24}
-                pattern="[A-Za-z0-9_-]+"
+                pattern="[A-Za-z0-9_\-]+"
                 autoComplete="username"
                 disabled={googleLoading}
                 required
               />
-              <label className="rqk-auth-age-check" htmlFor="google-adult-attestation">
-                <input
-                  id="google-adult-attestation"
-                  data-testid="google-adult-attestation"
-                  type="checkbox"
-                  required
-                  checked={adultSelfAttested}
-                  onChange={(event) => setAdultSelfAttested(event.target.checked)}
-                  disabled={googleLoading}
-                />
-                <span>I confirm that I am aged 18 or over. Public account creation is currently for adults only.</span>
-              </label>
+              <AdultDeclaration
+                id="google-adult-attestation"
+                checked={adultSelfAttested}
+                disabled={googleLoading}
+                onChange={setAdultSelfAttested}
+              >
+                I confirm that I am aged 18 or over. Public account creation is currently for adults only.
+              </AdultDeclaration>
               <button type="submit" disabled={googleLoading}>
                 {googleLoading ? 'Finishing account…' : 'Finish Google sign in'}
+              </button>
+              <button type="button" disabled={googleLoading} onClick={startOver}>
+                Choose a different Google account
               </button>
             </form>
           )}
 
           <div className="rqk-google-access__divider" aria-hidden="true">
-            <span>or use your Rookie Quest password</span>
+            <span>or explore without signing in</span>
           </div>
         </section>
       )}
