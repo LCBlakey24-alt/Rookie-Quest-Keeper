@@ -1,0 +1,142 @@
+.rqk-remote {
+  display: grid;
+  gap: clamp(12px, 2vw, 20px);
+  width: min(100%, 1140px);
+  min-width: 0;
+  margin-inline: auto;
+  padding: clamp(12px, 2vw, 24px);
+  border: 1px solid var(--guild-line);
+  border-radius: 18px;
+  color: var(--guild-text);
+  background: var(--guild-bg);
+  font-family: var(--guild-font-display);
+  overflow-wrap: anywhere;
+}
+
+.rqk-remote :is(h1, h2, h3, p) {
+  margin: 0;
+  font-family: inherit;
+  letter-spacing: normal;
+  color: inherit;
+  line-height: 1.3;
+}
+
+.rqk-remote h1 { font-size: clamp(20px, 2.4vw, 28px); }
+.rqk-remote h2 { font-size: clamp(18px, 2.2vw, 24px); }
+.rqk-remote h3 { font-size: 16px; }
+.rqk-remote p { margin-top: 4px; font-size: 14px; line-height: 1.45; color: var(--guild-muted); }
+
+.rqk-remote__kicker {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--guild-muted);
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+
+.rqk-remote__header, .rqk-remote__layout, .rqk-remote__upcoming {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.rqk-remote__open, .rqk-remote__tools, .rqk-remote__targets, .rqk-remote__next {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rqk-remote button {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  min-inline-size: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid var(--guild-field-line);
+  border-radius: 10px;
+  font: 650 14px/1.25 var(--guild-font-display);
+  cursor: pointer;
+}
+
+.rqk-remote button svg { flex-shrink: 0; }
+.rqk-remote button:focus-visible { outline: 2px solid var(--guild-focus-ring); outline-offset: 3px; }
+.rqk-remote button:disabled { cursor: wait; opacity: .72; }
+/* The global control layer overrides button colour even in lazy chunks.
+   Keep these overrides inside the remote and in that same layer. */
+@layer rq-controls {
+  .rqk-remote button {
+    background-color: var(--guild-panel) !important;
+    color: var(--guild-text) !important;
+    border-color: var(--guild-field-line) !important;
+  }
+  .rqk-remote button:hover:enabled { border-color: var(--guild-cool) !important; }
+  .rqk-remote button[aria-pressed="true"] {
+    border-color: var(--guild-line-hot) !important;
+    background-color: var(--guild-select) !important;
+    color: var(--guild-hi) !important;
+  }
+  .rqk-remote button.rqk-remote__primary {
+    border-color: var(--guild-accent) !important;
+    background-color: var(--guild-accent) !important;
+    color: var(--guild-ink) !important;
+    font-weight: 750;
+  }
+}
+
+.rqk-remote__utilities { display: flex; flex-wrap: wrap; gap: 8px; max-width: 440px; }
+.rqk-remote__utilities button { flex: 1 1 auto; }
+
+/* In-flow alternatives leave every preset and action reachable on small
+   screens. Keep the shared dialogs and the global dice event listener. */
+#root > .rqk-remote-page ~ :is(.rq-floating-dice, .rook-assistant-fab, .rook-assistant-pill, [data-testid="global-feedback-btn"]) {
+  display: none !important;
+}
+
+.rqk-remote__upcoming {
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid var(--guild-line);
+  background: var(--guild-bg-deep);
+  border-radius: 14px;
+}
+
+.rqk-remote__upcoming > div:first-child { flex: 1 1 260px; }
+.rqk-remote__presets:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+}
+
+.rqk-remote__presets article {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  border: 1px solid var(--guild-line);
+  background: var(--guild-panel);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+@media (max-width: 680px) {
+  .rqk-remote__open, .rqk-remote__tools, .rqk-remote__targets, .rqk-remote__next {
+    width: 100%;
+  }
+  .rqk-remote button { padding-inline: 9px; font-size: 13px; }
+  .rqk-remote :is(.rqk-remote__open, .rqk-remote__tools, .rqk-remote__targets, .rqk-remote__next) button {
+    flex: 1 1 auto;
+  }
+  .rqk-remote__presets article { flex-direction: row; align-items: center; }
+  .rqk-remote__presets button { flex: none; }
+}

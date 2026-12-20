@@ -5,7 +5,7 @@ import SecondScreenQuickRemote from '@/components/gm/SecondScreenQuickRemote';
 export default function SecondScreenRemotePage() {
   const { campaignId } = useParams();
   return (
-    <main style={pageStyle} data-testid="second-screen-remote-page">
+    <main className="rqk-remote-page" style={pageStyle} data-testid="second-screen-remote-page">
       <SecondScreenQuickRemote campaignId={campaignId} />
     </main>
   );
@@ -13,11 +13,13 @@ export default function SecondScreenRemotePage() {
 
 const pageStyle = {
   minHeight: '100dvh',
-  background: 'var(--rq-bg, #242424)',
-  color: 'var(--rq-text, #ffffff)',
-  padding: 'clamp(10px, 2vw, 22px)',
+  background: 'var(--guild-sky)',
+  color: 'var(--guild-text)',
+  padding: 'clamp(10px, 2vw, 24px)',
+  paddingBottom: 'calc(24px + env(safe-area-inset-bottom, 0px))',
+  gridTemplateColumns: 'minmax(0, 1fr)',
   display: 'grid',
   alignContent: 'start',
   gap: 12,
-  fontFamily: 'var(--rq-body-font, Manrope, Inter, system-ui, sans-serif)',
+  fontFamily: 'var(--guild-font-display)',
 };
