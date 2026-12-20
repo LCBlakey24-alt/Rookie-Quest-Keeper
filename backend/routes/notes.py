@@ -5,6 +5,7 @@ from utils.auth import (
     get_current_user, verify_campaign_ownership, verify_campaign_membership,
     check_ai_access, record_ai_usage
 )
+from utils.character_campaign_link import ACTIVE_LINK_STATUSES
 from utils.helpers import get_campaign_context
 from models import (
     InGameNote, InGameNoteCreate, SessionRecap, PlayerNote,
@@ -30,66 +31,55 @@ def _source_boundary() -> str:
     return ai_source_boundary_fragment()
 
 
-APPROVED_PLAYER_STATES = {'active', 'dead', 'retired'}
-
-
 async def _approved_campaign_characters(campaign_id: str, character_ids: Optional[List[str]] = None):
-    """Return linked characters belonging to approved or legacy campaign players."""
+    """Only active sheets may receive new notes or recaps, including legacy links."""
+    query = {'campaign_id': campaign_id, 'campaign_join_status': {'$in': ACTIVE_LINK_STATUSES}}
+    if character_ids is not None:
+        query['id'] = {'$in': character_ids}
+    characters = await db.player_characters.find(
+        query, {'_id': 0, 'id': 1, 'user_id': 1},
+    ).to_list(None)
+
+    # A refusal may have been saved before the sheet's join status changed.
+    # Never truncate this check and treat later refusals as pre-roster links.
     members = await db.campaign_members.find(
         {'campaign_id': campaign_id},
         {'_id': 0, 'user_id': 1, 'character_id': 1, 'status': 1},
-    ).to_list(1000)
-    known_users = {str(member.get('user_id') or '').strip() for member in members if member.get('user_id')}
-    approved_users = {
-        str(member.get('user_id') or '').strip()
-        for member in members
-        if member.get('user_id') and str(member.get('status') or 'active').strip().lower() in APPROVED_PLAYER_STATES
-    }
-
-    query = {'campaign_id': campaign_id}
-    if character_ids:
-        query['id'] = {'$in': character_ids}
-    characters = await db.player_characters.find(
-        query,
-        {'_id': 0, 'id': 1, 'user_id': 1, 'name': 1},
-    ).to_list(1000)
-
+    ).to_list(None)
+    inactive = [m for m in members if m.get('status') not in ACTIVE_LINK_STATUSES]
+    users = {m['user_id'] for m in inactive if m.get('user_id')}
+    ids = {m['character_id'] for m in inactive if m.get('character_id')}
     return [
         character for character in characters
-        if character.get('user_id')
-        and (
-            str(character.get('user_id')).strip() in approved_users
-            or str(character.get('user_id')).strip() not in known_users
-        )
+        if character.get('user_id') and character.get('id')
+        and character['user_id'] not in users and character['id'] not in ids
     ]
 
 
-async def _accessible_player_campaign_ids(username: str) -> List[str]:
-    """Resolve campaigns an approved player can read, preserving legacy links."""
+async def _timeline_access(username: str, campaign_id: Optional[str] = None):
+    """Map each accessible campaign to the reader's own active character IDs."""
+    query = {'user_id': username}
+    if campaign_id is not None:
+        query['campaign_id'] = campaign_id
     memberships = await db.campaign_members.find(
-        {'user_id': username},
-        {'_id': 0, 'campaign_id': 1, 'status': 1},
-    ).to_list(1000)
-    known = {
-        str(member.get('campaign_id') or '').strip(): str(member.get('status') or 'active').strip().lower()
-        for member in memberships
-        if member.get('campaign_id')
+        query, {'_id': 0, 'campaign_id': 1, 'status': 1},
+    ).to_list(None)
+    inactive = {m.get('campaign_id') for m in memberships if m.get('status') not in ACTIVE_LINK_STATUSES}
+    access = {
+        m['campaign_id']: set() for m in memberships
+        if m.get('campaign_id') and m['campaign_id'] not in inactive
     }
-    campaign_ids = {
-        campaign_id for campaign_id, member_status in known.items()
-        if member_status in APPROVED_PLAYER_STATES
-    }
-
     characters = await db.player_characters.find(
-        {'user_id': username},
-        {'_id': 0, 'campaign_id': 1},
-    ).to_list(1000)
+        {**query, 'campaign_join_status': {'$in': ACTIVE_LINK_STATUSES}},
+        {'_id': 0, 'id': 1, 'campaign_id': 1},
+    ).to_list(None)
     for character in characters:
-        campaign_id = str(character.get('campaign_id') or '').strip()
-        if campaign_id and campaign_id not in known:
-            campaign_ids.add(campaign_id)
-
-    return sorted(campaign_ids)
+        cid = character.get('campaign_id')
+        if cid and cid not in inactive:
+            owned = access.setdefault(cid, set())
+            if character.get('id'):
+                owned.add(character['id'])
+    return access
 
 
 @router.post("/campaigns/{campaign_id}/ingame-notes", response_model=InGameNote, status_code=status.HTTP_201_CREATED)
@@ -326,7 +316,7 @@ async def update_player_note(note_id: str, note_data: PlayerNoteUpdate, username
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Note not found")
     
-    note = await db.player_notes.find_one({'id': note_id}, {'_id': 0})
+    note = await db.player_notes.find_one({'id': note_id, 'user_id': username}, {'_id': 0})
     return note
 
 
@@ -348,6 +338,32 @@ def public_timeline_event(event):
     result['in_game_date'] = result.get('in_game_date') or ''
     return result
 
+
+# Timeline events made from older shared notes have no explicit audience.
+# The associated character IDs are the only evidence of who received them.
+def _player_timeline(events, access):
+    visible = []
+    for event in events:
+        owned = access.get(event.get('campaign_id'))
+        if owned is None:
+            continue
+        audience = event.get('audience')
+        if audience is None:
+            related = event.get('related_character_ids', [])
+            if not isinstance(related, list):
+                continue
+            if related and not any(isinstance(cid, str) and cid in owned for cid in related):
+                continue
+        elif audience != 'campaign':
+            continue
+        row = public_timeline_event(event)
+        visible.append({key: row[key] for key in (
+            'id', 'campaign_id', 'type', 'event_type', 'title', 'description',
+            'session_number', 'in_game_date', 'created_at', 'timestamp', 'related_location_id',
+        ) if key in row})
+    return visible
+
+
 @router.get("/campaigns/{campaign_id}/timeline")
 async def get_campaign_timeline(campaign_id: str, username: str = Depends(get_current_user), has_location: bool = False):
     """Get timeline events for a campaign (accessible to GMs and linked players).
@@ -356,7 +372,7 @@ async def get_campaign_timeline(campaign_id: str, username: str = Depends(get_cu
     whole timeline rather than the newest 200, so Live Play can show which
     places the party has already been to however long the campaign runs.
     """
-    await verify_campaign_membership(campaign_id, username)
+    campaign = await verify_campaign_membership(campaign_id, username)
 
     query = {'campaign_id': campaign_id}
     limit = 200
@@ -368,7 +384,9 @@ async def get_campaign_timeline(campaign_id: str, username: str = Depends(get_cu
         {'_id': 0}
     ).sort('timestamp', -1).to_list(limit)
     
-    return {'events': [public_timeline_event(event) for event in events]}
+    if campaign.get('dm_user_id') == username:
+        return {'events': [public_timeline_event(event) for event in events]}
+    return {'events': _player_timeline(events, await _timeline_access(username, campaign_id))}
 
 
 @router.post("/campaigns/{campaign_id}/timeline", status_code=status.HTTP_201_CREATED)
@@ -389,7 +407,7 @@ async def create_timeline_event(campaign_id: str, event_data: TimelineEventCreat
         created_by=username
     )
     
-    await db.timeline_events.insert_one(event.model_dump())
+    await db.timeline_events.insert_one({**event.model_dump(), 'audience': 'campaign'})
     return public_timeline_event(event.model_dump())
 
 
@@ -406,7 +424,7 @@ async def delete_timeline_event(campaign_id: str, event_id: str, username: str =
 async def sync_gm_note_to_players(campaign_id: str, note_data: GMNoteSync, username: str = Depends(get_current_user)):
     """
     GM syncs a note to specific players or all players in campaign.
-    Optionally creates a timeline event.
+    Only a whole-campaign share may also create a public timeline event.
     """
     await verify_campaign_ownership(campaign_id, username)
     
@@ -425,15 +443,9 @@ async def sync_gm_note_to_players(campaign_id: str, note_data: GMNoteSync, usern
     if not characters:
         return {"message": "No characters found in campaign to sync", "synced_count": 0}
     
-    # Create player notes for each unique user
-    unique_users = {}
-    for char in characters:
-        user_id = char.get('user_id')
-        if user_id and user_id not in unique_users:
-            unique_users[user_id] = char.get('name', 'Unknown')
-    
+    # One personal copy per account, even if several sheets are selected.
     notes_created = 0
-    for user_id, char_name in unique_users.items():
+    for user_id in dict.fromkeys(char['user_id'] for char in characters):
         note = PlayerNote(
             user_id=user_id,
             campaign_id=campaign_id,
@@ -444,9 +456,9 @@ async def sync_gm_note_to_players(campaign_id: str, note_data: GMNoteSync, usern
         await db.player_notes.insert_one(note.model_dump())
         notes_created += 1
     
-    # Create timeline event if requested
+    # Sharing with a subset must never also post an excerpt to the whole table.
     timeline_event_id = None
-    if note_data.create_timeline_event:
+    if note_data.create_timeline_event and not note_data.target_character_ids:
         event = TimelineEvent(
             campaign_id=campaign_id,
             event_type=note_data.note_type,
@@ -455,7 +467,7 @@ async def sync_gm_note_to_players(campaign_id: str, note_data: GMNoteSync, usern
             related_character_ids=[c['id'] for c in characters],
             created_by=username
         )
-        await db.timeline_events.insert_one(event.model_dump())
+        await db.timeline_events.insert_one({**event.model_dump(), 'audience': 'campaign'})
         timeline_event_id = event.id
     
     return {
@@ -468,17 +480,19 @@ async def sync_gm_note_to_players(campaign_id: str, note_data: GMNoteSync, usern
 @router.get("/player/timeline")
 async def get_player_timeline(username: str = Depends(get_current_user)):
     """Get all timeline events from campaigns the player is part of"""
-    campaign_ids = await _accessible_player_campaign_ids(username)
+    access = await _timeline_access(username)
     
-    if not campaign_ids:
+    if not access:
         return []
-    
+
+    # Stale links must not keep a deleted campaign visible in the combined feed.
+    campaigns = await db.campaigns.find({'id': {'$in': list(access)}}, {'_id': 0, 'id': 1}).to_list(None)
     events = await db.timeline_events.find(
-        {'campaign_id': {'$in': campaign_ids}},
+        {'campaign_id': {'$in': [campaign['id'] for campaign in campaigns]}},
         {'_id': 0}
     ).sort('timestamp', -1).to_list(200)
     
-    return [public_timeline_event(event) for event in events]
+    return _player_timeline(events, access)
 
 
 # ==================== PLAYER ROUTES ====================

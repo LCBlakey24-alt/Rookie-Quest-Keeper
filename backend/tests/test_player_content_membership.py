@@ -59,7 +59,7 @@ class Collection:
         self.rows.append(dict(row))
 
 
-def test_approved_campaign_characters_exclude_pending_and_removed_but_keep_legacy(monkeypatch):
+def test_approved_campaign_characters_exclude_inactive_members_but_keep_legacy(monkeypatch):
     fake = SimpleNamespace(
         campaign_members=Collection([
             {'campaign_id': 'c1', 'user_id': 'active', 'character_id': 'a', 'status': 'active'},
@@ -80,10 +80,10 @@ def test_approved_campaign_characters_exclude_pending_and_removed_but_keep_legac
     monkeypatch.setattr(notes, 'db', fake)
 
     rows = asyncio.run(notes._approved_campaign_characters('c1'))
-    assert {row['user_id'] for row in rows} == {'active', 'dead', 'retired', 'legacy'}
+    assert {row['user_id'] for row in rows} == {'active', 'legacy'}
 
 
-def test_accessible_campaign_ids_ignore_pending_and_removed_character_links(monkeypatch):
+def test_accessible_campaign_ids_ignore_inactive_character_links(monkeypatch):
     fake = SimpleNamespace(
         campaign_members=Collection([
             {'campaign_id': 'active-c', 'user_id': 'player', 'status': 'active'},
@@ -103,8 +103,8 @@ def test_accessible_campaign_ids_ignore_pending_and_removed_character_links(monk
     )
     monkeypatch.setattr(notes, 'db', fake)
 
-    ids = asyncio.run(notes._accessible_player_campaign_ids('player'))
-    assert ids == ['active-c', 'dead-c', 'legacy-c', 'retired-c']
+    ids = sorted(asyncio.run(notes._timeline_access('player')))
+    assert ids == ['active-c', 'legacy-c']
 
 
 def test_campaign_linked_personal_note_requires_membership(monkeypatch):
