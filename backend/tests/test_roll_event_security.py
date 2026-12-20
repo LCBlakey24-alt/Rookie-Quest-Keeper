@@ -474,11 +474,14 @@ def test_a_roll_never_overwrites_a_newer_display_the_gm_put_up(env):
 
 def test_the_group_check_broadcast_is_the_member_safe_view(env):
     env.db.campaign_display_states.docs[0]['payload']['gm_notes'] = 'The butler did it'
+    env.db.campaign_display_states.docs[0]['payload']['party'][0]['playerName'] = 'private-fixture'
     run(post(env, 'player-a', player_roll(group_check_id=CHECK_ID)))
     assert len(env.broadcasts.sent) == 1
     campaign_id, message = env.broadcasts.sent[0]
     assert campaign_id == CAMPAIGN
     assert 'gm_notes' not in message['data']['payload']
+    assert 'private-fixture' not in str(message)
+    assert message['data']['payload']['results'][0]['character_id'] == 'char-a'
     assert message['user_id'] == ''
     for result in message['data']['payload']['results']:
         assert 'user_id' not in result

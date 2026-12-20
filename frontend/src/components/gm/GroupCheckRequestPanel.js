@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Dice6, Send, Users } from 'lucide-react';
+import { isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
 import { toast } from 'sonner';
 import { createDisplayState, publishCampaignDisplayState } from '@/lib/liveDisplayBus';
 
@@ -34,19 +35,12 @@ const QUICK_CHECKS = [
   { id: 'medicine', label: 'Medicine', ability: 'Wisdom' },
 ];
 
-function playerId(player = {}, index = 0) {
-  return String(player.id || player.character_id || player.player_id || player.user_id || player.name || `player-${index}`);
-}
-
-function playerName(player = {}) {
-  return player.name || player.character_name || player.display_name || player.player_name || 'Unnamed Hero';
-}
-
-function normalisePlayer(player = {}, index = 0) {
+function normalisePlayer(player) {
+  const id = player.character_id || player.characterId || player.id;
+  if (!id) return null;
   return {
-    id: playerId(player, index),
-    name: playerName(player),
-    playerName: player.playerName || player.player_name || player.owner_name || '',
+    id: String(id),
+    name: player.character_name || player.characterName || player.name || 'Unnamed Hero',
     className: player.className || player.class_name || player.character_class || player.class || '',
     imageUrl: player.imageUrl || player.image_url || player.avatar_url || player.portrait_url || player.character_image || '',
     status: 'pending',
@@ -58,7 +52,7 @@ function makeRequestId() {
 }
 
 export default function GroupCheckRequestPanel({ campaignId, players = [] }) {
-  const party = useMemo(() => players.map(normalisePlayer).filter(player => player.name), [players]);
+  const party = useMemo(() => players.filter(isPlayerVisibleCombatToken).map(normalisePlayer).filter(Boolean), [players]);
   const [selectedCheckId, setSelectedCheckId] = useState('persuasion');
   const [dc, setDc] = useState('15');
   const [targetMode, setTargetMode] = useState('all');

@@ -201,6 +201,27 @@ def test_player_display_removes_private_nested_gm_data_and_hidden_tokens():
     assert 'Secret PC' not in str(payload)
 
 
+def test_display_writes_keep_character_fields_without_account_aliases():
+    character = {'id': 'hero', 'name': 'Lantern', 'className': 'Bard'}
+    roll = {'id': 'roll', 'characterId': 'hero', 'characterName': 'Lantern', 'total': 12}
+    account = dict.fromkeys((
+        'username', 'email', 'user_id', 'userId', 'owner_name', 'player_id', 'playerId',
+        'playerName', 'player_name', 'display_name', 'displayName', 'actor', 'actor_name',
+    ), 'private-fixture')
+    for mode in ('title', 'image', 'npc-grid', 'combat', 'battle-start', 'table-result', 'shop', 'group-check'):
+        scene = {
+            'mode': mode, 'payload': {
+                'party': [{**character, **account}, {'id': 'masked', 'gm_only': True}],
+                'results': [{**roll, **account}],
+            },
+        }
+        saved = sanitize_display_state('c', scene, 'gm')['payload']
+        assert saved['party'] == [character], mode
+        if mode == 'group-check':
+            assert saved['results'] == [roll]
+        assert 'private-fixture' not in str(saved)
+
+
 def test_player_display_npc_group_check_and_recap_preserve_public_shapes():
     npc = sanitize_display_state('c', {
         'mode': 'npc-grid',

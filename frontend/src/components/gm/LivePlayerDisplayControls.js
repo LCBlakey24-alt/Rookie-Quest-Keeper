@@ -116,7 +116,7 @@ function normalisePartyMember(value = {}) {
   const base = normalizeCampaignCharacter(value);
   return {
     ...base,
-    id: base.id || value.id || value.player_id || value.user_id || base.name,
+    id: base.id || value.id || base.name,
     imageUrl: base.imageUrl || base.portraitUrl || imageFrom(value) || imageFrom(base),
     type: 'player',
   };
@@ -246,7 +246,6 @@ export default function LivePlayerDisplayControls({ campaignId, campaignName = '
   const partyPayload = useMemo(() => party.map(member => ({
     id: member.id,
     name: member.name,
-    playerName: member.playerName,
     className: member.className,
     race: member.race,
     level: member.level,

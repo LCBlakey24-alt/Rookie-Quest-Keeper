@@ -1,5 +1,6 @@
 import { isLocalPreview } from '@/preview/previewMode';
 import { liveSocketBase } from '@/lib/api';
+import { publicDisplayRoster } from '@/lib/publicDisplayRoster';
 import { publicImagePayload } from '@/lib/publicImagePayload';
 import { AUTH_TOKEN_KEY, getAuthToken } from '@/lib/auth';
 import {
@@ -175,10 +176,11 @@ export function isNewerState(candidate, current) {
 function normaliseDisplayState(state = {}) {
   const updatedAt = state.updated_at || new Date().toISOString();
   const sequence = fallbackStateSequence(state, updatedAt);
+  const payload = state.mode === 'image' ? publicImagePayload(state.payload || {}) : state.payload || {};
   return {
     sync_id: stableStateId(state, updatedAt, sequence),
     mode: state.mode || 'blank',
-    payload: state.mode === 'image' ? publicImagePayload(state.payload || {}) : state.payload || {},
+    payload: publicDisplayRoster(state.mode, payload),
     updated_at: updatedAt,
     sequence,
     source_tab: state.source_tab || sourceTabId,
@@ -236,7 +238,7 @@ export function createDisplayState(mode = 'blank', payload = {}) {
   return {
     sync_id: `${now}-${sequence}-${Math.random().toString(16).slice(2)}`,
     mode,
-    payload,
+    payload: publicDisplayRoster(mode, payload),
     updated_at: now,
     sequence,
     source_tab: sourceTabId,

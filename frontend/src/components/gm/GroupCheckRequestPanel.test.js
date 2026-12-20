@@ -36,6 +36,21 @@ describe('GroupCheckRequestPanel', () => {
     expect(state.payload.party.map(p => p.name)).toEqual(['Ada', 'Bram']);
   });
 
+  test('sends character identities without sharing player or owner details', () => {
+    render(<GroupCheckRequestPanel campaignId="c1" players={[
+      { id: 'row', character_id: 'hero', name: 'Lantern', player_name: 'private-fixture', owner_name: 'private-fixture' },
+      { id: 'row2', characterId: 'other', characterName: 'Lantern', display_name: 'private-fixture' },
+      { user_id: 'private-fixture', player_id: 'private-fixture', player_name: 'private-fixture' },
+      { id: 'masked', gm_only: true },
+    ]} />);
+    fireEvent.click(screen.getByTestId('send-group-check-request'));
+    const { party } = publishCampaignDisplayState.mock.calls[0][1].payload;
+    expect(JSON.stringify(party)).not.toContain('private-fixture');
+    expect(party.map(({ id, name }) => ({ id, name }))).toEqual([
+      { id: 'hero', name: 'Lantern' }, { id: 'other', name: 'Lantern' },
+    ]);
+  });
+
   test('the summary only shows a DC that will actually be sent', () => {
     render(<GroupCheckRequestPanel campaignId="c1" players={players} />);
     const dcInput = screen.getByTestId('group-check-dc-input');

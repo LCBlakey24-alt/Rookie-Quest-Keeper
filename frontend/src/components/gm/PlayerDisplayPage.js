@@ -77,7 +77,7 @@ function normalisePartyMember(value = {}) {
   const raw = base.raw || value;
   return {
     ...base,
-    id: base.id || raw.id || raw.player_id || raw.user_id || base.name,
+    id: base.id || raw.id || base.name,
     imageUrl: base.imageUrl || base.portraitUrl || pickImage(raw) || pickImage(base),
     ac: base.ac || base.armorClass || raw.ac || raw.armor_class || 0,
     hp: base.hp ?? base.currentHp ?? raw.hp ?? raw.current_hp ?? raw.current_hit_points ?? base.maxHp ?? 0,

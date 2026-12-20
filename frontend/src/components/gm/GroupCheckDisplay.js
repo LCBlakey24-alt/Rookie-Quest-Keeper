@@ -38,11 +38,11 @@ function cleanKey(value) {
 }
 
 function playerId(player = {}, index = 0) {
-  return String(player.id || player.character_id || player.player_id || player.user_id || player.name || `player-${index}`);
+  return String(player.character_id || player.characterId || player.id || `player-${index}`);
 }
 
 function playerName(player = {}) {
-  return player.name || player.character_name || player.display_name || player.playerName || player.player_name || 'Hero';
+  return player.character_name || player.characterName || player.name || 'Hero';
 }
 
 // A result belongs to a party member by character id and nothing else. Names

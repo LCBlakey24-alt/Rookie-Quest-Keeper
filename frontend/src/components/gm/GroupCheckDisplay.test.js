@@ -9,6 +9,16 @@ const party = [
   { id: 'char-c', name: 'Bram' },
 ];
 
+test('a legacy account label is never used as a missing character name or id', () => {
+  const rows = mergeResults([
+    { id: 'row', characterId: 'hero', characterName: 'Lantern', display_name: 'private-fixture' },
+    { playerName: 'private-fixture', user_id: 'private-fixture' },
+  ]);
+  expect(rows[0]).toMatchObject({ id: 'hero', name: 'Lantern' });
+  expect(rows[1].name).toBe('Hero');
+  expect(JSON.stringify(rows)).not.toContain('private-fixture');
+});
+
 test('two characters with the same name each show their own roll', () => {
   const rows = mergeResults(party, [
     { id: 'r1', character_id: 'char-b', character_name: 'Aria', total: 21 },
