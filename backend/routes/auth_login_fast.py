@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, StrictBool
+from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from config import db
@@ -104,19 +105,38 @@ def verify_google_credential(credential: str) -> dict:
     # Google auth pulls in a relatively large dependency tree. Import it only
     # for the minority of requests that actually use Google sign-in so ordinary
     # password logins and cold starts stay lighter.
+    from google.auth import exceptions
     from google.auth.transport import requests as google_requests
     from google.oauth2 import id_token as google_id_token
 
-    return google_id_token.verify_oauth2_token(
-        credential,
-        google_requests.Request(),
-        GOOGLE_CLIENT_ID,
-    )
+    try:
+        return google_id_token.verify_oauth2_token(
+            credential,
+            google_requests.Request(),
+            GOOGLE_CLIENT_ID,
+        )
+    except exceptions.TransportError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail='Google sign-in is temporarily unavailable. Please try again later.',
+        ) from None
+    except exceptions.GoogleAuthError:
+        raise ValueError('Invalid Google sign-in') from None
 
 
 def is_google_authoritative_email(claims: dict) -> bool:
-    email = str(claims.get('email') or '').lower()
-    return email.endswith('@gmail.com') or bool(claims.get('hd'))
+    """Call only after verifying the Google token, email and issuer."""
+    domain = claims.get('hd')
+    return claims['email'].strip().lower().endswith('@gmail.com') or (
+        isinstance(domain, str) and bool(domain.strip())
+    )
+
+
+def google_account_changed() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail='Your sign-in details have changed. Start Google sign-in again.',
+    )
 
 
 async def admin_flag(username: str) -> bool:
@@ -168,14 +188,16 @@ async def login_google(request: GoogleLoginRequest):
     try:
         claims = await run_in_threadpool(verify_google_credential, credential)
     except (ValueError, RuntimeError):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Google sign-in could not be verified')
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Google sign-in could not be verified') from None
 
-    google_sub = str(claims.get('sub') or '').strip()
-    google_email = str(claims.get('email') or '').strip().lower()
-    email_verified = claims.get('email_verified') is True
-
-    if not google_sub or not google_email or not email_verified:
+    subject = claims.get('sub') if isinstance(claims, dict) else None
+    email = claims.get('email') if isinstance(claims, dict) else None
+    if (not isinstance(subject, str) or not subject.strip()
+            or not isinstance(email, str) or not re.fullmatch(r'[^@\s]+@[^@\s]+', email.strip())
+            or claims.get('email_verified') is not True):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Google sign-in could not be verified')
+    google_sub = subject.strip()
+    google_email = email.strip().lower()
 
     # The stable Google subject is the primary external identity. Email is only
     # used to link an existing Rookie account when Google is authoritative for it.
@@ -199,16 +221,27 @@ async def login_google(request: GoogleLoginRequest):
                 detail='This email already belongs to a Rookie Quest account. Sign in with your password first.',
             )
 
-        await db.users.update_one(
-            {'_id': existing_email_user['_id']},
-            {'$set': {
-                'google_sub': google_sub,
-                'google_email': google_email,
-                'google_linked_at': datetime.now(timezone.utc).isoformat(),
-            }},
-        )
-        existing_email_user['google_sub'] = google_sub
-        existing_email_user['google_email'] = google_email
+        # Do not complete a link using a stale email lookup. A concurrent
+        # profile change, password reset or link must win over this request.
+        try:
+            result = await db.users.update_one(
+                {
+                    '_id': existing_email_user['_id'],
+                    'email': google_email,
+                    'email_revision': {'$eq': existing_email_user.get('email_revision')},
+                    'token_version': {'$eq': existing_email_user.get('token_version')},
+                    'google_sub': {'$eq': existing_email_user.get('google_sub')},
+                },
+                {'$set': {
+                    'google_sub': google_sub,
+                    'google_email': google_email,
+                    'google_linked_at': datetime.now(timezone.utc).isoformat(),
+                }},
+            )
+        except DuplicateKeyError:
+            raise google_account_changed() from None
+        if result.acknowledged is not True or result.matched_count != 1:
+            raise google_account_changed()
         return await token_payload(existing_email_user)
 
     # Everything below creates a new account, which the admin switch can pause.
@@ -249,5 +282,10 @@ async def login_google(request: GoogleLoginRequest):
     if authoritative_email:
         user_doc['email'] = google_email
 
-    await db.users.insert_one(user_doc)
+    try:
+        result = await db.users.insert_one(user_doc)
+    except DuplicateKeyError:
+        raise google_account_changed() from None
+    if result.acknowledged is not True:
+        raise google_account_changed()
     return await token_payload(user_doc)
