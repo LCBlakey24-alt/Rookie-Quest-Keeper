@@ -23,6 +23,7 @@ import GlobalActionFillEffects from '@/components/ui/GlobalActionFillEffects';
 import GlobalScrollRecovery from '@/components/ui/GlobalScrollRecovery';
 import { ThemeProvider, useTheme, THEMES } from '@/contexts/ThemeContext';
 import apiClient from '@/lib/apiClient';
+import { startVerifiedAnalytics, stopAnalytics } from '@/privacy/analyticsConsent';
 import { getAuthToken, getStoredAuthUsername, sessionSubject, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
 import { isLocalPreview, PREVIEW_USER } from '@/preview/previewMode';
 
@@ -149,6 +150,7 @@ export function AppRoutes() {
       const previous = sessionRef.current;
       const token = getAuthToken();
       const subject = sessionSubject(token);
+      if (previous !== token) stopAnalytics();
       sessionRef.current = token;
       // A second sign-in can replace the account without going through a
       // signed-out render. Drop mounted drafts and the old route's state
@@ -180,7 +182,9 @@ export function AppRoutes() {
     }
     let active = true;
     const checkedToken = getAuthToken();
-    apiClient.get('/auth/me').catch((error) => {
+    apiClient.get('/auth/me').then((reply) => {
+      if (active) startVerifiedAnalytics(reply, checkedToken);
+    }).catch((error) => {
       // A sleeping/unavailable backend is not evidence of an expired session.
       // Ignore a late failure from an account that has since signed out/switched.
       if (active && error?.response?.status === 401 && getAuthToken() === checkedToken) handleLogout();
