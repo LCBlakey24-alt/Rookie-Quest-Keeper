@@ -34,6 +34,7 @@ def route_module(name):
 
 players = route_module('players')
 notes = route_module('notes')
+handouts = route_module('handouts')
 invites = route_module('campaign_invites')
 characters = route_module('characters')
 campaigns = route_module('campaigns')
@@ -628,6 +629,119 @@ class PlayerWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         original = copy.deepcopy(self.campaign)
         player_campaign_summary(self.campaign)
         self.assertEqual(self.campaign, original)
+
+
+class HandoutAudienceTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.handout = {'id': 'letter', 'campaign_id': 'c1', 'title': 'Letter', 'content': 'First',
+                        'allow_player_sharing': True, 'shared_with': ['reader', 'left']}
+        self.db = Database(
+            campaigns=Collection([{'id': 'c1', 'dm_user_id': 'gm'}]),
+            campaign_members=Collection([
+                {'campaign_id': 'c1', 'user_id': 'reader', 'username': 'old-display-name', 'status': 'active'},
+                {'campaign_id': 'c1', 'username': 'alias-only', 'status': 'active'},
+                {'campaign_id': 'c1', 'user_id': 'left', 'status': 'removed'},
+                {'campaign_id': 'c1', 'user_id': 'second', 'status': 'active'},
+            ]),
+            player_characters=Collection([
+                {'id': 'c', 'campaign_id': 'c1', 'user_id': 'left'},
+                {'id': 'd', 'campaign_id': 'c1', 'user_id': 'waiting', 'campaign_join_status': 'pending'},
+                {'id': 'e', 'campaign_id': 'c1', 'user_id': 'legacy'},
+                {'id': 'f', 'campaign_id': 'c2', 'user_id': 'other'},
+            ]),
+            handouts=Collection([self.handout]),
+            player_handouts=Collection([
+                {'id': 'delivered-' + name, 'handout_id': 'letter', 'campaign_id': 'c1',
+                 'title': 'Letter', 'content': 'First', 'username': name, 'read': True, 'saved': True,
+                 'allow_player_sharing': True} for name in ['reader', 'left']
+            ]),
+        )
+        for module in (auth, handouts):
+            patcher = patch.object(module, 'db', self.db)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    async def test_gm_updates_reach_only_current_recipients_and_preserve_saved_copies(self):
+        update = {'title': 'Second letter', 'content': 'Revised', 'allow_player_sharing': False}
+        await handouts.update_handout('c1', 'letter', update, 'gm')
+        current, archived = self.db.player_handouts.rows
+        self.assertEqual(current['content'], 'Revised')
+        self.assertFalse(current['read'])
+        self.assertTrue(current['saved'])
+        self.assertEqual(archived['content'], 'First')
+        self.assertTrue(archived['read'])
+        self.assertTrue(archived['saved'])
+        self.assertEqual((await handouts.get_player_handouts('left'))[0]['content'], 'First')
+
+    async def test_only_approved_users_appear_once_and_no_display_name_becomes_an_account(self):
+        rows = await handouts._get_handout_recipients('c1')
+        self.assertCountEqual([row['username'] for row in rows], ['reader', 'second', 'legacy'])
+        options = await handouts.get_player_handout_share_options('letter', 'reader')
+        self.assertCountEqual([row['username'] for row in options['recipients']], ['second', 'legacy'])
+
+    async def test_removed_recipient_cannot_look_up_members_or_forward_the_old_copy(self):
+        for possible in (lambda: handouts.get_player_handout_share_options('letter', 'left'),
+                         lambda: handouts.share_player_handout('letter', {'recipients': ['second']}, 'left')):
+            with self.assertRaises(HTTPException) as blocked:
+                await possible()
+            self.assertEqual(blocked.exception.status_code, 403)
+        self.assertEqual(len(self.db.player_handouts.rows), 2)
+
+    async def test_an_old_copy_cannot_override_a_disabled_or_deleted_source(self):
+        self.db.handouts.rows[0]['allow_player_sharing'] = False
+        with self.assertRaises(HTTPException) as blocked:
+            await handouts.get_player_handout_share_options('letter', 'reader')
+        self.assertEqual(blocked.exception.status_code, 403)
+        with self.assertRaises(HTTPException):
+            await handouts.share_player_handout('letter', {'recipients': ['legacy']}, 'reader')
+        self.db.handouts.rows = []
+        with self.assertRaises(HTTPException):
+            await handouts.get_player_handout_share_options('letter', 'reader')
+        with self.assertRaises(HTTPException):
+            await handouts.share_player_handout('letter', {'recipients': ['legacy']}, 'reader')
+        self.assertEqual(len(self.db.player_handouts.rows), 2)
+
+    async def test_an_omitted_edit_option_cannot_unlock_an_existing_handout(self):
+        self.db.handouts.rows[0]['allow_player_sharing'] = False
+        saved = await handouts.update_handout('c1', 'letter', {'title': 'Still private'}, 'gm')
+        self.assertFalse(saved['allow_player_sharing'])
+        with self.assertRaises(HTTPException):
+            await handouts.update_handout('c1', 'letter', {'title': 'Locked', 'allow_player_sharing': 'false'}, 'gm')
+
+    async def test_invalid_or_changed_selection_prevents_any_delivery(self):
+        for requested in ([' '], ['second', 'left'], ['second', 'other'], 'second', [None], None):
+            with self.subTest(requested=requested):
+                with self.assertRaises(HTTPException):
+                    await handouts.share_handout('c1', 'letter', {'recipients': requested}, 'gm')
+                with self.assertRaises(HTTPException):
+                    await handouts.share_player_handout('letter', {'recipients': requested}, 'reader')
+        with self.assertRaises(HTTPException):
+            await handouts.share_handout('c1', 'letter', {}, 'gm')
+        self.assertEqual(len(self.db.player_handouts.rows), 2)
+
+    async def test_a_late_membership_restriction_cannot_restore_legacy_eligibility(self):
+        self.db.campaign_members.rows.extend(
+            {'campaign_id': 'c1', 'user_id': 'member-' + str(n)} for n in range(201)
+        )
+        self.db.campaign_members.rows.append({'campaign_id': 'c1', 'user_id': 'legacy', 'status': 'pending'})
+        rows = await handouts._get_handout_recipients('c1')
+        self.assertNotIn('legacy', [row['username'] for row in rows])
+
+    async def test_gm_broadcast_requires_an_explicit_empty_list_and_keeps_unique_recipients(self):
+        audience = {'legacy', 'reader', 'second'}
+        self.assertEqual(handouts._selected_recipients({'recipients': []}, audience, all_if_empty=True),
+                         sorted(audience))
+        self.assertEqual(handouts._selected_recipients({'recipients': ['reader', 'reader']}, audience),
+                         ['reader'])
+        with self.assertRaises(HTTPException):
+            handouts._selected_recipients({'recipients': []}, audience)
+
+    async def test_other_gm_cannot_read_or_apply_a_handout_edit(self):
+        with self.assertRaises(HTTPException):
+            await handouts.update_handout('c1', 'letter', {'title': 'Other'}, 'another-gm')
+        with self.assertRaises(HTTPException):
+            await handouts.share_handout('c1', 'letter', {'recipients': []}, 'another-gm')
+        self.assertEqual(self.db.handouts.rows, [self.handout])
 
 
 if __name__ == '__main__':

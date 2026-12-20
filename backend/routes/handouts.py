@@ -1,7 +1,8 @@
 """Handouts routes: GM creates and shares notes, clues, items, and visual handouts with players."""
 from fastapi import APIRouter, HTTPException, Depends
 from config import db
-from utils.auth import get_current_user, verify_campaign_ownership
+from utils.auth import get_current_user, verify_campaign_membership, verify_campaign_ownership
+from utils.character_campaign_link import ACTIVE_LINK_STATUSES
 from typing import List, Dict, Any
 import uuid
 from datetime import datetime, timezone
@@ -10,55 +11,90 @@ router = APIRouter()
 
 
 async def _get_handout_recipients(campaign_id: str) -> List[Dict[str, str]]:
-    """Return distinct player usernames that can receive handouts.
-
-    Players may be linked through the current join-code character flow or older
-    campaign_members records, so include both sources to make live handouts work
-    for real campaigns regardless of how players joined.
-    """
+    """Approved campaign accounts and legacy character links, once per user."""
     recipients: Dict[str, Dict[str, str]] = {}
-
-    members = await db.campaign_members.find({'campaign_id': campaign_id}, {'_id': 0}).to_list(200)
-    known_member_usernames = set()
-    eligible_member_usernames = set()
+    # A truncated membership list can make an inactive sheet look like a
+    # legacy link. Account IDs take precedence over changeable display names.
+    members = await db.campaign_members.find(
+        {'campaign_id': campaign_id},
+        {'_id': 0, 'user_id': 1, 'username': 1, 'status': 1, 'character_id': 1},
+    ).to_list(None)
+    blocked_users = set()
+    blocked_characters = set()
     for member in members:
-        username = str(member.get('username') or member.get('user_id') or '').strip()
-        if not username:
+        username = member.get('user_id')
+        if member.get('status') not in ACTIVE_LINK_STATUSES:
+            blocked_users.add(username or member.get('username'))
+            if member.get('character_id'):
+                blocked_characters.add(member['character_id'])
             continue
-        known_member_usernames.add(username)
-        member_status = str(member.get('status') or 'active').strip().lower()
-        if member_status not in {'active', 'dead', 'retired'}:
-            continue
-        eligible_member_usernames.add(username)
-        recipients[username] = {
-            'username': username,
-            'display_name': member.get('username') or username,
-            'source': 'campaign_member',
-        }
+        if isinstance(username, str) and username.strip():
+            recipients[username] = {
+                'username': username,
+                'display_name': member.get('username') or username,
+                'source': 'campaign_member',
+            }
 
     characters = await db.player_characters.find(
-        {'campaign_id': campaign_id, 'user_id': {'$nin': [None, '']}},
-        {'_id': 0, 'user_id': 1, 'name': 1}
-    ).to_list(200)
+        {'campaign_id': campaign_id, 'campaign_join_status': {'$in': ACTIVE_LINK_STATUSES}},
+        {'_id': 0, 'id': 1, 'user_id': 1, 'name': 1}
+    ).to_list(None)
     for character in characters:
-        username = str(character.get('user_id') or '').strip()
-        if not username:
+        username = character.get('user_id')
+        if not isinstance(username, str) or not username.strip() or character.get('id') in blocked_characters:
             continue
-        # A current membership record is authoritative: pending, removed, dead
-        # or retired players should not appear as fresh handout recipients.
-        # Characters with no membership record are legacy links and remain
-        # eligible for backwards compatibility.
-        if username in known_member_usernames and username not in eligible_member_usernames:
-            continue
-        existing = recipients.get(username, {})
-        recipients[username] = {
-            'username': username,
-            'display_name': existing.get('display_name') or username,
-            'character_name': character.get('name', ''),
-            'source': 'linked_character' if not existing else existing.get('source', 'linked_character'),
-        }
-
+        recipient = recipients.setdefault(username, {
+            'username': username, 'display_name': username, 'source': 'linked_character',
+        })
+        recipient['character_name'] = character.get('name', '')
+    for username in blocked_users:
+        recipients.pop(username, None)
     return sorted(recipients.values(), key=lambda item: (item.get('display_name') or item['username']).lower())
+
+
+def _sharing_option(data):
+    value = data.get('allow_player_sharing', True)
+    if not isinstance(value, bool):
+        raise HTTPException(status_code=422, detail="Choose whether players may share this handout")
+    return value
+
+
+def _selected_recipients(data, allowed, *, all_if_empty=False):
+    """An explicit empty GM list is Reveal All. Never widen a bad selection."""
+    requested = data.get('recipients')
+    if not isinstance(requested, list) or any(
+        not isinstance(name, str) or not name.strip() for name in requested
+    ):
+        raise HTTPException(status_code=422, detail="Choose recipients again")
+    if not requested and all_if_empty:
+        requested = sorted(allowed)
+    if not requested:
+        raise HTTPException(status_code=400, detail="Choose at least one eligible player")
+    if any(name not in allowed for name in requested):
+        raise HTTPException(status_code=409, detail="The party changed. Refresh and choose recipients again.")
+    return list(dict.fromkeys(requested))
+
+
+async def _shareable_copy(handout_id, username):
+    """An old delivery alone does not grant current membership or forwarding rights."""
+    delivery = await db.player_handouts.find_one({'handout_id': handout_id, 'username': username})
+    if not delivery:
+        raise HTTPException(status_code=404, detail="Handout not found")
+    locked = "The GM has disabled player sharing for this handout"
+    if delivery.get('allow_player_sharing', True) is not True:
+        raise HTTPException(status_code=403, detail=locked)
+    campaign_id = delivery.get('campaign_id')
+    if not campaign_id:
+        raise HTTPException(status_code=404, detail="Handout not found")
+    await verify_campaign_membership(campaign_id, username)
+    original = await db.handouts.find_one(
+        {'id': handout_id, 'campaign_id': campaign_id}, {'_id': 0, 'allow_player_sharing': 1},
+    )
+    if not original:
+        raise HTTPException(status_code=404, detail="Handout not found")
+    if original.get('allow_player_sharing', True) is not True:
+        raise HTTPException(status_code=403, detail=locked)
+    return delivery
 
 
 @router.post("/campaigns/{campaign_id}/handouts")
@@ -81,7 +117,7 @@ async def create_handout(
         'attachment_url': data.get('attachment_url', data.get('image_url', '')),
         'attachment_type': data.get('attachment_type', 'image/upload' if data.get('image_url') else ''),
         'attachment_name': data.get('attachment_name', ''),
-        'allow_player_sharing': bool(data.get('allow_player_sharing', True)),
+        'allow_player_sharing': _sharing_option(data),
         'shared_with': [],   # list of usernames; empty = not yet shared
         'created_by': current_user,
         'created_at': datetime.now(timezone.utc).isoformat(),
@@ -151,9 +187,11 @@ async def update_handout(
         'attachment_url': data.get('attachment_url', data.get('image_url', '')),
         'attachment_type': data.get('attachment_type', 'image/upload' if data.get('image_url') else ''),
         'attachment_name': data.get('attachment_name', ''),
-        'allow_player_sharing': bool(data.get('allow_player_sharing', True)),
         'updated_at': now,
     }
+    # An older editor that omits this option must never unlock a private entry.
+    if 'allow_player_sharing' in data:
+        patch['allow_player_sharing'] = _sharing_option(data)
     result = await db.handouts.update_one(
         {'id': handout_id, 'campaign_id': campaign_id},
         {'$set': patch}
@@ -161,8 +199,12 @@ async def update_handout(
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Handout not found")
 
+    # Keep former recipients' personal copies intact. Only active recipients
+    # who already hold the entry may receive this edit.
+    eligible = await _get_handout_recipients(campaign_id)
     await db.player_handouts.update_many(
-        {'handout_id': handout_id, 'campaign_id': campaign_id},
+        {'handout_id': handout_id, 'campaign_id': campaign_id,
+         'username': {'$in': [person['username'] for person in eligible]}},
         {'$set': {**patch, 'read': False}, '$unset': {'read_at': ''}}
     )
 
@@ -194,16 +236,8 @@ async def share_handout(
     if not handout:
         raise HTTPException(status_code=404, detail="Handout not found")
 
-    recipients = [str(item).strip() for item in data.get('recipients', []) if str(item).strip()]
-    allowed_recipients = await _get_handout_recipients(campaign_id)
-    allowed_usernames = {item['username'] for item in allowed_recipients}
-    if not recipients:
-        recipients = sorted(allowed_usernames)
-    else:
-        recipients = [username for username in recipients if username in allowed_usernames]
-
-    if not recipients:
-        raise HTTPException(status_code=400, detail="No eligible players found to receive this handout")
+    allowed = await _get_handout_recipients(campaign_id)
+    recipients = _selected_recipients(data, {person['username'] for person in allowed}, all_if_empty=True)
 
     # Create or refresh delivery records
     now = datetime.now(timezone.utc).isoformat()
@@ -219,12 +253,12 @@ async def share_handout(
             'attachment_url': handout.get('attachment_url', handout.get('image_url', '')),
             'attachment_type': handout.get('attachment_type', 'image/upload' if handout.get('image_url') else ''),
             'attachment_name': handout.get('attachment_name', ''),
-            'allow_player_sharing': bool(handout.get('allow_player_sharing', True)),
+            'allow_player_sharing': handout.get('allow_player_sharing', True) is True,
             'read': False,
             'sent_at': now,
         }
         await db.player_handouts.update_one(
-            {'handout_id': handout_id, 'username': username},
+            {'handout_id': handout_id, 'campaign_id': campaign_id, 'username': username},
             {
                 '$set': delivery_patch,
                 '$setOnInsert': {'id': str(uuid.uuid4()), 'saved': False},
@@ -234,10 +268,14 @@ async def share_handout(
         )
 
     await db.handouts.update_one(
-        {'id': handout_id},
-        {'$set': {'shared_with': list(set(handout.get('shared_with', []) + recipients)), 'updated_at': now}}
+        {'id': handout_id, 'campaign_id': campaign_id},
+        {'$addToSet': {'shared_with': {'$each': recipients}}, '$set': {'updated_at': now}},
     )
-    return {"message": f"Shared with {len(recipients)} player(s)"}
+    return {
+        "message": f"Shared with {len(recipients)} player(s)",
+        "shared_count": len(recipients),
+        "shared_with": recipients,
+    }
 
 
 @router.get("/player/handouts")
@@ -253,13 +291,7 @@ async def get_player_handouts(current_user: str = Depends(get_current_user)):
 @router.get("/player/handouts/{handout_id}/share-options")
 async def get_player_handout_share_options(handout_id: str, current_user: str = Depends(get_current_user)):
     """Player lists other campaign players they can share a received handout with."""
-    handout = await db.player_handouts.find_one({'handout_id': handout_id, 'username': current_user})
-    if not handout:
-        raise HTTPException(status_code=404, detail="Handout not found")
-
-    if handout.get('allow_player_sharing') is False:
-        raise HTTPException(status_code=403, detail="The GM has disabled player sharing for this handout")
-
+    handout = await _shareable_copy(handout_id, current_user)
     recipients = await _get_handout_recipients(handout.get('campaign_id', ''))
     visible = [item for item in recipients if item.get('username') != current_user]
     return {"recipients": visible, "count": len(visible)}
@@ -289,30 +321,18 @@ async def share_player_handout(
     current_user: str = Depends(get_current_user)
 ):
     """Player shares a received handout with selected eligible players in the same campaign."""
-    handout = await db.player_handouts.find_one({'handout_id': handout_id, 'username': current_user})
-    if not handout:
-        raise HTTPException(status_code=404, detail="Handout not found")
-
-    if handout.get('allow_player_sharing') is False:
-        raise HTTPException(status_code=403, detail="The GM has disabled player sharing for this handout")
-
-    requested = [str(item).strip() for item in data.get('recipients', []) if str(item).strip()]
-    if not requested:
-        raise HTTPException(status_code=400, detail="Choose at least one player to share with")
-
-    allowed = await _get_handout_recipients(handout.get('campaign_id', ''))
-    allowed_usernames = {item['username'] for item in allowed if item.get('username') != current_user}
-    recipients = [username for username in requested if username in allowed_usernames]
-    if not recipients:
-        raise HTTPException(status_code=400, detail="No eligible selected players found")
+    handout = await _shareable_copy(handout_id, current_user)
+    campaign_id = handout['campaign_id']
+    allowed = await _get_handout_recipients(campaign_id)
+    recipients = _selected_recipients(data, {
+        item['username'] for item in allowed if item['username'] != current_user
+    })
 
     now = datetime.now(timezone.utc).isoformat()
     created = 0
     for username in recipients:
-        existing = await db.player_handouts.find_one({'handout_id': handout_id, 'username': username})
-        if existing:
-            continue
-        await db.player_handouts.insert_one({
+        # Refreshing another player's saved or read copy is reserved for the GM.
+        delivery = {
             'id': str(uuid.uuid4()),
             'handout_id': handout_id,
             'campaign_id': handout.get('campaign_id'),
@@ -324,19 +344,24 @@ async def share_player_handout(
             'attachment_url': handout.get('attachment_url', handout.get('image_url', '')),
             'attachment_type': handout.get('attachment_type', 'image/upload' if handout.get('image_url') else ''),
             'attachment_name': handout.get('attachment_name', ''),
-            'allow_player_sharing': bool(handout.get('allow_player_sharing', True)),
+            'allow_player_sharing': handout.get('allow_player_sharing', True) is True,
             'read': False,
             'saved': False,
             'sent_at': now,
             'shared_by': current_user,
-        })
-        created += 1
+        }
+        result = await db.player_handouts.update_one(
+            {'handout_id': handout_id, 'campaign_id': campaign_id, 'username': username},
+            {'$setOnInsert': delivery}, upsert=True,
+        )
+        if result.upserted_id is not None:
+            created += 1
 
     await db.player_handouts.update_one(
-        {'handout_id': handout_id, 'username': current_user},
+        {'handout_id': handout_id, 'campaign_id': campaign_id, 'username': current_user},
         {'$addToSet': {'shared_with': {'$each': recipients}}, '$set': {'last_shared_at': now}}
     )
-    return {"message": f"Shared with {created} player(s)", "shared_count": created}
+    return {"message": f"Shared with {created} player(s)", "shared_count": created, "shared_with": recipients}
 
 
 @router.patch("/player/handouts/{handout_id}/read")
