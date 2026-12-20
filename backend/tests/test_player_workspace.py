@@ -736,6 +736,151 @@ class HandoutAudienceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException):
             handouts._selected_recipients({'recipients': []}, audience)
 
+    async def test_older_edit_cannot_replace_another_tabs_handout_or_player_copies(self):
+        self.db.handouts.rows[0]['updated_at'] = 'v2'
+        before = copy.deepcopy(self.db.player_handouts.rows)
+        for version in ('v1', None):
+            with self.assertRaises(HTTPException) as caught:
+                await handouts.update_handout('c1', 'letter', {
+                    'title': 'Stale draft', 'expected_updated_at': version,
+                }, 'gm')
+            self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual(self.db.handouts.rows[0]['title'], 'Letter')
+        self.assertEqual(self.db.player_handouts.rows, before)
+
+    async def test_an_untimestamped_record_can_be_edited_once_from_its_original_version(self):
+        edit = {'title': 'Reviewed', 'content': 'Correction', 'expected_updated_at': None}
+        result = await handouts.update_handout('c1', 'letter', edit, 'gm')
+        self.assertTrue(result.get('updated_at'))
+        self.assertNotIn('expected_updated_at', result)
+        with self.assertRaises(HTTPException) as caught:
+            await handouts.update_handout('c1', 'letter', edit, 'gm')
+        self.assertEqual(caught.exception.status_code, 409)
+        current = {**edit, 'expected_updated_at': result['updated_at'], 'content': 'Next revision'}
+        updated = await handouts.update_handout('c1', 'letter', current, 'gm')
+        self.assertEqual(updated['content'], 'Next revision')
+        self.assertNotEqual(updated['updated_at'], result['updated_at'])
+
+    async def test_an_old_view_cannot_reveal_a_different_revision(self):
+        before = copy.deepcopy(self.db.player_handouts.rows)
+        self.db.handouts.rows[0]['updated_at'] = 'newer'
+        for version in ['older', None]:
+            with self.assertRaises(HTTPException) as caught:
+                await handouts.share_handout('c1', 'letter', {
+                    'expected_updated_at': version, 'recipients': ['second'],
+                }, 'gm')
+            self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual(self.db.player_handouts.rows, before)
+        self.assertEqual(self.db.handouts.rows[0]['updated_at'], 'newer')
+
+    async def test_invalid_revisions_fail_before_writes(self):
+        for value in [0, True, {}, [], ' ', 'a' * 256]:
+            payload = {'title': 'Stale', 'expected_updated_at': value, 'recipients': ['second']}
+            for action in (handouts.update_handout, handouts.share_handout):
+                with self.assertRaises(HTTPException) as caught:
+                    await action('c1', 'letter', payload, 'gm')
+                self.assertEqual(caught.exception.status_code, 422)
+        self.assertEqual(self.db.handouts.rows, [self.handout])
+
+    async def test_invalid_recipients_do_not_advance_a_reviewed_version(self):
+        self.db.handouts.rows[0]['updated_at'] = 'reviewed'
+        with self.assertRaises(HTTPException) as caught:
+            await handouts.share_handout('c1', 'letter', {
+                'expected_updated_at': 'reviewed', 'recipients': ['reader', 'left'],
+            }, 'gm')
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual(self.db.handouts.rows[0]['updated_at'], 'reviewed')
+
+    async def test_revision_is_checked_after_loading_recipients_before_any_delivery(self):
+        self.db.handouts.rows[0]['updated_at'] = 'reviewed'
+
+        async def changed_while_looking_up_party(campaign_id):
+            self.db.handouts.rows[0]['updated_at'] = 'newer'
+            return [{'username': 'second'}]
+
+        with patch.object(handouts, '_get_handout_recipients', changed_while_looking_up_party):
+            with self.assertRaises(HTTPException) as caught:
+                await handouts.share_handout('c1', 'letter', {
+                    'expected_updated_at': 'reviewed', 'recipients': ['second'],
+                }, 'gm')
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual(self.db.handouts.rows[0]['updated_at'], 'newer')
+
+    async def test_review_precondition_does_not_disclose_if_another_gm_has_a_record(self):
+        for action in (handouts.update_handout, handouts.share_handout):
+            with self.assertRaises(HTTPException) as caught:
+                await action('c1', 'letter', {
+                    'title': 'Other', 'expected_updated_at': {}, 'recipients': ['reader'],
+                }, 'another-gm')
+            self.assertEqual(caught.exception.status_code, 404)
+
+    async def test_stale_delete_preserves_the_original_and_every_personal_copy(self):
+        self.db.handouts.rows[0]['updated_at'] = 'v2'
+        for version, expected in [('v1', 409), (None, 409), (False, 422)]:
+            with self.assertRaises(HTTPException) as caught:
+                await handouts.delete_handout('c1', 'letter', 'gm', {'expected_updated_at': version})
+            self.assertEqual(caught.exception.status_code, expected)
+        self.assertEqual(len(self.db.handouts.rows), 1)
+        self.assertEqual(len(self.db.player_handouts.rows), 2)
+        result = await handouts.delete_handout('c1', 'letter', 'gm', {'expected_updated_at': 'v2'})
+        self.assertEqual(result['deleted_deliveries'], 2)
+
+    async def test_partial_edits_preserve_linked_files_and_content_without_republishing_old_copies(self):
+        original = {
+            'category': 'map', 'attachment_type': 'application/pdf', 'attachment_name': 'map.pdf',
+            'attachment_url': 'fixture-map', 'image_url': '', 'allow_player_sharing': False,
+        }
+        for row in [self.db.handouts.rows[0], *self.db.player_handouts.rows]:
+            row.update(original)
+        saved = await handouts.update_handout('c1', 'letter', {'title': 'Renamed'}, 'gm')
+        self.assertEqual(saved['content'], 'First')
+        for key, value in original.items():
+            self.assertEqual(saved[key], value)
+            self.assertEqual(self.db.player_handouts.rows[0][key], value)
+        self.assertEqual(self.db.player_handouts.rows[1]['title'], 'Letter')
+        replacement = {'title': 'Replacement', 'content': '', 'attachment_url': '',
+                       'attachment_type': '', 'attachment_name': '', 'image_url': '',
+                       'expected_updated_at': saved['updated_at']}
+        cleared = await handouts.update_handout('c1', 'letter', replacement, 'gm')
+        self.assertEqual(cleared['content'], '')
+        self.assertEqual(cleared['attachment_url'], '')
+        self.assertFalse(cleared['allow_player_sharing'])
+
+    async def test_invalid_or_interrupted_attachment_payload_does_not_change_a_saved_version(self):
+        for field in ('title', 'content', 'category', 'attachment_url', 'attachment_type', 'attachment_name', 'image_url'):
+            with self.subTest(field=field), self.assertRaises(HTTPException) as caught:
+                await handouts.update_handout('c1', 'letter', {'title': 'New', field: {}}, 'gm')
+            self.assertEqual(caught.exception.status_code, 422)
+        self.assertEqual(self.db.handouts.rows, [self.handout])
+
+    async def test_removed_or_unknown_handout_never_becomes_an_edit_or_create(self):
+        for action in (handouts.update_handout, handouts.share_handout):
+            with self.assertRaises(HTTPException) as caught:
+                await action('c1', 'missing', {
+                    'title': 'Missing', 'recipients': ['reader'], 'expected_updated_at': None,
+                }, 'gm')
+            self.assertEqual(caught.exception.status_code, 404)
+        self.assertEqual(self.db.handouts.rows, [self.handout])
+
+    async def test_a_partial_file_selection_cannot_clear_or_relabel_the_saved_file(self):
+        self.db.handouts.rows[0].update(attachment_url='fixture-map', attachment_name='map.pdf')
+        for partial in [{'attachment_name': 'letter.pdf'}, {'attachment_url': '', 'attachment_type': 'application/pdf'}]:
+            with self.assertRaises(HTTPException) as caught:
+                await handouts.update_handout('c1', 'letter', {'title': 'Changed', **partial}, 'gm')
+            self.assertEqual(caught.exception.status_code, 422)
+        self.assertEqual(self.db.handouts.rows[0]['attachment_url'], 'fixture-map')
+        self.assertEqual(self.db.handouts.rows[0]['attachment_name'], 'map.pdf')
+
+    async def test_create_supports_legacy_images_and_rejects_invalid_file_fields(self):
+        saved = await handouts.create_handout('c1', {'title': 'Map', 'image_url': 'fixture-image'}, 'gm')
+        self.assertEqual(saved['attachment_url'], 'fixture-image')
+        self.assertEqual(saved['attachment_type'], 'image/upload')
+        self.assertEqual(saved['shared_with'], [])
+        with self.assertRaises(HTTPException) as caught:
+            await handouts.create_handout('c1', {'title': 'Other', 'attachment_name': []}, 'gm')
+        self.assertEqual(caught.exception.status_code, 422)
+        self.assertEqual(len(self.db.handouts.rows), 2)
+
     async def test_other_gm_cannot_read_or_apply_a_handout_edit(self):
         with self.assertRaises(HTTPException):
             await handouts.update_handout('c1', 'letter', {'title': 'Other'}, 'another-gm')
