@@ -9,9 +9,6 @@ import {
   normaliseWarlockSelection,
 } from './startingLevelChoiceEngine';
 
-export const STARTING_LEVEL_CHOICE_STORAGE_KEY = 'rqk.full_character_creator_v2.level_choices';
-export const STARTING_LEVEL_DETAIL_STORAGE_KEY = 'rqk.full_character_creator_v2.detail_choices';
-
 const SUBCLASS_LEVEL_2014 = {
   Barbarian: 3,
   Bard: 3,
@@ -172,19 +169,4 @@ export function validateHigherLevelCharacterCreation({ payload = {}, levelChoice
   validateWarlockChoices(plan.warlockPlan, detailChoices.warlock || {}, blockers);
 
   return { ready: blockers.length === 0, blockers };
-}
-
-export function readHigherLevelCreationSelections(storage = typeof sessionStorage !== 'undefined' ? sessionStorage : null) {
-  if (!storage) return { levelChoices: {}, detailChoices: {} };
-  const read = (key) => {
-    try {
-      return JSON.parse(storage.getItem(key) || '{}') || {};
-    } catch {
-      return {};
-    }
-  };
-  return {
-    levelChoices: read(STARTING_LEVEL_CHOICE_STORAGE_KEY),
-    detailChoices: read(STARTING_LEVEL_DETAIL_STORAGE_KEY),
-  };
 }

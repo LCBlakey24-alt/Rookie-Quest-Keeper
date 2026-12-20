@@ -63,7 +63,7 @@ export function assertExpectedAuthScope(config = {}, currentScope = '') {
   throw error;
 }
 
-export async function applyCharacterCreationReadinessPolicy(config = {}, storage) {
+export async function applyCharacterCreationReadinessPolicy(config = {}) {
   const method = String(config.method || 'get').toLowerCase();
   const url = String(config.url || '');
   if (method !== 'post' || url !== '/characters') return config;
@@ -71,11 +71,8 @@ export async function applyCharacterCreationReadinessPolicy(config = {}, storage
   const payload = parseRequestData(config.data);
   if (payload.creation_mode !== 'full' || Number(payload.level || 1) <= 1) return config;
 
-  const {
-    readHigherLevelCreationSelections,
-    validateHigherLevelCharacterCreation,
-  } = await import('@/data/startingLevelRequestValidation');
-  const { levelChoices, detailChoices } = readHigherLevelCreationSelections(storage);
+  const { validateHigherLevelCharacterCreation } = await import('@/data/startingLevelRequestValidation');
+  const { levelChoices, detailChoices } = config.rqkCreationChoices || {};
   const readiness = validateHigherLevelCharacterCreation({ payload, levelChoices, detailChoices });
   if (readiness.ready) return config;
 

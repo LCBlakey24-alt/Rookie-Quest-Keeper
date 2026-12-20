@@ -17,12 +17,6 @@ function fakeJwt(subject) {
   return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: subject })}.signature`;
 }
 
-function mockStorage(values = {}) {
-  return {
-    getItem: jest.fn((key) => values[key] ?? null),
-  };
-}
-
 test('spell-slot updates stay partial PATCH requests', async () => {
   const adapter = jest.fn(async config => ({ data: {}, status: 200, headers: {}, config }));
   await apiClient.patch('/characters/character-1', { spell_slots_remaining: { '1': 0 } }, { adapter });
@@ -130,49 +124,64 @@ describe('higher-level character creation request guard', () => {
   };
 
   test('blocks a full higher-level character when required choices are missing', async () => {
-    const storage = mockStorage({
-      'rqk.full_character_creator_v2.level_choices': '{}',
-      'rqk.full_character_creator_v2.detail_choices': '{}',
-    });
+    const rqkCreationChoices = {
+      levelChoices: {},
+      detailChoices: {},
+    };
 
     await expect(applyCharacterCreationReadinessPolicy(
-      { method: 'post', url: '/characters', data: payload },
-      storage,
+      { method: 'post', url: '/characters', data: payload, rqkCreationChoices },
     )).rejects.toThrow(/Complete the required starting-level choices/i);
   });
 
-  test('allows the request once the required choices are complete', async () => {
-    const storage = mockStorage({
-      'rqk.full_character_creator_v2.level_choices': JSON.stringify({
-        'asi-4': { mode: 'asi', abilityOne: 'strength', abilityTwo: 'constitution' },
-      }),
-      'rqk.full_character_creator_v2.detail_choices': JSON.stringify({
-        classSpecific: { fightingStyles: ['Defense'] },
-      }),
-    });
-    const config = { method: 'post', url: '/characters', data: payload };
+  test('a different player’s stored choices cannot approve a new character', async () => {
+    const old = 'rqk.full_character_creator_v2.';
+    sessionStorage.setItem(old + 'level_choices', JSON.stringify({
+      'asi-4': { mode: 'asi', abilityOne: 'strength', abilityTwo: 'constitution' },
+    }));
+    sessionStorage.setItem(old + 'detail_choices', JSON.stringify({
+      classSpecific: { fightingStyles: ['Defense'] },
+    }));
+    try {
+      await expect(applyCharacterCreationReadinessPolicy(
+        { method: 'post', url: '/characters', data: payload },
+      )).rejects.toMatchObject({ rqkValidation: true });
+    } finally {
+      sessionStorage.clear();
+    }
+  });
 
-    await expect(applyCharacterCreationReadinessPolicy(config, storage)).resolves.toBe(config);
+  test('allows the request once the required choices are complete', async () => {
+    const rqkCreationChoices = {
+      levelChoices: {
+        'asi-4': { mode: 'asi', abilityOne: 'strength', abilityTwo: 'constitution' },
+      },
+      detailChoices: {
+        classSpecific: { fightingStyles: ['Defense'] },
+      },
+    };
+    const config = { method: 'post', url: '/characters', data: payload, rqkCreationChoices };
+
+    await expect(applyCharacterCreationReadinessPolicy(config)).resolves.toBe(config);
   });
 
   test('blocks the final character request when a selected feat still needs an ability choice', async () => {
-    const storage = mockStorage({
-      'rqk.full_character_creator_v2.level_choices': JSON.stringify({
+    const rqkCreationChoices = {
+      levelChoices: {
         'asi-4': {
           mode: 'feat',
           featName: 'Flexible Athlete',
           featAbilityScoreIncrease: { choose: 1, from: ['strength', 'dexterity'], amount: 1 },
           featAbilityChoices: [],
         },
-      }),
-      'rqk.full_character_creator_v2.detail_choices': JSON.stringify({
+      },
+      detailChoices: {
         classSpecific: { fightingStyles: ['Defense'] },
-      }),
-    });
+      },
+    };
 
     await expect(applyCharacterCreationReadinessPolicy(
-      { method: 'post', url: '/characters', data: payload },
-      storage,
+      { method: 'post', url: '/characters', data: payload, rqkCreationChoices },
     )).rejects.toMatchObject({
       rqkValidation: true,
       validationBlockers: expect.arrayContaining([
@@ -182,14 +191,13 @@ describe('higher-level character creation request guard', () => {
   });
 
   test('does not affect imports, edits, or level 1 creation', async () => {
-    const storage = mockStorage();
     const imported = { method: 'post', url: '/characters', data: { creation_mode: 'import', level: 10 } };
     const levelOne = { method: 'post', url: '/characters', data: { creation_mode: 'full', level: 1 } };
     const edit = { method: 'patch', url: '/characters/c1', data: payload };
 
-    await expect(applyCharacterCreationReadinessPolicy(imported, storage)).resolves.toBe(imported);
-    await expect(applyCharacterCreationReadinessPolicy(levelOne, storage)).resolves.toBe(levelOne);
-    await expect(applyCharacterCreationReadinessPolicy(edit, storage)).resolves.toBe(edit);
+    await expect(applyCharacterCreationReadinessPolicy(imported)).resolves.toBe(imported);
+    await expect(applyCharacterCreationReadinessPolicy(levelOne)).resolves.toBe(levelOne);
+    await expect(applyCharacterCreationReadinessPolicy(edit)).resolves.toBe(edit);
   });
 });
 
