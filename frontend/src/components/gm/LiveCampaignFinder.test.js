@@ -31,9 +31,9 @@ test('typing a name finds NPCs, places and quests; picking an NPC opens that NPC
   expect(screen.getByTestId('live-find-quest-The Missing Quill')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('live-find-npc-Mara Quill'));
 
-  expect(onOpenTool).toHaveBeenCalledWith('npcs', {});
-  expect(localStorage.getItem('gm.liveNpcFocus.c1')).toBe('n1');
-  expect(localStorage.getItem('gm.liveNpcSearch.c1')).toBe('');
+  expect(onOpenTool).toHaveBeenCalledWith('npcs', { focus: { id: 'n1' } });
+  expect(localStorage.getItem('gm.liveNpcFocus.c1')).toBeNull();
+  expect(localStorage.getItem('gm.liveNpcSearch.c1')).toBeNull();
   expect(apiClient.post).not.toHaveBeenCalled();
   expect(apiClient.put).not.toHaveBeenCalled();
   expect(apiClient.patch).not.toHaveBeenCalled();
@@ -48,8 +48,8 @@ test('Enter opens the best match, and an unknown name says so', async () => {
   fireEvent.change(input, { target: { value: 'balderin' } });
   await screen.findByTestId('live-find-location-Balderin Docks');
   fireEvent.keyDown(input, { key: 'Enter' });
-  expect(onOpenTool).toHaveBeenCalledWith('maps', {});
-  expect(JSON.parse(localStorage.getItem('gm.liveLocationFocus.c1'))).toEqual({ id: 'l1' });
+  expect(onOpenTool).toHaveBeenCalledWith('maps', { focus: { id: 'l1' } });
+  expect(localStorage.getItem('gm.liveLocationFocus.c1')).toBeNull();
 });
 
 test('hand-offs use the keys each Live Play tool already reads', () => {
@@ -170,10 +170,12 @@ test('two same-named places hand off only the chosen ID and keep no location nam
   apiClient.get.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: [
     { id: 'one', name: 'North Pier' }, { id: 'two', name: 'North Pier' },
   ] });
-  render(<LiveCampaignFinder campaignId="c1" />);
+  const onOpenTool = jest.fn();
+  render(<LiveCampaignFinder campaignId="c1" onOpenTool={onOpenTool} />);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'north' } });
   fireEvent.click(await screen.findByRole('button', { name: 'North Pier Place 2 of 2' }));
-  expect(JSON.parse(localStorage.getItem('gm.liveLocationFocus.c1'))).toEqual({ id: 'two' });
+  expect(onOpenTool).toHaveBeenCalledWith('maps', { focus: { id: 'two' } });
+  expect(localStorage.getItem('gm.liveLocationFocus.c1')).toBeNull();
 });
 
 test('a missing pinned record cannot open a different record and can be unpinned', async () => {

@@ -35,11 +35,12 @@ export function queueNpcForEncounterStorage(storage, campaignId, npcId) {
   }
 }
 
-export default function LiveNpcLookup({ campaignId }) {
+export default function LiveNpcLookup({ campaignId, focus, onNote, onLocation, onReview }) {
   const [npcs, setNpcs] = useState([]);
   const [locations, setLocations] = useState([]);
   const [companionIds, setCompanionIds] = useState([]);
   const [search, setSearch] = useState('');
+  const [place, setPlace] = useState(null);
   const [expandedId, setExpandedId] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -82,24 +83,9 @@ export default function LiveNpcLookup({ campaignId }) {
     setLoadWarning('');
     setLoading(true);
 
-    try {
-      const requested = localStorage.getItem(`gm.liveNpcSearch.${campaignId}`) || '';
-      if (requested) {
-        setSearch(requested);
-        localStorage.removeItem(`gm.liveNpcSearch.${campaignId}`);
-      } else {
-        setSearch('');
-      }
-    } catch {
-      setSearch('');
-    }
-
-    // "Find in campaign" on the run screen can ask for one NPC's card to open.
-    let focusId = '';
-    try {
-      focusId = localStorage.getItem(`gm.liveNpcFocus.${campaignId}`) || '';
-      if (focusId) localStorage.removeItem(`gm.liveNpcFocus.${campaignId}`);
-    } catch { /* focus handoff is best effort */ }
+    const focusId = focus?.id;
+    setPlace(focus?.location || null);
+    setSearch(focus?.location?.name || focus?.name || '');
 
     load({ notifyFailure: true }).then((result) => {
       if (!alive || !focusId || activeCampaignRef.current !== campaignId) return;
@@ -115,7 +101,7 @@ export default function LiveNpcLookup({ campaignId }) {
     });
 
     return () => { alive = false; };
-  }, [campaignId, load]);
+  }, [campaignId, load, focus]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -130,9 +116,9 @@ export default function LiveNpcLookup({ campaignId }) {
   const locationFor = npc => {
     if (npc.location_id) {
       const byId = locations.find(item => item.id === npc.location_id);
-      if (byId) return byId;
+      return byId || { id: npc.location_id, name: npc.location };
     }
-    if (npc.location) return locations.find(item => normalize(item.name) === normalize(npc.location)) || { name: npc.location };
+    if (npc.location) return { name: npc.location };
     return null;
   };
 
@@ -144,9 +130,16 @@ export default function LiveNpcLookup({ campaignId }) {
       if (aCompanion !== bCompanion) return aCompanion - bCompanion;
       return String(a.name || '').localeCompare(String(b.name || ''));
     });
+    if (place) {
+      const unambiguous = locations.filter(item => normalize(item.name) === normalize(place.name)).length === 1;
+      return sorted.filter(npc => {
+        if (npc.location_id && place.id) return npc.location_id === place.id;
+        return unambiguous && Boolean(place.name) && normalize(npc.location) === normalize(place.name);
+      });
+    }
     if (!term) return sorted;
     return sorted.filter(npc => [npc.name, npc.role, npc.occupation, npc.location, locationFor(npc)?.name, npc.description, npc.notes].some(value => normalize(value).includes(term)));
-  }, [companionIds, locations, npcs, search]);
+  }, [companionIds, locations, npcs, place, search]);
 
   const saveCompanionState = async npc => {
     const travelling = companionIds.includes(npc.id);
@@ -165,35 +158,27 @@ export default function LiveNpcLookup({ campaignId }) {
   };
 
   const queueForEncounter = npc => {
-    if (!queueNpcForEncounterStorage(localStorage, campaignId, npc.id)) {
-      toast.error('Could not add this NPC to the encounter handoff');
-      return;
-    }
-    const combatButton = document.querySelector('[data-testid="live-tool-combat"]');
-    if (!combatButton?.click) {
+    if (!onReview) {
       toast.error('Encounter Review is unavailable right now');
       return;
     }
-    combatButton.click();
-  };
-
-  const openLocation = npc => {
-    const location = locationFor(npc);
-    if (!location?.name && !location?.id) return;
-    try { localStorage.setItem(`gm.liveLocationFocus.${campaignId}`, JSON.stringify({ id: location.id || '', name: location.name || npc.location || '' })); } catch { /* ignore */ }
-    document.querySelector('[data-testid="live-tool-maps"]')?.click?.();
-  };
-
-  const quickNote = npc => {
-    try { localStorage.setItem(`gm.liveNotePrefill.${campaignId}`, `${npc.name}: `); } catch { /* ignore */ }
-    document.querySelector('[data-testid="live-tool-notes"]')?.click?.();
+    let storage;
+    try { storage = window.localStorage; } catch { /* storage unavailable */ }
+    if (!queueNpcForEncounterStorage(storage, campaignId, npc.id)) {
+      toast.error('Could not add this NPC to the encounter handoff');
+      return;
+    }
+    onReview();
   };
 
   if (loading) return <div style={emptyStyle}>Loading NPCs…</div>;
 
   return (
     <div data-testid="live-npc-lookup" style={shellStyle}>
-      <label style={searchStyle}><Search size={15} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Find NPC by name, role or location" style={searchInputStyle} /></label>
+      <label style={searchStyle}><Search size={15} /><input value={search} onChange={event => { setPlace(null); setSearch(event.target.value); }} aria-label="Find NPC by name, role or location" placeholder="Find NPC by name, role or location" style={searchInputStyle} /></label>
+      {place && <button type="button" style={actionStyle(false)} onClick={() => { setPlace(null); setSearch(''); }}>
+        <X size={14} /> Clear location filter
+      </button>}
       <div style={summaryStyle}>
         <span style={summaryCopyStyle}><Users size={14} /><strong>{companionIds.length}</strong> travelling · <strong>{filtered.length}</strong> shown</span>
         <button type="button" onClick={refresh} disabled={refreshing} style={refreshStyle} aria-label="Refresh NPC lookup">
@@ -232,10 +217,10 @@ export default function LiveNpcLookup({ campaignId }) {
                 <button type="button" onClick={() => queueForEncounter(npc)} style={actionStyle(false)}>
                   <Swords size={13} /> Add to Encounter
                 </button>
-                {(location?.name || location?.id) && <button type="button" onClick={() => openLocation(npc)} style={actionStyle(false)}>
+                {(location?.name || location?.id) && <button type="button" disabled={!onLocation} onClick={() => onLocation(location.id ? { id: location.id } : { name: location.name })} style={actionStyle(false)}>
                   <MapPin size={13} /> Location
                 </button>}
-                <button type="button" onClick={() => quickNote(npc)} style={actionStyle(false)}>
+                <button type="button" disabled={!onNote} onClick={() => onNote(`${npc.name || 'NPC'}: `)} style={actionStyle(false)}>
                   <FileText size={13} /> Quick Note
                 </button>
               </div>
@@ -255,5 +240,5 @@ const summaryStyle = { minHeight: 32, display: 'flex', alignItems: 'center', jus
 const summaryCopyStyle = { display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 };
 const refreshStyle = { minHeight: 28, border: `1px solid ${rq.line}`, background: rq.panel, color: rq.soft, padding: '0 7px', display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 9, fontWeight: 850 };
 const warningStyle = { minHeight: 38, display: 'flex', alignItems: 'flex-start', gap: 7, padding: '8px 9px', border: '1px solid rgba(245,158,11,0.42)', borderLeft: '4px solid #f59e0b', background: 'rgba(245,158,11,0.08)', color: '#f6c25b', fontSize: 10, lineHeight: 1.4 };
-const actionStyle = active => ({ minHeight: 34, border: `1px solid ${active ? rq.red : rq.line}`, background: active ? 'rgba(208,0,0,0.15)' : rq.bg, color: rq.text, padding: '0 7px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', fontSize: 9, fontWeight: 900 });
+const actionStyle = active => ({ minHeight: 44, border: `1px solid ${active ? rq.red : rq.line}`, background: active ? 'rgba(208,0,0,0.15)' : rq.bg, color: rq.text, padding: '0 7px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', fontSize: 9, fontWeight: 900 });
 const emptyStyle = { minHeight: 70, display: 'grid', placeItems: 'center', background: rq.panel, border: `1px dashed ${rq.line}`, color: rq.muted, fontSize: 10, textAlign: 'center', padding: 10 };

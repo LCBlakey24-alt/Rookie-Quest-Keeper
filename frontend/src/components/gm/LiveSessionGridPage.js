@@ -41,7 +41,7 @@ const EnvironmentControl = React.lazy(() => import('@/components/gm/EnvironmentC
 const LivePlayerDisplayControls = React.lazy(() => import('@/components/gm/LivePlayerDisplayControls'));
 const EndSessionReviewModal = React.lazy(() => import('@/components/gm/EndSessionReviewModal'));
 const LiveRollTablesPanel = React.lazy(() => import('@/components/gm/LiveRollTablesPanel'));
-const MapsTab = React.lazy(() => import('@/components/tabs/MapsTab'));
+const LiveMapsPanel = React.lazy(() => import('./LiveMapsPanel'));
 const GMHandoutsTab = React.lazy(() => import('@/components/tabs/HandoutsTab').then((module) => ({ default: module.GMHandoutsTab })));
 
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
@@ -184,7 +184,7 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
     }
   };
 
-  const addLiveResultToNotes = (text, openNotes) => {
+  const appendNote = (text, openNotes) => {
     if (!text?.trim() || !openNotes) return;
     composer.setDraft(previous => previous.trim() ? `${previous}\n${text}` : text);
     openNotes();
@@ -257,7 +257,10 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
     fetchAllData();
   };
 
-  const renderTool = (toolId, { openNotes, openEncounterReview, handoutId, onShowAllHandouts } = {}) => {
+  const renderTool = (toolId, {
+    openNotes, openEncounterReview, focus, openLocation, openRoster, handoutId, onShowAllHandouts,
+  } = {}) => {
+    const startNote = text => appendNote(text, openNotes);
     const lazyTool = (content) => (
       <Suspense fallback={<div style={toolLoadingStyle}><HexLoader size="sm" label="Loading tool…" /></div>}>
         {content}
@@ -267,17 +270,19 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
     switch (toolId) {
       case 'combat': return lazyTool(<CombatTab theme={theme} campaignId={campaignId} scenarios={scenarios} selectedScenario={selectedScenario} setSelectedScenario={setSelectedScenario} launchCombat={launchCombat} quickStartCombat={quickStartCombat} players={players} setShowQuickCombat={() => {}} onScenarioSaved={updated => setScenarios(prev => prev.map(item => item.id === updated.id ? updated : item))} />);
       case 'party': return lazyTool(<PartyTab theme={theme} players={players} />);
-      case 'notes': return lazyTool(<NotesTab theme={theme} sharing={sharing} campaignId={campaignId} composer={composer} sessionNotes={sessionNotes}
+      case 'notes': return lazyTool(<NotesTab theme={theme} openEncounterReview={openEncounterReview} sharing={sharing} campaignId={campaignId} composer={composer} sessionNotes={sessionNotes}
         notesUnavailable={loadErrors.some(item => item.key === 'notes')} />);
       case 'handouts': return lazyTool(<GMHandoutsTab campaignId={campaignId} handoutId={handoutId} onShowAll={onShowAllHandouts} />);
       case 'player-display': return lazyTool(<LivePlayerDisplayControls campaignId={campaignId} campaignName={campaign?.name || 'Campaign'} />);
-      case 'maps': return lazyTool(<MapsTab campaignId={campaignId} />);
-      case 'npcs': return lazyTool(<NpcsTab theme={theme} campaignId={campaignId} nameRace={nameRace} setNameRace={setNameRace} nameGender={nameGender} setNameGender={setNameGender} generatedName={generatedName} generateRandomName={generateRandomName} saveNameAsNPC={saveNameAsNPC} savingNPC={savingNPC} savedNames={savedNames} />);
+      case 'maps': return lazyTool(<LiveMapsPanel campaignId={campaignId} focus={focus} onOpenRoster={openRoster} onNote={startNote} />);
+      case 'npcs': return lazyTool(<NpcsTab theme={theme} campaignId={campaignId} focus={focus}
+        onLocation={openLocation} onNote={startNote} onReview={openEncounterReview}
+        nameRace={nameRace} setNameRace={setNameRace} nameGender={nameGender} setNameGender={setNameGender} generatedName={generatedName} generateRandomName={generateRandomName} saveNameAsNPC={saveNameAsNPC} savingNPC={savingNPC} savedNames={savedNames} />);
       case 'monsters': return lazyTool(<MonstersTab theme={theme} campaignId={campaignId} onOpenCombat={encounter => openMonsterEncounterInCombat(encounter, openEncounterReview)} />);
       case 'location': return lazyTool(<PartyLocationTracker campaignId={campaignId} />);
       case 'environment': return lazyTool(<EnvironmentControl key={campaignId} campaignId={campaignId} onSceneConfirmed={showConfirmedScene} />);
       case 'reference-hub': return lazyTool(<UnifiedReferenceCenter campaignId={campaignId} onRollDamage={rollQuickDice} isCompact={false} />);
-      case 'tables': return lazyTool(<LiveRollTablesPanel campaignId={campaignId} onSaveAsNote={text => addLiveResultToNotes(text, openNotes)} />);
+      case 'tables': return lazyTool(<LiveRollTablesPanel campaignId={campaignId} onSaveAsNote={startNote} />);
       case 'loot': return lazyTool(<LootGenerator />);
       case 'story': return lazyTool(<StoryArcTracker theme={theme} campaignId={campaignId} />);
       case 'planner': return lazyTool(<AISessionPlanner theme={theme} campaignId={campaignId} />);

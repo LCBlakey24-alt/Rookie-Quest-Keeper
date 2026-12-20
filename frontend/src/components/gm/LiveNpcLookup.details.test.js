@@ -42,12 +42,12 @@ describe('Live NPC full card details', () => {
     expect(screen.getByText('GM notes')).toBeInTheDocument();
   });
 
-  test('a "Find in campaign" hand-off opens that NPC\'s card once, then is cleared', async () => {
-    localStorage.setItem('gm.liveNpcFocus.campaign-1', 'mira-1');
-    localStorage.setItem('gm.liveNpcSearch.campaign-1', 'Mira');
-    render(<LiveNpcLookup campaignId="campaign-1" />);
+  test('the finder opens an exact ID without reading or changing stale browser values', async () => {
+    localStorage.setItem('gm.liveNpcFocus.campaign-1', 'other');
+    localStorage.setItem('gm.liveNpcSearch.campaign-1', 'another name');
+    render(<LiveNpcLookup campaignId="campaign-1" focus={{ id: 'mira-1' }} />);
     expect(await screen.findByText(/Cautious but curious/)).toBeInTheDocument();
-    expect(localStorage.getItem('gm.liveNpcFocus.campaign-1')).toBeNull();
+    expect(localStorage.getItem('gm.liveNpcFocus.campaign-1')).toBe('other');
     expect(apiClient.put).not.toHaveBeenCalled();
   });
 });
