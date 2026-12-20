@@ -10,6 +10,7 @@ to a deleted account still connected; and nothing re-checked an open
 socket, so revocation, expiry or removal from the campaign never ended it.
 """
 import os
+import secrets
 import sys
 import time
 from contextlib import contextmanager
@@ -460,20 +461,21 @@ def test_password_reset_ends_live_sockets_and_survives_a_failed_lookup():
     auth_routes = _route_module('auth')
     from models import ResetPasswordRequest
     resets = SimpleNamespace(find_one_and_delete=AsyncMock(return_value={
-        'email': 'synthetic@example.invalid', 'token': 't', 'expires_at': '2999-01-01T00:00:00+00:00'}))
+        'email': 'synthetic@example.invalid', 'account_id': 'fixture-id', 'token_version': None,
+        'email_revision': None, 'expires_at': '2999-01-01T00:00:00+00:00'}))
     users = SimpleNamespace(update_one=AsyncMock(return_value=SimpleNamespace(matched_count=1)),
                             find_one=AsyncMock(return_value={'username': PLAYER}))
     ended = AsyncMock(return_value=1)
     with patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)), \
          patch.object(auth_routes, 'hash_password', return_value='h'), \
          patch.object(auth_routes, 'end_live_sessions', ended):
-        asyncio.run(auth_routes.reset_password(ResetPasswordRequest(token='t', new_password='new-password-1')))
+        asyncio.run(auth_routes.reset_password(ResetPasswordRequest(token=secrets.token_urlsafe(32), new_password=secrets.token_urlsafe(24))))
     ended.assert_awaited_once_with(PLAYER)
 
     users.find_one = AsyncMock(side_effect=RuntimeError('database blip'))
     with patch.object(auth_routes, 'db', SimpleNamespace(users=users, password_resets=resets)), \
          patch.object(auth_routes, 'hash_password', return_value='h'):
-        result = asyncio.run(auth_routes.reset_password(ResetPasswordRequest(token='t', new_password='new-password-1')))
+        result = asyncio.run(auth_routes.reset_password(ResetPasswordRequest(token=secrets.token_urlsafe(32), new_password=secrets.token_urlsafe(24))))
     assert result['message'] == 'Password reset successful'
 
 

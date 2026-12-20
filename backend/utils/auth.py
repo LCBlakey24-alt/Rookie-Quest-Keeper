@@ -140,6 +140,8 @@ class SessionAccount(NamedTuple):
     owner_id: str
     created_at: Any
     requires_identity: bool
+    record_id: Any = None
+    credential_revision: Any = None
 
 
 async def authenticate_session_token(token: Optional[str]) -> Dict[str, Any]:
@@ -154,7 +156,10 @@ async def get_session_account(credentials: HTTPAuthorizationCredentials = Depend
     owner_id = user.get('id') or user.get('_id')
     if not owner_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account unavailable")
-    return SessionAccount(claims['sub'], str(owner_id), user.get('created_at'), bool(user.get('session_identity_required')))
+    return SessionAccount(
+        claims['sub'], str(owner_id), user.get('created_at'), bool(user.get('session_identity_required')),
+        user.get('_id'), user.get('token_version'),
+    )
 
 
 async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> str:

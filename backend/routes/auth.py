@@ -10,13 +10,14 @@ from utils.site_settings import require_signups_enabled
 from utils.registration_age import require_public_adult_attestation, adult_attestation_record
 from utils.auth import (
     get_current_user, hash_password, verify_password, create_token, create_user_token, session_version,
-    get_ai_consent_status, validate_new_password,
+    get_ai_consent_status, validate_new_password, get_session_account, SessionAccount,
 )
 from models import (
     UserRegister, UserLogin, TokenResponse, ForgotPasswordRequest,
     ResetPasswordRequest, ChangePasswordRequest, UpdateAccountRequest,
     RookAiConsentUpdate,
 )
+import hashlib
 import uuid
 import secrets
 import re
@@ -31,7 +32,6 @@ from utils.campaign_cleanup_scope import (
     USER_HOMEBREW_CAMPAIGN_REFERENCES,
     USER_PLAYTEST_CAMPAIGN_REFERENCES,
 )
-from starlette.concurrency import run_in_threadpool
 
 EMAIL_DELIVERY_CONFIGURED = bool(RESEND_API_KEY) and RESEND_API_KEY != 'your_resend_api_key_here'
 
@@ -147,7 +147,7 @@ async def cleanup_user_account(username: str) -> dict:
     # Keep Mongo's stable _id as well as the email. Older custom_rulesets
     # reference str(_id), whereas the rest of Keeper usually uses username.
     user = await db.users.find_one({'username': username}, {'email': 1})
-    email = (user or {}).get('email', '').lower()
+    email = ((user or {}).get('email') or '').lower()
     mongo_user_id = str(user['_id']) if user and user.get('_id') is not None else None
 
     owned_campaigns = await db.campaigns.find({
@@ -177,8 +177,13 @@ async def cleanup_user_account(username: str) -> dict:
     for collection in USER_OWNED_COLLECTIONS:
         await delete_many(collection, user_query)
 
-    if email:
-        await delete_many('password_resets', {'email': email})
+    if mongo_user_id:
+        # Include links issued to the former address, without touching a
+        # different account that now uses it. Legacy links had email only.
+        reset_filters = [{'account_id': user['_id']}]
+        if email:
+            reset_filters.append({'email': email, 'account_id': None})
+        await delete_many('password_resets', {'$or': reset_filters})
 
     if mongo_user_id:
         # Legacy custom rulesets store Mongo user IDs, not the JWT username.
@@ -343,6 +348,11 @@ def _email_domain(address: str) -> str:
     return domain.lower() or "unknown"
 
 
+def _reset_id(secret: str) -> str:
+    """Look up a high-entropy, single-use secret using Mongo's existing unique index."""
+    return 'recovery:' + hashlib.sha256(secret.encode('utf-8')).hexdigest()
+
+
 @router.post("/auth/forgot-password")
 async def forgot_password(request: ForgotPasswordRequest):
     """Request a recovery link without exposing whether the address belongs to an account.
@@ -370,13 +380,19 @@ async def forgot_password(request: ForgotPasswordRequest):
     created_at = datetime.now(timezone.utc)
     expires_at = created_at + timedelta(hours=1)
 
+    # Never store the bearer value. Bind the request to the exact account,
+    # password generation and address revision observed before delivery.
+    record_id = _reset_id(reset_token)
     await db.password_resets.insert_one({
+        '_id': record_id,
+        'account_id': user['_id'],
         'email': email,
-        'token': reset_token,
+        'token_version': user.get('token_version'),
+        'email_revision': user.get('email_revision'),
         'expires_at': expires_at.isoformat(),
         'created_at': created_at.isoformat(),
     })
-    reset_link = f"{APP_URL.rstrip('/')}/reset-password?token={reset_token}"
+    reset_link = f"{APP_URL.rstrip('/')}/reset-password#token={reset_token}"
 
     try:
         # The pinned Resend Python SDK's send method is synchronous; run it
@@ -405,7 +421,7 @@ async def forgot_password(request: ForgotPasswordRequest):
             raise RuntimeError("Resend did not confirm an email ID")
     except Exception as exc:
         # Avoid invalidating a previously delivered, still-valid reset link.
-        await db.password_resets.delete_one({'token': reset_token})
+        await db.password_resets.delete_one({'_id': record_id})
         # Never log the full address, token or reset URL.
         logger.error(
             "Password recovery email handoff failed (%s address, error type: %s)",
@@ -417,14 +433,14 @@ async def forgot_password(request: ForgotPasswordRequest):
 
     # Only retire requests that existed before this one. Two sends can overlap:
     # deleting every other token would let each successful send delete the
-    # other's token, leaving neither email usable. Legacy records without a
-    # creation timestamp predate this request and can also be retired.
+    # other's token, leaving neither email usable. Other owners and newer
+    # address or credential revisions are independent.
     await db.password_resets.delete_many({
+        'account_id': user['_id'],
         'email': email,
-        '$or': [
-            {'created_at': {'$lt': created_at.isoformat()}},
-            {'created_at': {'$exists': False}},
-        ],
+        'token_version': user.get('token_version'),
+        'email_revision': user.get('email_revision'),
+        'created_at': {'$lt': created_at.isoformat()},
     })
     logger.info("Password recovery email accepted by provider for a %s address", _email_domain(email))
     return generic_response
@@ -435,16 +451,22 @@ async def reset_password(request: ResetPasswordRequest):
     """Reset password using token"""
     # A password outside bcrypt's byte limit must leave the recovery link usable.
     validate_new_password(request.new_password)
-    # Consume the token atomically: overlapping requests cannot both reset it.
-    reset_record = await db.password_resets.find_one_and_delete({'token': request.token})
-    
-    if not reset_record:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token")
-    
-    expires_at = datetime.fromisoformat(reset_record['expires_at'])
-    if datetime.now(timezone.utc) > expires_at:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired")
-    
+    # Old email-only records cannot prove ownership. Never fall back to them.
+    invalid = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Request a new password reset link")
+    if not request.token or len(request.token) > 128:
+        raise invalid
+    reset_record = await db.password_resets.find_one_and_delete({'_id': _reset_id(request.token)})
+    if not reset_record or not reset_record.get('account_id') or not reset_record.get('email'):
+        raise invalid
+    if 'token_version' not in reset_record or 'email_revision' not in reset_record:
+        raise invalid
+    try:
+        expires_at = datetime.fromisoformat(reset_record.get('expires_at') or '')
+        if expires_at.tzinfo is None or datetime.now(timezone.utc) >= expires_at:
+            raise invalid
+    except (TypeError, ValueError):
+        raise invalid from None
+
     password_hash = await run_in_threadpool(hash_password, request.new_password)
     # Bumping token_version signs out every existing session for this account.
     # Older accounts may store it as a string (or omit it). Convert and bump
@@ -452,7 +474,12 @@ async def reset_password(request: ResetPasswordRequest):
     # session version, and an otherwise valid reset link is not lost to $inc
     # failing on a legacy value.
     result = await db.users.update_one(
-        {'email': reset_record['email']},
+        {
+            '_id': reset_record['account_id'],
+            'email': reset_record['email'],
+            'token_version': {'$eq': reset_record['token_version']},
+            'email_revision': {'$eq': reset_record['email_revision']},
+        },
         [{
             '$set': {
                 # Password hashes start with '$'; keep MongoDB from treating
@@ -473,7 +500,7 @@ async def reset_password(request: ResetPasswordRequest):
     # Best effort: the reset has already succeeded, and the periodic socket
     # recheck ends these sessions anyway if this lookup cannot run.
     try:
-        reset_user = await db.users.find_one({'email': reset_record['email']}, {'_id': 0, 'username': 1})
+        reset_user = await db.users.find_one({'_id': reset_record['account_id']}, {'_id': 0, 'username': 1})
         await end_live_sessions((reset_user or {}).get('username'))
     except Exception:
         pass
@@ -525,22 +552,31 @@ async def get_me(current_username: str = Depends(get_current_user)):
 
 
 @router.patch("/auth/me")
-async def update_me(request: UpdateAccountRequest, current_username: str = Depends(get_current_user)):
-    """Update current user's account details."""
-    updates = {}
-    if request.email is not None:
-        email = request.email.lower().strip() if request.email else None
-        if email:
-            existing = await db.users.find_one({'email': email, 'username': {'$ne': current_username}})
-            if existing:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
-        updates['email'] = email
-
-    if not updates:
+async def update_me(request: UpdateAccountRequest, account: SessionAccount = Depends(get_session_account)):
+    """A real recovery-address change invalidates all earlier links atomically."""
+    if request.email is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No valid updates provided")
+    if not account.record_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account unavailable")
 
-    await db.users.update_one({'username': current_username}, {'$set': updates})
-    return {"message": "Account updated successfully", **updates}
+    email = str(request.email).lower().strip()
+    if await db.users.find_one({'email': email, 'username': {'$ne': account.username}}, {'_id': 1}):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
+    try:
+        result = await db.users.update_one(
+            {'_id': account.record_id, 'username': account.username, 'token_version': {'$eq': account.credential_revision}},
+            [{'$set': {
+                'email': {'$literal': email},
+                'email_revision': {'$cond': [
+                    {'$eq': ['$email', {'$literal': email}]}, '$email_revision', uuid.uuid4().hex,
+                ]},
+            }}],
+        )
+    except DuplicateKeyError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered") from None
+    if result.matched_count != 1:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please sign in again.")
+    return {"message": "Account updated successfully", "email": email}
 
 
 @router.delete("/auth/me")
