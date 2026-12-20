@@ -2,6 +2,7 @@
 from fastapi import APIRouter, HTTPException, Depends, status, UploadFile, File
 from utils.uploads import read_upload_capped
 from config import db, logger
+from utils.rule_visibility import BUILTIN_RULE_IDS, unique_rule_id
 from utils.auth import get_current_user, is_admin, verify_campaign_ownership
 from models import (
     RuleSystem, RuleSystemCreate, GameClass, GameSubclass, GameRace,
@@ -11,12 +12,13 @@ from models import (
 from typing import Optional, Dict, Any, List
 import uuid
 import json
+import csv
+import io
 from datetime import datetime, timezone
 
-try:
-    import fitz  # PyMuPDF
-except ImportError:
-    fitz = None
+from bson.errors import BSONError
+from pymongo.errors import PyMongoError
+
 
 router = APIRouter()
 
@@ -101,20 +103,41 @@ async def initialize_rule_systems():
     from config import logger
     logger.info("Initialized starter rule system (Fantasy d20)")
 
-async def _require_visible_rule_system(system_id: str, username: str) -> dict:
-    """Only official systems and the caller's own custom systems are readable."""
+async def _rule_system(system_id: str, username: str, *, upload=False):
+    """An attached owner takes precedence over historical reference flags."""
     system = await db.rule_systems.find_one({'id': system_id}, {'_id': 0})
-    if not system or not (system.get('is_official') or system.get('owner_id') == username):
-        # Do not disclose whether a private system ID exists.
-        raise HTTPException(status_code=404, detail="Rule system not found")
+    unavailable = HTTPException(status_code=404, detail="Rule system not found")
+    if not system:
+        raise unavailable
+
+    owner = system.get('owner_id')
+    if owner is not None:
+        if not owner or owner != username:
+            raise unavailable
+    elif upload:
+        # Staff maintain shared references only. An unmarked legacy row
+        # without an owner is not evidence that it is safe to edit.
+        reference = (system.get('is_official') is True or system.get('progression_reference') is True
+                     or system_id in BUILTIN_RULE_IDS)
+        if not reference or not await is_admin(username):
+            raise HTTPException(status_code=403, detail="Cannot upload to this rule system")
+    elif system.get('is_official') is not True:
+        raise unavailable
+
+    if not await unique_rule_id(db.rule_systems, system_id):
+        raise unavailable
     return system
+
+
+async def _require_visible_rule_system(system_id: str, username: str) -> dict:
+    return await _rule_system(system_id, username)
 
 
 @router.get("/rule-systems")
 async def get_rule_systems(username: str = Depends(get_current_user)):
     """Get all available rule systems (official + user's custom)"""
     systems = await db.rule_systems.find(
-        {'$or': [{'is_official': True}, {'owner_id': username}]},
+        {'$or': [{'owner_id': None, 'is_official': True}, {'owner_id': username}]},
         {'_id': 0}
     ).to_list(100)
     return {"systems": systems}
@@ -139,34 +162,39 @@ async def get_rule_system(system_id: str, username: str = Depends(get_current_us
 @router.post("/rule-systems", status_code=status.HTTP_201_CREATED)
 async def create_rule_system(system_data: RuleSystemCreate, username: str = Depends(get_current_user)):
     """Create a new custom rule system"""
-    existing = await db.rule_systems.find_one({'short_code': system_data.short_code})
+    existing = await db.rule_systems.find_one({
+        'short_code': system_data.short_code,
+        'owner_id': {'$in': [None, username]},
+    }, {'_id': 1})
     if existing:
         raise HTTPException(status_code=400, detail="A system with this short code already exists")
     
     system = RuleSystem(**system_data.model_dump(), is_official=False, owner_id=username)
     doc = system.model_dump()
-    await db.rule_systems.insert_one(doc)
-    doc.pop('_id', None)
+    receipt = await db.rule_systems.insert_one(dict(doc))
+    if receipt.acknowledged is not True:
+        raise HTTPException(status_code=503, detail="Could not confirm the rule system save")
     return doc
 
 @router.put("/rule-systems/{system_id}")
 async def update_rule_system(system_id: str, update_data: Dict[str, Any], username: str = Depends(get_current_user)):
     """Update a custom rule system (only owner can update)"""
-    system = await db.rule_systems.find_one({'id': system_id})
-    if not system:
-        raise HTTPException(status_code=404, detail="Rule system not found")
-    if system.get('is_official'):
+    system = await _require_visible_rule_system(system_id, username)
+    if system.get('is_official') or system.get('owner_id') != username:
         raise HTTPException(status_code=403, detail="Cannot modify official rule systems")
-    if system.get('owner_id') != username:
-        raise HTTPException(status_code=403, detail="Only the owner can modify this rule system")
-    
+
     changes = _editable_update(update_data, RULE_SYSTEM_EDITABLE_FIELDS)
     if not changes:
         raise HTTPException(status_code=400, detail="No editable rule system fields were provided")
 
     changes['updated_at'] = datetime.now(timezone.utc).isoformat()
-    await db.rule_systems.update_one({'id': system_id}, {'$set': changes})
-    updated = await db.rule_systems.find_one({'id': system_id}, {'_id': 0})
+    selector = {'id': system_id, 'owner_id': username, 'is_official': {'$ne': True}}
+    receipt = await db.rule_systems.update_one(selector, {'$set': changes})
+    if receipt.acknowledged is not True or receipt.matched_count != 1:
+        raise HTTPException(status_code=409, detail="Could not confirm the rule system update")
+    updated = await db.rule_systems.find_one(selector, {'_id': 0})
+    if not updated:
+        raise HTTPException(status_code=409, detail="Could not confirm the rule system update")
     return updated
 
 
@@ -235,19 +263,12 @@ async def get_system_monsters(system_id: str, cr: Optional[str] = None, username
 @router.post("/rule-systems/{system_id}/upload")
 async def bulk_upload_content(system_id: str, upload: ContentUpload, username: str = Depends(get_current_user)):
     """Bulk upload content to a rule system"""
-    system = await db.rule_systems.find_one({'id': system_id})
-    if not system:
-        raise HTTPException(status_code=404, detail="Rule system not found")
-    
-    # Only the owner or an admin may write into a rule system. Unowned systems
-    # (such as the seeded starter system) are shared with everyone, so they are
-    # admin-only: otherwise any account could overwrite rules all users see.
-    is_admin_user = await is_admin(username)
-    is_owner = bool(system.get('owner_id')) and system.get('owner_id') == username
+    await _rule_system(system_id, username, upload=True)
+    if upload.system_id != system_id:
+        raise HTTPException(status_code=400, detail="Check the selected rule system")
+    if not upload.data:
+        raise HTTPException(status_code=400, detail="Include at least one record")
 
-    if not (is_admin_user or is_owner):
-        raise HTTPException(status_code=403, detail="You don't have permission to upload to this rule system")
-    
     collection_map = {
         'classes': db.game_classes,
         'subclasses': db.game_subclasses,
@@ -265,64 +286,95 @@ async def bulk_upload_content(system_id: str, upload: ContentUpload, username: s
     collection = collection_map[upload.content_type]
     created, updated, errors = 0, 0, []
     
-    for i, item in enumerate(upload.data):
+    for i, original in enumerate(upload.data):
+        item = dict(original)
+        name = item.get('name')
+        if not isinstance(name, str) or not name.strip():
+            errors.append(f"Item {i}: a name is required")
+            continue
+        if any(key == '_id' or '.' in key or key.startswith('$') for key in item):
+            errors.append(f"Item {i}: unsupported field")
+            continue
+        if 'id' in item and (not isinstance(item['id'], str) or not item['id'].strip()):
+            errors.append(f"Item {i}: invalid record ID")
+            continue
+        item['system_id'] = system_id
         try:
-            item['system_id'] = system_id
-            if 'id' not in item:
-                item['id'] = str(uuid.uuid4())
-            if 'created_at' not in item:
-                item['created_at'] = datetime.now(timezone.utc).isoformat()
-            
-            existing = await collection.find_one({'system_id': system_id, 'name': item.get('name', '')})
+            match = {'system_id': system_id, 'name': name}
+            if upload.content_type in {'features', 'subclasses'}:
+                parent = item.get('class_id')
+                if not isinstance(parent, str) or not parent.strip():
+                    errors.append(f"Item {i}: a class ID is required")
+                    continue
+                match['class_id'] = parent
+                if upload.content_type == 'features':
+                    level = item.get('level')
+                    if type(level) is not int or level < 1:
+                        errors.append(f"Item {i}: a positive class level is required")
+                        continue
+                    match['level'] = level
+            existing = await collection.find_one(match, {'_id': 1, 'id': 1})
             if existing:
-                if upload.overwrite_existing:
-                    await collection.update_one({'system_id': system_id, 'name': item['name']}, {'$set': item})
-                    updated += 1
-                else:
-                    errors.append(f"Item {i}: '{item.get('name', 'Unknown')}' already exists")
+                if not upload.overwrite_existing:
+                    errors.append(f"Item {i}: already exists")
+                    continue
+                if 'id' in item and item['id'] != existing.get('id'):
+                    errors.append(f"Item {i}: this name belongs to a different record")
+                    continue
+                if await collection.count_documents(match, limit=2) != 1:
+                    errors.append(f"Item {i}: more than one record matches")
+                    continue
+                # A class ID may already link subclasses, features or characters.
+                item.pop('id', None)
+                item.pop('created_at', None)
+                receipt = await collection.update_one({**match, '_id': existing['_id']}, {'$set': item})
+                if receipt.acknowledged is not True or receipt.matched_count != 1:
+                    errors.append(f"Item {i}: update could not be confirmed")
+                    continue
+                updated += 1
             else:
-                await collection.insert_one(item)
+                if 'id' in item and await collection.find_one({'system_id': system_id, 'id': item['id']}, {'_id': 1}):
+                    errors.append(f"Item {i}: this ID is already in use")
+                    continue
+                item.setdefault('id', str(uuid.uuid4()))
+                item.setdefault('created_at', datetime.now(timezone.utc).isoformat())
+                receipt = await collection.insert_one(item)
+                if receipt.acknowledged is not True:
+                    errors.append(f"Item {i}: addition could not be confirmed")
+                    continue
                 created += 1
-        except Exception as e:
-            errors.append(f"Item {i}: {str(e)}")
-    
+        except (PyMongoError, BSONError, OverflowError, ValueError):
+            # Never echo database exceptions, which can contain document values.
+            errors.append(f"Item {i}: save could not be confirmed")
+
     return {"success": len(errors) == 0, "content_type": upload.content_type, "total_records": len(upload.data), "created": created, "updated": updated, "errors": errors}
 
 @router.post("/rule-systems/{system_id}/upload-file")
 async def upload_content_file(system_id: str, content_type: str, file: UploadFile = File(...), overwrite: bool = False, username: str = Depends(get_current_user)):
     """Upload content from a JSON or CSV file"""
-    system = await db.rule_systems.find_one({'id': system_id})
-    if not system:
-        raise HTTPException(status_code=404, detail="Rule system not found")
-    
-    # Only the owner or an admin may write into a rule system. Unowned systems
-    # (such as the seeded starter system) are shared with everyone, so they are
-    # admin-only: otherwise any account could overwrite rules all users see.
-    is_admin_user = await is_admin(username)
-    is_owner = bool(system.get('owner_id')) and system.get('owner_id') == username
-
-    if not (is_admin_user or is_owner):
-        raise HTTPException(status_code=403, detail="You don't have permission to upload to this rule system")
-    
+    await _rule_system(system_id, username, upload=True)
     content = await read_upload_capped(file)
-    filename = file.filename.lower()
+    filename = (file.filename or '').lower()
     
     try:
         if filename.endswith('.json'):
-            data = json.loads(content.decode('utf-8'))
+            data = json.loads(content.decode('utf-8-sig'))
             if isinstance(data, dict) and 'data' in data:
                 data = data['data']
         elif filename.endswith('.csv'):
-            import csv
-            import io
-            reader = csv.DictReader(io.StringIO(content.decode('utf-8')))
+            reader = csv.DictReader(io.StringIO(content.decode('utf-8-sig')), strict=True)
+            fields = reader.fieldnames
+            if not fields or 'name' not in fields or len(set(fields)) != len(fields) or '' in fields:
+                raise HTTPException(status_code=400, detail="Use distinct column headings including name")
             data = list(reader)
             for item in data:
+                if None in item or None in item.values():
+                    raise HTTPException(status_code=400, detail="Check the number of columns in each row")
                 for key, value in item.items():
-                    if isinstance(value, str):
+                    if isinstance(value, str) and key not in {'name', 'id', 'class_id', 'subclass_id'}:
                         if value.isdigit():
                             item[key] = int(value)
-                        elif value.replace('.', '').isdigit():
+                        elif value.count('.') == 1 and value.replace('.', '').isdigit():
                             item[key] = float(value)
                         elif value.lower() == 'true':
                             item[key] = True
@@ -335,9 +387,9 @@ async def upload_content_file(system_id: str, content_type: str, file: UploadFil
             data = [data]
         
         upload = ContentUpload(system_id=system_id, content_type=content_type, data=data, overwrite_existing=overwrite)
-        return await bulk_upload_content(system_id, upload, username)
-    except json.JSONDecodeError as e:
-        raise HTTPException(status_code=400, detail=f"Invalid JSON: {str(e)}")
+    except (ValueError, RecursionError, csv.Error):
+        raise HTTPException(status_code=400, detail="Check the file format and record fields") from None
+    return await bulk_upload_content(system_id, upload, username)
 
 
 # ==================== AI WITH RULE SYSTEM AWARENESS ====================

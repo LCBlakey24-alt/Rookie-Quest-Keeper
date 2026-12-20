@@ -59,9 +59,13 @@ async def create_rule_system(system: ProgressionRuleSystem, username: str = Depe
     """Create a new rule system (admin only)"""
     await require_admin(username)
     system_dict = system.model_dump()
+    if not system.id.strip() or await db.rule_systems.find_one({'id': system.id}, {'_id': 1}):
+        raise HTTPException(status_code=409, detail="Choose an unused rule system ID")
     system_dict['created_by'] = username
     system_dict['progression_reference'] = True
-    await db.rule_systems.insert_one(dict(system_dict))
+    result = await db.rule_systems.insert_one(dict(system_dict))
+    if result.acknowledged is not True:
+        raise HTTPException(status_code=503, detail="Could not confirm the rule system save")
     return {"success": True, "system": system_dict}
 
 @router.get("/progression/classes")
@@ -368,7 +372,9 @@ async def seed_default_progression_data(username: str = Depends(get_current_user
         "ability_scores": ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"],
         "created_at": datetime.now(timezone.utc).isoformat()
     }
-    await db.rule_systems.update_one({'id': '5e-srd'}, {'$set': default_system}, upsert=True)
+    if await db.rule_systems.find_one({'id': '5e-srd', 'owner_id': {'$ne': None}}, {'_id': 1}):
+        raise HTTPException(status_code=409, detail="Reserved rule system ID is already in use")
+    await db.rule_systems.update_one({'id': '5e-srd', 'owner_id': None}, {'$set': default_system}, upsert=True)
     
     # Create default classes
     classes_data = [

@@ -11,7 +11,7 @@ from config import (
     AI_MONTHLY_LIMIT, AI_CONSENT_POLICY_VERSION,
 )
 from utils.admin_identity import is_admin_username
-from utils.rule_visibility import public_rule_systems
+from utils.rule_visibility import public_rule_systems, unique_rule_id
 from utils.character_campaign_link import ACTIVE_LINK_STATUSES
 from utils.child_access import ACCOUNT_TYPE_CLAIM, ACCOUNT_TYPE_FIELD, ADULT_ACCOUNT_TYPE
 
@@ -332,5 +332,5 @@ async def get_campaign_rule_system(campaign: dict, username: str) -> Optional[Di
                 {'_id': 0, 'id': 1},
             )
             if system and isinstance(system.get('id'), str) and system['id'].strip():
-                return system
+                return system if await unique_rule_id(db.rule_systems, system['id']) else None
     return None

@@ -106,18 +106,22 @@ def test_paused_signups_still_let_existing_google_players_in():
 # --- Shared rule systems ------------------------------------------------------------------
 
 def _rule_db(system):
-    collection = SimpleNamespace(find_one=AsyncMock(return_value=None), insert_one=AsyncMock(), update_one=AsyncMock())
+    collection = SimpleNamespace(
+        find_one=AsyncMock(return_value=None),
+        insert_one=AsyncMock(return_value=SimpleNamespace(acknowledged=True)),
+        update_one=AsyncMock(),
+    )
     return SimpleNamespace(
-        rule_systems=SimpleNamespace(find_one=AsyncMock(return_value=system)),
+        rule_systems=SimpleNamespace(find_one=AsyncMock(return_value=system), count_documents=AsyncMock(return_value=1)),
         game_classes=collection, game_subclasses=collection, game_races=collection,
         game_spells=collection, game_items=collection, game_feats=collection,
         game_monsters=collection, class_level_features=collection,
     ), collection
 
 
-def _upload():
+def _upload(system_id='starter-fantasy'):
     from models import ContentUpload
-    return ContentUpload(system_id='starter-fantasy', content_type='classes', data=[{'name': 'Hexblade'}], overwrite_existing=True)
+    return ContentUpload(system_id=system_id, content_type='classes', data=[{'name': 'Hexblade'}], overwrite_existing=True)
 
 
 def test_non_admin_cannot_write_into_the_unowned_starter_system():
@@ -140,7 +144,7 @@ def test_admin_and_owner_can_still_upload():
 
     fake_db, collection = _rule_db({'id': 'mine', 'owner_id': 'Rook'})
     with patch.object(rule_systems, 'db', fake_db), patch.object(rule_systems, 'is_admin', AsyncMock(return_value=False)):
-        result = run(rule_systems.bulk_upload_content('mine', _upload(), username='Rook'))
+        result = run(rule_systems.bulk_upload_content('mine', _upload('mine'), username='Rook'))
     assert result['created'] == 1
 
 
