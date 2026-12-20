@@ -279,9 +279,16 @@ export function createPreviewApi(
       if (resource === 'handouts' && id && action === 'share' && parts.length === 5 && method === 'post') {
         const handout = records(campaignId, 'handouts').find(item => item.id === id);
         if (!handout) fail('Handout not found in the preview.', 404);
+        if (!recipients(campaignId).length || !Array.isArray(body.recipients)
+          || body.recipients.length !== 1 || body.recipients[0] !== workspaceUser
+          || (Object.hasOwn(body, 'expected_updated_at') && body.expected_updated_at !== (handout.updated_at ?? null))) {
+          fail('The handout or preview party changed.', 409);
+        }
         handout.shared_with = [workspaceUser];
         handout.delivery_count = 1;
-        return { message: 'Shared with the preview player.', shared_count: 1 };
+        handout.updated_at = new Date(Math.max(Date.now(), (Date.parse(handout.updated_at) || 0) + 1)).toISOString();
+        state.receipts[id] = { ...state.receipts[id], read: false };
+        return { message: 'Shared with the preview player.', shared_count: 1, shared_with: [workspaceUser], updated_at: handout.updated_at };
       }
       if (COLLECTIONS.has(resource) && parts.length <= 4) {
         let payload = body;

@@ -5,7 +5,6 @@ import {
   Bookmark,
   BookOpen,
   Edit3,
-  Eye,
   FileText,
   Filter,
   Image as ImageIcon,
@@ -13,16 +12,18 @@ import {
   MailOpen,
   Plus,
   Search,
-  Send,
   Share2,
   Trash2,
-  Users,
   Volume2,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import RookFormFillPanel from '@/components/RookFormFillPanel';
+
+import GMHandoutAudience, { knownRecipients } from '@/components/gm/GMHandoutAudience';
+import { useCampaignOwner } from '@/components/gm/campaignOwner';
+import { useGMHandouts, GMHandoutStatus } from '@/components/gm/useGMHandouts';
 
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 
@@ -66,57 +67,20 @@ function emptyHandoutDraft() {
   };
 }
 
-function isOfflineCopy(response) {
-  return response?.rqkOffline || response?.headers?.['x-rqk-offline-cache'] === '1';
+function GMHandoutsTab(props) {
+  const owner = useCampaignOwner();
+  return <LiveHandouts key={JSON.stringify([owner, props.campaignId])} {...props} owner={owner} />;
 }
 
-function GMHandoutsTab({ campaignId, handoutId, onShowAll }) {
-  const [handouts, setHandouts] = useState([]);
-  const [loading, setLoading] = useState(true);
+function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
+  const workspace = useGMHandouts(campaignId, owner);
+  const { handouts, setHandouts, loading, loadError } = workspace;
   const [showCreate, setShowCreate] = useState(false);
   const [draft, setDraft] = useState(emptyHandoutDraft());
-  const [sharing, setSharing] = useState(null);
-  const [recipients, setRecipients] = useState([]);
-  const [selectedRecipients, setSelectedRecipients] = useState({});
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(emptyHandoutDraft());
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
-
-  const [loadError, setLoadError] = useState(false);
-  const [offline, setOffline] = useState(false);
-  const [recipientState, setRecipientState] = useState('loading');
-  const [attempt, setAttempt] = useState(0);
-  const [recipientAttempt, setRecipientAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    apiClient.get(`/campaigns/${campaignId}/handouts`).then(response => {
-      if (!active) return;
-      if (!Array.isArray(response.data)) throw new Error('Invalid handout list');
-      setHandouts(response.data);
-      setOffline(Boolean(isOfflineCopy(response)));
-      setLoadError(false);
-    }).catch(() => {
-      if (active) setLoadError(true);
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [campaignId, attempt]);
-
-  // Opening a handout never shares it. The GM can still read it when the
-  // separate recipient list is unavailable, but cannot reveal to stale names.
-  useEffect(() => {
-    let active = true;
-    setRecipientState('loading');
-    apiClient.get(`/campaigns/${campaignId}/handout-recipients`).then(response => {
-      if (!active) return;
-      if (isOfflineCopy(response) || !Array.isArray(response.data?.recipients)) throw new Error('Recipients unavailable');
-      setRecipients(response.data.recipients);
-      setRecipientState('ready');
-    }).catch(() => { if (active) setRecipientState('error'); });
-    return () => { active = false; };
-  }, [campaignId, recipientAttempt]);
 
   const visibleHandouts = useMemo(() => {
     if (handoutId) return handouts.filter(item => String(item.id) === String(handoutId));
@@ -193,40 +157,7 @@ function GMHandoutsTab({ campaignId, handoutId, onShowAll }) {
     }
   };
 
-  const revealEntry = async (handout, recipientList = []) => {
-    setSharing(handout.id);
-    try {
-      await apiClient.post(`/campaigns/${campaignId}/handouts/${handout.id}/share`, { recipients: recipientList });
-      const revealedTo = recipientList.length ? recipientList : recipients.map(recipient => recipient.username);
-      setHandouts(prev => prev.map(item => item.id === handout.id ? {
-        ...item,
-        shared_with: Array.from(new Set([...(item.shared_with || []), ...revealedTo])),
-        delivery_count: Math.max(Number(item.delivery_count || 0), revealedTo.length),
-      } : item));
-      toast.success(recipientList.length ? `Revealed to ${recipientList.length} player(s)` : 'Revealed to all eligible players');
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not reveal entry');
-    } finally {
-      setSharing(null);
-    }
-  };
-
-  const toggleRecipient = (handoutId, username) => {
-    setSelectedRecipients(prev => {
-      const current = new Set(prev[handoutId] || []);
-      if (current.has(username)) current.delete(username);
-      else current.add(username);
-      return { ...prev, [handoutId]: Array.from(current) };
-    });
-  };
-
-  if (loading) return <section role="status" style={loadingStyle}>Loading handouts…</section>;
-  if (loadError) return (
-    <section role="alert" style={loadingStyle}>
-      Could not load handouts.
-      <button type="button" onClick={() => setAttempt(value => value + 1)} style={secondaryButtonStyle}>Retry handouts</button>
-    </section>
-  );
+  if (loading || loadError) return <GMHandoutStatus workspace={workspace} />;
 
   return (
     <section data-testid="gm-handouts-tab" style={shellStyle}>
@@ -284,13 +215,7 @@ function GMHandoutsTab({ campaignId, handoutId, onShowAll }) {
         </>
       )}
 
-      {offline && <p role="status">Offline copy. Reconnect and refresh before sharing.</p>}
-      {!offline && recipientState === 'error' && (
-        <div role="alert" style={ruleStyle}>
-          Could not load players. Sharing is unavailable.
-          <button type="button" onClick={() => setRecipientAttempt(value => value + 1)} style={secondaryButtonStyle}>Retry players</button>
-        </div>
-      )}
+      <GMHandoutStatus workspace={workspace} shown={visibleHandouts.map(item => item.id)} />
       {handoutId && !visibleHandouts.length ? (
         <p role="status">This handout is unavailable. Open all handouts to choose another.</p>
       ) : handouts.length === 0 && !showCreate ? (
@@ -313,10 +238,7 @@ function GMHandoutsTab({ campaignId, handoutId, onShowAll }) {
               key={handout.id}
               handout={handout}
               focused={Boolean(handoutId)}
-              recipientState={offline ? 'offline' : recipientState}
-              recipients={recipients}
-              selected={(selectedRecipients[handout.id] || [])}
-              sharing={sharing === handout.id}
+              workspace={workspace}
               editing={editingId === handout.id}
               editDraft={editDraft}
               setEditDraft={setEditDraft}
@@ -324,9 +246,6 @@ function GMHandoutsTab({ campaignId, handoutId, onShowAll }) {
               onCancelEdit={cancelEditing}
               onSaveEdit={() => saveEdit(handout)}
               onDelete={() => remove(handout.id)}
-              onRevealAll={() => revealEntry(handout, [])}
-              onRevealSelected={() => revealEntry(handout, selectedRecipients[handout.id] || [])}
-              onToggleRecipient={(username) => toggleRecipient(handout.id, username)}
               campaignId={campaignId}
             />
           ))}
@@ -386,10 +305,10 @@ function EntryForm({ title, draft, setDraft, onSave, onCancel, campaignId }) {
   );
 }
 
-function GMEntryCard({ handout, focused, recipientState, recipients, selected, sharing, editing, editDraft, setEditDraft, onStartEdit, onCancelEdit, onSaveEdit, onDelete, onRevealAll, onRevealSelected, onToggleRecipient, campaignId }) {
+function GMEntryCard({ handout, focused, workspace, editing, editDraft, setEditDraft, onStartEdit, onCancelEdit, onSaveEdit, onDelete, campaignId }) {
   const [expanded, setExpanded] = useState(false);
   const isLore = handout.category === 'lore';
-  const revealedNames = handout.delivery_status?.map(status => status.username) || handout.shared_with || [];
+  const revealedNames = knownRecipients(handout);
   return (
     <article style={entryCardStyle(isLore)}>
       <header style={entryHeaderStyle}>
@@ -412,9 +331,8 @@ function GMEntryCard({ handout, focused, recipientState, recipients, selected, s
           <p style={entryMetaStyle}>{revealedNames.length ? `Known by ${revealedNames.length} player(s)` : 'Not revealed yet'}{handout.unread_count ? ` • ${handout.unread_count} unread` : ''}</p>
         </div>
         <div style={entryActionsStyle}>
-          <button onClick={onStartEdit} style={smallButtonStyle}><Edit3 size={13} /> Edit</button>
-          <button onClick={onRevealAll} disabled={recipientState !== 'ready' || sharing || recipients.length === 0} style={goodButtonStyle}><Send size={13} /> {sharing ? 'Revealing…' : 'Reveal all'}</button>
-          <button onClick={onDelete} aria-label={`Delete handout: ${handout.title || 'untitled'}`} style={dangerButtonStyle}><Trash2 size={13} /></button>
+          <button disabled={Boolean(workspace.pending)} onClick={onStartEdit} style={smallButtonStyle}><Edit3 size={13} /> Edit</button>
+          <button disabled={Boolean(workspace.pending)} onClick={onDelete} aria-label={`Delete handout: ${handout.title || 'untitled'}`} style={dangerButtonStyle}><Trash2 size={13} /></button>
         </div>
       </header>
 
@@ -422,37 +340,7 @@ function GMEntryCard({ handout, focused, recipientState, recipients, selected, s
         <EntryForm title="Edit entry" draft={editDraft} setDraft={setEditDraft} onSave={onSaveEdit} onCancel={onCancelEdit} campaignId={campaignId} />
       )}
 
-      <section style={knowledgeBoxStyle}>
-        <div style={knowledgeHeaderStyle}>
-          <div>
-            <strong style={knowledgeTitleStyle}><Users size={15} /> Players who know this</strong>
-            <p style={knowledgeHelpStyle}>Tick the players or characters who know this information, then reveal it to selected.</p>
-          </div>
-          <button onClick={onRevealSelected} disabled={recipientState !== 'ready' || sharing || selected.length === 0} style={primaryMiniButtonStyle}>
-            <Eye size={13} /> Reveal to selected ({selected.length})
-          </button>
-        </div>
-
-        {recipientState === 'loading' ? <p role="status" style={emptyRecipientsStyle}>Loading players…</p>
-          : recipientState !== 'ready' ? null : recipients.length === 0 ? (
-          <p style={emptyRecipientsStyle}>No linked players found yet. Once players join the campaign, they will appear here.</p>
-        ) : (
-          <div style={recipientGridStyle}>
-            {recipients.map(recipient => {
-              const username = recipient.username;
-              const alreadyKnows = revealedNames.includes(username);
-              const checked = selected.includes(username);
-              return (
-                <label key={username} style={recipientPillStyle(alreadyKnows, checked)}>
-                  <input type="checkbox" checked={checked} onChange={() => onToggleRecipient(username)} />
-                  <span>{recipient.character_name || recipient.display_name || username}</span>
-                  {alreadyKnows && <small>knows</small>}
-                </label>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      <GMHandoutAudience handout={handout} workspace={workspace} editing={editing} />
 
       {handout.delivery_status?.length > 0 && (
         <section style={deliveryStatusStyle}>
@@ -781,16 +669,7 @@ const entryPreviewStyle = { margin: '8px 0 0', color: rq.soft, fontSize: 15, lin
 const entryMetaStyle = { margin: '8px 0 0', color: rq.muted, fontSize: 12 };
 const entryActionsStyle = { display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end' };
 const smallButtonStyle = { minHeight: 44, minWidth: 44, border: 0, borderRadius: 0, background: rq.panel, color: rq.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 900, fontFamily: fontStack };
-const goodButtonStyle = { ...smallButtonStyle, background: rq.good };
 const dangerButtonStyle = { ...smallButtonStyle, background: 'rgba(208,0,0,0.32)' };
-const knowledgeBoxStyle = { padding: 14, display: 'grid', gap: 10, background: rq.panel };
-const knowledgeHeaderStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' };
-const knowledgeTitleStyle = { color: rq.text, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 };
-const knowledgeHelpStyle = { margin: '4px 0 0', color: rq.muted, fontSize: 12, lineHeight: 1.4 };
-const primaryMiniButtonStyle = { minHeight: 44, minWidth: 44, border: 0, borderRadius: 0, background: rq.accent, color: rq.text, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 950, fontFamily: fontStack };
-const emptyRecipientsStyle = { margin: 0, color: rq.muted, fontSize: 13 };
-const recipientGridStyle = { display: 'flex', gap: 8, flexWrap: 'wrap' };
-const recipientPillStyle = (knows, checked) => ({ display: 'inline-flex', alignItems: 'center', gap: 6, color: rq.text, background: knows ? 'rgba(31,157,102,0.18)' : checked ? 'rgba(208,0,0,0.18)' : rq.bg, border: `1px solid ${knows ? 'rgba(31,157,102,0.5)' : checked ? 'rgba(208,0,0,0.5)' : rq.lineStrong}`, padding: '6px 9px', fontSize: 12, cursor: 'pointer' });
 const deliveryStatusStyle = { display: 'flex', gap: 6, flexWrap: 'wrap', padding: 14, borderTop: `1px solid ${rq.line}` };
 const deliveryChipStyle = (read) => ({ color: read ? '#bbf7d0' : rq.soft, border: `1px solid ${read ? 'rgba(31,157,102,0.45)' : rq.lineStrong}`, background: read ? 'rgba(31,157,102,0.12)' : rq.bg, padding: '4px 8px', fontSize: 11 });
 const shareToggleStyle = { display: 'flex', gap: 8, alignItems: 'flex-start', padding: 10, border: `1px solid ${rq.lineStrong}`, background: rq.panel, color: rq.soft, fontSize: 12, lineHeight: 1.45 };
