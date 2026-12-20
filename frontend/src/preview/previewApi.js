@@ -292,11 +292,28 @@ export function createPreviewApi(
       }
       if (COLLECTIONS.has(resource) && parts.length <= 4) {
         let payload = body;
+        const collection = records(campaignId, resource);
+        const handoutWrite = resource === 'handouts' && id && (method === 'put' || method === 'delete');
+        let previous;
+        if (handoutWrite) {
+          previous = collection.find(row => row.id === id);
+          if (!previous) fail('Handout not found in the preview.', 404);
+          if (Object.hasOwn(body, 'expected_updated_at') && body.expected_updated_at !== (previous.updated_at ?? null)) {
+            fail('The preview handout changed.', 409);
+          }
+          payload = { ...body };
+          delete payload.expected_updated_at;
+        }
         if (resource === 'timeline' && method === 'post') {
           if (!String(body.title || '').trim()) fail('Add a timeline title first.', 400);
           payload = { ...body, title: body.title.trim(), type: body.type || body.event_type || 'session', event_type: body.type || body.event_type || 'session', session_number: Number(body.session_number) || 0, timestamp: new Date().toISOString() };
         }
-        const result = crud(records(campaignId, resource), method, id, payload, { campaign_id: campaignId });
+        const result = crud(collection, method, id, payload, { campaign_id: campaignId });
+        if (handoutWrite && method === 'put') {
+          result.updated_at = new Date(Math.max(Date.now(), (Date.parse(previous.updated_at) || 0) + 1)).toISOString();
+          if (state.receipts[id]) state.receipts[id].read = false;
+        }
+        if (handoutWrite && method === 'delete') delete state.receipts[id];
         return resource === 'timeline' && method === 'get' && !id ? { events: result } : result;
       }
     }

@@ -70,6 +70,25 @@ test('new handouts stay private until shared, then read and saved state persists
   expect(createPreviewApi(storage).request('get', '/player/handouts')).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Shared clue', read: true, saved: true })]));
 });
 
+test('reviewed handout revisions guard preview edits, deletion and read status', () => {
+  const api = createPreviewApi(memoryStorage());
+  const base = `/campaigns/${campaignId}/handouts`;
+  const initial = api.request('post', base, { title: 'First' });
+  const path = base + '/' + initial.id;
+  const shared = api.request('post', path + '/share', { recipients: [PREVIEW_USER] });
+  api.request('patch', '/player/handouts/' + initial.id + '/read');
+  const version = { expected_updated_at: shared.updated_at };
+  const updated = api.request('put', path, { title: 'Second', ...version });
+  expect(updated).not.toHaveProperty('expected_updated_at');
+  expect(updated.updated_at).not.toBe(shared.updated_at);
+  expect(api.request('get', '/player/handouts').find(item => item.id === initial.id)).toMatchObject({ title: 'Second', read: false });
+  expect(() => api.request('put', path, { ...version, title: 'Stale' })).toThrow();
+  expect(() => api.request('delete', path, version)).toThrow();
+  expect(api.request('get', path).title).toEqual('Second');
+  api.request('delete', path, { expected_updated_at: updated.updated_at });
+  expect(() => api.request('get', path)).toThrow();
+});
+
 test('notes can be created, edited and deleted after reloading the workspace', () => {
   const storage = memoryStorage();
   const api = createPreviewApi(storage);
