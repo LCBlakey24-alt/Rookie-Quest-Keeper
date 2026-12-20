@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Lightbulb, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
-import apiClient from '@/lib/apiClient';
+import { getAuthToken } from '@/lib/auth';
+import { submitFeedback } from '@/lib/feedback';
 import '@/styles/playerSuggestionBox.css';
 
 const REQUEST_TYPES = [
@@ -17,6 +18,8 @@ const REQUEST_TYPES = [
 ];
 
 export default function PlayerSuggestionBox() {
+  const session = useRef(getAuthToken());
+  const pending = useRef(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [type, setType] = useState('feature');
@@ -37,6 +40,7 @@ export default function PlayerSuggestionBox() {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (pending.current) return;
     const cleanTitle = title.trim();
     const cleanMessage = message.trim();
 
@@ -50,20 +54,22 @@ export default function PlayerSuggestionBox() {
     }
 
     try {
+      pending.current = true;
       setSaving(true);
-      await apiClient.post('/feedback', {
+      await submitFeedback({
         category: requestType.category,
         area: requestType.area,
         title: cleanTitle,
         message: cleanMessage,
         page_path: window.location.pathname,
         priority: requestType.category === 'bug' ? 'normal' : 'low',
-      });
+      }, session.current);
       toast.success('Suggestion sent to the RQK admin queue');
       reset();
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not send your suggestion');
+    } catch {
+      toast.error('Could not confirm delivery. Your suggestion is still here.');
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   };
@@ -80,6 +86,7 @@ export default function PlayerSuggestionBox() {
         <button
           type="button"
           className="player-suggestion-box__toggle"
+          disabled={saving}
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
         >
@@ -91,7 +98,7 @@ export default function PlayerSuggestionBox() {
         <form className="player-suggestion-box__form" onSubmit={submit}>
           <label>
             <span>What kind of suggestion is it?</span>
-            <select value={type} onChange={(event) => setType(event.target.value)}>
+            <select disabled={saving} value={type} onChange={(event) => setType(event.target.value)}>
               {REQUEST_TYPES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
           </label>
@@ -99,6 +106,7 @@ export default function PlayerSuggestionBox() {
           <label>
             <span>Short title</span>
             <input
+              disabled={saving}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="e.g. Add Circle of Stars Druid support"
@@ -109,6 +117,7 @@ export default function PlayerSuggestionBox() {
           <label>
             <span>What would you like us to add or improve?</span>
             <textarea
+              disabled={saving}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
               placeholder="What should it do, where would you use it, and what would make it useful?"
@@ -117,7 +126,7 @@ export default function PlayerSuggestionBox() {
           </label>
 
           <div className="player-suggestion-box__actions">
-            <small>This goes straight into the admin development backlog.</small>
+            <small>Admins see your username and suggestion. Leave out private information.</small>
             <button type="submit" disabled={saving}>
               <Send size={15} aria-hidden="true" /> {saving ? 'Sending…' : 'Send suggestion'}
             </button>

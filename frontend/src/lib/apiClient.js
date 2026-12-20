@@ -188,8 +188,9 @@ apiClient.interceptors.request.use(async (incomingConfig) => {
     }
   }
   const token = getAuthToken();
-  if (config.rqkExpectedAccount !== undefined && (!config.rqkExpectedAccount
-      || sessionSubject(token) !== config.rqkExpectedAccount)) {
+  if ((config.rqkSessionCurrent && !config.rqkSessionCurrent())
+      || (config.rqkExpectedAccount !== undefined && (!config.rqkExpectedAccount
+          || sessionSubject(token) !== config.rqkExpectedAccount))) {
     const error = new Error('The signed-in account changed before dispatch.');
     error.rqkAuthScopeChanged = true;
     throw error;

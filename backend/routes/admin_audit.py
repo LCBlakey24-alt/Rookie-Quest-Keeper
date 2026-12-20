@@ -35,6 +35,11 @@ def safe_audit_entry(doc: dict) -> dict:
     safe.setdefault('detail', '')
     safe.setdefault('admin_username', '')
     safe.setdefault('created_at', '')
+    if safe['area'] in ('feedback', 'testing_notes'):
+        # Old clients included the user's title and the beginning of their
+        # report, even after deletion. The ID and action suffice for audit.
+        safe['target_label'] = ''
+        safe['detail'] = ''
     return safe
 
 
@@ -63,5 +68,6 @@ async def create_admin_audit_log(payload: AuditLogCreate, username: str = Depend
         'detail': payload.detail.strip(),
         'created_at': now,
     }
-    await db.admin_audit_log.insert_one(doc)
-    return safe_audit_entry(doc)
+    entry = safe_audit_entry(doc)
+    await db.admin_audit_log.insert_one(dict(entry))
+    return entry

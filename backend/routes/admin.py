@@ -11,6 +11,7 @@ from config import db
 from utils.review_moderation import PUBLIC_REVIEW, require_current_review, review_version
 from utils.auth import get_current_user
 from utils.admin_csv import admin_csv
+from utils.feedback_privacy import safe_feedback
 from utils.ruleset_sharing import ACTIVE_MEMBER_QUERY
 from utils.admin_identity import is_admin_username, require_admin
 from models import (
@@ -260,8 +261,13 @@ async def create_improvement_feedback(payload: ImprovementFeedbackCreate, userna
         'created_at': now,
         'updated_at': now,
     }
-    await db.improvement_feedback.insert_one(doc)
-    return {k: v for k, v in doc.items() if k != '_id'}
+    doc = safe_feedback(doc)
+    if len(doc['title']) < 3 or len(doc['message']) < 10:
+        raise HTTPException(status_code=422, detail="Check the feedback title and message")
+    receipt = await db.improvement_feedback.insert_one(dict(doc))
+    if receipt.acknowledged is not True:
+        raise HTTPException(status_code=503, detail="Could not confirm the feedback save")
+    return doc
 
 
 @router.get("/admin/feedback")
@@ -272,7 +278,7 @@ async def admin_get_feedback(status_filter: Optional[str] = None, username: str 
     if status_filter and status_filter != 'all':
         query['status'] = status_filter
     items = await db.improvement_feedback.find(query, {'_id': 0}).sort('created_at', -1).to_list(300)
-    return items
+    return [safe_feedback(item) for item in items]
 
 
 @router.put("/admin/feedback/{feedback_id}")
@@ -291,7 +297,9 @@ async def admin_update_feedback(feedback_id: str, payload: ImprovementFeedbackUp
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Feedback item not found")
     doc = await db.improvement_feedback.find_one({'id': feedback_id}, {'_id': 0})
-    return doc
+    if not doc:
+        raise HTTPException(status_code=404, detail="Feedback item not found")
+    return safe_feedback(doc)
 
 
 @router.delete("/admin/feedback/{feedback_id}")

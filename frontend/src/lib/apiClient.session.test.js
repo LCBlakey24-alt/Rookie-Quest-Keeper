@@ -123,3 +123,15 @@ test('an incorrect current password leaves the valid session intact, expiry stil
   } })).rejects.toMatchObject({ response: { status: 401 } });
   expect(getAuthToken()).toBeNull();
 });
+
+test('a support draft stays with the original session even when a name is reused before dispatch', async () => {
+  const original = sessionFor('Member');
+  setAuthToken(original);
+  const adapter = jest.fn(async config => ({ data: {}, status: 200, config }));
+  const request = apiClient.post('/feedback', {}, {
+    adapter, rqkExpectedAccount: 'Member', rqkSessionCurrent: () => getAuthToken() === original,
+  });
+  setAuthToken(sessionFor('Member', 'another'));
+  await expect(request).rejects.toMatchObject({ rqkAuthScopeChanged: true });
+  expect(adapter).not.toHaveBeenCalled();
+});
