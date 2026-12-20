@@ -43,7 +43,7 @@ import {
   getFeatOptions,
   pruneStartingLevelDetailSelections,
 } from '@/data/startingLevelChoiceEngine';
-import apiClient from '@/lib/apiClient';
+import { openCreatorDraft } from './full-character-creator/creatorDraft';
 import usePlayerRulesOptions, { buildMergedCharacterRules } from '@/hooks/usePlayerRulesOptions';
 import StartingLevelWheel from '@/components/full-character-creator/StartingLevelWheel';
 import CreatorCampaignPicker from '@/components/full-character-creator/CreatorCampaignPicker';
@@ -51,11 +51,6 @@ import { hitPointBonus } from '@/data/hitPointBonuses';
 import './FullCharacterCreatorV2.css';
 import './FullCharacterCreatorFlow.css';
 
-const DRAFT_KEY = 'rqk.full_character_creator_v2.safe';
-const LEVEL_KEY = 'rqk.full_character_creator_v2.starting_level';
-const SUBCLASS_KEY = 'rqk.full_character_creator_v2.starting_subclass';
-const CHOICES_KEY = 'rqk.full_character_creator_v2.level_choices';
-const DETAIL_CHOICES_KEY = 'rqk.full_character_creator_v2.detail_choices';
 const LEVELS = Array.from({ length: 20 }, (_, index) => index + 1);
 const SUBCLASS_LEVEL_2014 = { Barbarian: 3, Bard: 3, Cleric: 1, Druid: 2, Fighter: 3, Monk: 3, Paladin: 3, Ranger: 3, Rogue: 3, Sorcerer: 1, Warlock: 1, Wizard: 2 };
 const ABILITY_KEYS = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
@@ -79,22 +74,6 @@ const hitDieNumber = (value, fallback = 8) => {
 function useCampaignIdFromQuery() {
   const location = useLocation();
   return useMemo(() => new URLSearchParams(location.search).get('campaign_id') || '', [location.search]);
-}
-
-function readJson(key, fallback = {}) {
-  try {
-    return JSON.parse(sessionStorage.getItem(key) || 'null') || fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function readBuilderDraft() {
-  try {
-    return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {};
-  } catch {
-    return {};
-  }
 }
 
 function draftAbilityScore(draft = {}, ability) {
@@ -457,35 +436,26 @@ export default function CharacterRulesBridgeV2(props) {
   const campaignId = useCampaignIdFromQuery();
   const { options, loading, error, hasCustomContent, counts } = usePlayerRulesOptions({ campaignId });
   installUploadedBuilderRules(options || {});
-  const [builderDraft, setBuilderDraft] = useState(readBuilderDraft);
-  const [targetLevel, setTargetLevel] = useState(() => clampLevel(sessionStorage.getItem(LEVEL_KEY) || 1));
-  const [selectedSubclass, setSelectedSubclass] = useState(() => sessionStorage.getItem(SUBCLASS_KEY) || '');
-  const [levelChoiceSelections, setLevelChoiceSelections] = useState(() => readJson(CHOICES_KEY, {}));
-  const [detailSelections, setDetailSelections] = useState(() => readJson(DETAIL_CHOICES_KEY, { spells: {}, warlock: {}, classSpecific: {} }));
+  const [session] = useState(() => openCreatorDraft({ editMode: props.editMode }));
+  const [draftStatus, setDraftStatus] = useState(session.status);
+  const [builderDraft, setBuilderDraft] = useState(session.initial.draft || {});
+  const [targetLevel, setTargetLevel] = useState(session.initial.targetLevel || 1);
+  const [selectedSubclass, setSelectedSubclass] = useState(session.initial.selectedSubclass || '');
+  const [levelChoiceSelections, setLevelChoiceSelections] = useState(session.initial.levelChoices || {});
+  const [detailSelections, setDetailSelections] = useState(session.initial.detailChoices || { spells: {}, warlock: {}, classSpecific: {} });
+
+  const updateDraft = useCallback(draft => {
+    // Keep the level panel in sync even with storage disabled. The sheet
+    // and all of its starting choices are one account-owned snapshot.
+    setBuilderDraft(previous => sameJson(previous, draft) ? previous : draft);
+    setDraftStatus(session.write({
+      draft, targetLevel, selectedSubclass,
+      levelChoices: levelChoiceSelections, detailChoices: detailSelections,
+    }));
+  }, [session, targetLevel, selectedSubclass, levelChoiceSelections, detailSelections]);
 
   const mergedRules = useMemo(() => buildMergedCharacterRules({ races: RACES, classes: CLASSES, backgrounds: BACKGROUNDS }, options), [options]);
   applyMergedRules(mergedRules);
-
-  useEffect(() => {
-    const sync = () => setBuilderDraft(readBuilderDraft());
-    sync();
-    const interval = window.setInterval(sync, 600);
-    window.addEventListener('focus', sync);
-    window.addEventListener('storage', sync);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('focus', sync);
-      window.removeEventListener('storage', sync);
-    };
-  }, []);
-
-  useEffect(() => { sessionStorage.setItem(LEVEL_KEY, String(targetLevel)); }, [targetLevel]);
-  useEffect(() => {
-    if (selectedSubclass) sessionStorage.setItem(SUBCLASS_KEY, selectedSubclass);
-    else sessionStorage.removeItem(SUBCLASS_KEY);
-  }, [selectedSubclass]);
-  useEffect(() => { sessionStorage.setItem(CHOICES_KEY, JSON.stringify(levelChoiceSelections || {})); }, [levelChoiceSelections]);
-  useEffect(() => { sessionStorage.setItem(DETAIL_CHOICES_KEY, JSON.stringify(detailSelections || {})); }, [detailSelections]);
 
   const currentClassName = resolveDraftClassName(builderDraft, CLASSES);
   const currentEdition = resolveRulesEdition(builderDraft);
@@ -539,33 +509,37 @@ export default function CharacterRulesBridgeV2(props) {
   ].join('|');
 
   useEffect(() => {
+    if (loading || error) return;
     if (!needsSubclass) {
       if (selectedSubclass) setSelectedSubclass('');
       return;
     }
     if (selectedSubclass !== currentSelectedSubclass) setSelectedSubclass(currentSelectedSubclass);
-  }, [needsSubclass, selectedSubclass, currentSelectedSubclass, subclassSignature]);
+  }, [loading, error, needsSubclass, selectedSubclass, currentSelectedSubclass, subclassSignature]);
 
   useEffect(() => {
+    if (loading || error) return;
     const validIds = new Set(choicePlan.asiChoices.map((choice) => choice.id));
     setLevelChoiceSelections((prev) => Object.fromEntries(Object.entries(prev || {}).filter(([key]) => validIds.has(key))));
-  }, [asiChoiceSignature]);
+  }, [loading, error, asiChoiceSignature]);
 
   useEffect(() => {
+    if (loading || error) return;
     setDetailSelections((prev) => {
       const pruned = pruneStartingLevelDetailSelections(prev, { spellPlan: choicePlan.spellPlan, warlockPlan: choicePlan.warlockPlan });
       if (sameJson(prev?.spells, pruned.spells) && sameJson(prev?.warlock, pruned.warlock)) return prev;
       return { ...prev, spells: pruned.spells, warlock: pruned.warlock };
     });
-  }, [spellChoiceSignature, warlockChoiceSignature, choicePlan.spellPlan, choicePlan.warlockPlan]);
+  }, [loading, error, spellChoiceSignature, warlockChoiceSignature, choicePlan.spellPlan, choicePlan.warlockPlan]);
 
   useEffect(() => {
+    if (loading || error) return;
     setDetailSelections((prev) => {
       const current = prev?.classSpecific || {};
       const normalised = normaliseClassSpecificSelection(current, classSpecificPlan);
       return sameJson(current, normalised) ? prev : { ...prev, classSpecific: normalised };
     });
-  }, [classSpecificChoiceSignature, classSpecificPlan]);
+  }, [loading, error, classSpecificChoiceSignature, classSpecificPlan]);
 
   const updateLevelChoice = useCallback((choiceId, selection) => {
     setLevelChoiceSelections((prev) => ({ ...prev, [choiceId]: defaultAsiSelection(selection) }));
@@ -595,17 +569,6 @@ export default function CharacterRulesBridgeV2(props) {
     featOptions,
     detailSelections: enhancedDetailSelections,
   }), [targetLevel, needsSubclass, currentSelectedSubclass, options, levelChoiceSelections, featOptions, enhancedDetailSelections]);
-
-  useEffect(() => {
-    const originalPost = apiClient.post.bind(apiClient);
-    const originalPatch = apiClient.patch.bind(apiClient);
-    apiClient.post = (url, data, ...rest) => originalPost(url, url === '/characters' ? enhancePayload(data) : data, ...rest);
-    apiClient.patch = (url, data, ...rest) => originalPatch(url, /^\/characters\/[^/]+$/.test(String(url || '')) ? enhancePayload(data) : data, ...rest);
-    return () => {
-      apiClient.post = originalPost;
-      apiClient.patch = originalPatch;
-    };
-  }, [enhancePayload]);
 
   const classChoicePlanShown = targetLevel > 1 ? classSpecificPlan : {
     ...classSpecificPlan,
@@ -685,5 +648,16 @@ export default function CharacterRulesBridgeV2(props) {
     </>
   );
 
-  return <FullCharacterCreatorV2 {...props} beforeSteps={levelPanels} levelSummary={`Level ${targetLevel}`} previewPayload={enhancePayload} />;
+  return (
+    <FullCharacterCreatorV2
+      {...props}
+      beforeSteps={levelPanels}
+      levelSummary={`Level ${targetLevel}`}
+      previewPayload={enhancePayload}
+      session={session}
+      draftStatus={draftStatus}
+      onDraftChange={updateDraft}
+      creationChoices={{ levelChoices: levelChoiceSelections, detailChoices: detailSelections }}
+    />
+  );
 }

@@ -6,6 +6,7 @@ import { ArrowLeft, Backpack, BookOpen, Check, ChevronLeft, Crown, Dices, Shield
 import apiClient from '@/lib/apiClient';
 import DiceRollFlicker from '@/components/DiceRollFlicker';
 import GuildChoiceWheel from '@/components/guild-motif/GuildChoiceWheel';
+import { savedCharacterId } from './full-character-creator/creatorDraft';
 import CreatorHubWheel from '@/components/full-character-creator/CreatorHubWheel';
 import { loadDiceDyeId } from '@/lib/diceDyePreference';
 import { BACKGROUNDS, CLASSES, EDITIONS, RACES, getProficiencyBonus } from '@/data/characterRules5e';
@@ -55,7 +56,6 @@ import './FullCharacterCreatorGuild.css';
 const STANDARD = { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 };
 const LEVEL_ONE_SUBCLASS = new Set(['Cleric', 'Sorcerer', 'Warlock']);
 const FIGHTER_FIGHTING_STYLES = ['Archery', 'Defense', 'Dueling', 'Great Weapon Fighting', 'Protection', 'Two-Weapon Fighting'];
-const DRAFT_KEY = 'rqk.full_character_creator_v2.safe';
 
 const arr = (value) => Array.isArray(value) ? value.filter(Boolean) : [];
 const mod = (score = 10) => Math.floor(((Number(score) || 10) - 10) / 2);
@@ -100,9 +100,8 @@ function defaultDraft() {
   };
 }
 
-function loadDraft() {
+function loadDraft(stored) {
   try {
-    const stored = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
     if (!stored) return defaultDraft();
     const base = defaultDraft();
     const characterClass = stored.characterClass || base.characterClass;
@@ -132,10 +131,26 @@ function spellRequirements(characterClass, classData, scores, edition = '2014') 
   return getHomebrewLevelOneSpellRequirements(classData);
 }
 
-export default function FullCharacterCreatorV2({ editMode = false, beforeSteps = null, levelSummary = '', previewPayload = null }) {
+function draftMessage(status) {
+  if (status === 'saved') return 'Draft saves automatically on this device.';
+  if (status === 'conflict') return 'Another draft is on this device. Changes here stay in this tab.';
+  if (status === 'changed') return 'Account changed. Reopen the creator before saving.';
+  return 'Draft stays in this tab. Keep it open until you save.';
+}
+
+export default function FullCharacterCreatorV2({
+  editMode = false, beforeSteps = null, levelSummary = '', previewPayload = null,
+  session, draftStatus, onDraftChange, creationChoices,
+}) {
   const navigate = useNavigate();
   const { characterId } = useParams();
-  const [draft, setDraft] = useState(loadDraft);
+  const [draft, setDraft] = useState(() => loadDraft(session.initial.draft));
+  const mounted = useRef(false);
+  const submitting = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [loading, setLoading] = useState(Boolean(editMode && characterId));
   const [saving, setSaving] = useState(false);
   const [spellSearch, setSpellSearch] = useState('');
@@ -285,21 +300,10 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   const firstIncompleteStepId = steps.find((item) => item.id !== 'review' && !completionByStep[item.id])?.id;
 
   useEffect(() => {
-    // Must not throw: an error raised inside an effect tears down the component
-    // tree, which would lose the whole in-progress character — exactly the data
-    // this draft exists to protect. setItem can throw on QuotaExceededError or
-    // when storage is disabled (e.g. Safari private browsing). loadDraft()
-    // already guards the matching read.
-    try {
-      if (!editMode) {
-        // finalScores (with racial and background bonuses) lets the starting-level
-        // panel size prepared spells from the scores the character really has.
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, finalScores, equipmentMode, step, startingLevel: 1 }));
-      }
-    } catch {
-      /* Draft autosave is best-effort; keep the builder usable without it. */
-    }
-  }, [draft, equipmentMode, step, editMode, finalScoresKey]);
+    if (editMode) return;
+    // The level panel uses the scores after race and background bonuses.
+    onDraftChange({ ...draft, finalScores, equipmentMode, step, startingLevel: 1 });
+  }, [draft, equipmentMode, step, editMode, finalScoresKey, onDraftChange]);
 
   useEffect(() => {
     if (!editMode || !characterId) return;
@@ -625,36 +629,42 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
       toast.error('Complete the required choices before saving.');
       return false;
     }
-    const payload = buildPayload();
-
+    if (submitting.current || !mounted.current) return false;
+    if (!session.canSubmit()) {
+      toast.error('Sign in to your account before saving a character.');
+      return false;
+    }
+    submitting.current = true;
+    setSaving(true);
     try {
-      setSaving(true);
-      if (editMode && characterId) {
-        await apiClient.patch(`/characters/${characterId}`, payload);
-        toast.success('Character updated');
-        navigate(`/characters/${characterId}`);
-        return true;
-      } else {
-        const response = await apiClient.post('/characters', payload);
-        // Clearing the draft is best-effort and must not be mistaken for a save
-        // failure: the character already exists at this point, so letting a
-        // storage error reach the catch below would show "failed to save" and
-        // invite the user to submit again, creating a duplicate.
-        try {
-          localStorage.removeItem(DRAFT_KEY);
-        } catch {
-          /* ignore */
-        }
-        const id = response.data?.character_id || response.data?.character?.id || response.data?.id;
-        toast.success(report.later.length ? 'Character created with reminders' : 'Character created and ready');
-        navigate(id ? `/characters/${id}` : '/characters');
-        return true;
+      const base = buildPayload();
+      const payload = previewPayload ? previewPayload(base) : base;
+      const config = { rqkSessionCurrent: session.canSubmit };
+      const editingId = editMode ? characterId : '';
+      if (editMode && !editingId) throw Error('Missing character');
+      const response = editingId
+        ? await apiClient.patch('/characters/' + encodeURIComponent(editingId), payload, config)
+        : await apiClient.post('/characters', payload, { ...config, rqkCreationChoices: creationChoices });
+      if (!mounted.current || !session.current()) return false;
+      const id = savedCharacterId(session, response, payload, editingId);
+      if (!id) {
+        toast.error('Save not confirmed. Check your characters before trying again.');
+        return false;
       }
+      const cleared = session.finish();
+      if (editingId) toast.success('Character updated');
+      else toast.success(report.later.length ? 'Character created with reminders' : 'Character created and ready');
+      if (!cleared) toast.warning('A local draft remains on this device. Check your saved character before creating another.');
+      navigate('/characters/' + encodeURIComponent(id));
+      return true;
     } catch (error) {
-      toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Could not save character');
+      if (mounted.current && session.current()) {
+        toast.error(error?.formattedDetail || 'Save not confirmed. Check your characters before trying again.');
+      }
       return false;
     } finally {
-      setSaving(false);
+      submitting.current = false;
+      if (mounted.current) setSaving(false);
     }
   }
 
@@ -709,13 +719,13 @@ export default function FullCharacterCreatorV2({ editMode = false, beforeSteps =
   if (loading) return <main className="full-creator-page"><div className="full-creator-loading">Loading character…</div></main>;
 
   return (
-    <main className={`full-creator-page ${section === null ? 'is-hub' : 'is-section'}`}>
+    <main aria-busy={saving} inert={saving} className={`full-creator-page ${section === null ? 'is-hub' : 'is-section'}`}>
       <header className="full-creator-header">
         <button type="button" onClick={() => navigate('/characters')}><ArrowLeft size={17} /> Characters</button>
         <div>
           <h1>{editMode ? 'Edit Character' : 'Create Character'}</h1>
-          <small className="full-creator-draft-status">
-            {editMode ? 'Changes are saved when you choose Save Changes.' : 'Draft saves automatically on this device.'}
+          <small className="full-creator-draft-status" role="status">
+            {editMode ? 'Changes are saved when you choose Save Changes.' : draftMessage(draftStatus)}
           </small>
         </div>
       </header>
