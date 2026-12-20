@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Bug, ClipboardList, Download, Filter, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import apiClient from '@/lib/apiClient';
+import { getAuthToken } from '@/lib/auth';
+import { submitFeedback } from '@/lib/feedback';
 import useAdminCsv from './useAdminCsv';
 
 const rq = {
@@ -31,6 +33,8 @@ export default function AdminTestingNotesTab() {
   const [creating, setCreating] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const session = useRef(getAuthToken());
+  const pending = useRef(false);
   const [form, setForm] = useState({ title: '', area: 'testing', priority: 'high', message: '' });
 
   const logAudit = async (entry) => {
@@ -85,11 +89,13 @@ export default function AdminTestingNotesTab() {
 
   const createIssue = async (event) => {
     event.preventDefault();
+    if (pending.current) return;
     if (!form.title.trim() || !form.message.trim()) {
       toast.error('Title and notes are required');
       return;
     }
     try {
+      pending.current = true;
       setCreating(true);
       const payload = {
         category: 'testing',
@@ -99,20 +105,19 @@ export default function AdminTestingNotesTab() {
         page_path: window.location.pathname,
         priority: form.priority || 'high',
       };
-      const res = await apiClient.post('/feedback', payload);
-      setItems(prev => [res.data, ...prev]);
+      const saved = await submitFeedback(payload, session.current);
+      setItems(prev => [saved, ...prev]);
       await logAudit({
         action: 'Testing note created',
         area: 'testing_notes',
-        target_id: res.data?.id || '',
-        target_label: payload.title,
-        detail: `${payload.area} • ${payload.priority}`,
+        target_id: saved.id,
       });
       setForm({ title: '', area: 'testing', priority: 'high', message: '' });
       toast.success('Testing issue logged');
-    } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Failed to create testing note');
+    } catch {
+      toast.error('Could not confirm the testing note. Check the list before retrying.');
     } finally {
+      pending.current = false;
       setCreating(false);
     }
   };
@@ -132,8 +137,6 @@ export default function AdminTestingNotesTab() {
         action: successMessage.startsWith('Moved to') ? 'Testing note status changed' : 'Testing note updated',
         area: 'testing_notes',
         target_id: item.id,
-        target_label: item.title || 'Testing note',
-        detail: `Status: ${item.status || 'new'} • Priority: ${item.priority || 'normal'}`,
       });
       toast.success(successMessage);
     } catch (err) {
@@ -149,7 +152,6 @@ export default function AdminTestingNotesTab() {
 
   const deleteItem = async (id) => {
     if (!window.confirm('Delete this testing note?')) return;
-    const target = items.find(item => item.id === id);
     try {
       setDeletingId(id);
       await apiClient.delete(`/admin/feedback/${id}`);
@@ -158,8 +160,6 @@ export default function AdminTestingNotesTab() {
         action: 'Testing note deleted',
         area: 'testing_notes',
         target_id: id,
-        target_label: target?.title || 'Testing note',
-        detail: target?.message ? target.message.slice(0, 300) : '',
       });
       toast.success('Testing note deleted');
     } catch (err) {

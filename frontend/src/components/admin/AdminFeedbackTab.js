@@ -125,8 +125,6 @@ export default function AdminFeedbackTab() {
         action: successMessage.startsWith('Moved to') ? 'Feedback status changed' : 'Feedback updated',
         area: 'feedback',
         target_id: item.id,
-        target_label: item.title || 'Feedback item',
-        detail: `Status: ${item.status || 'new'} • Priority: ${item.priority || 'normal'}`,
       });
       toast.success(successMessage);
       return res.data;
@@ -144,7 +142,6 @@ export default function AdminFeedbackTab() {
 
   const deleteItem = async (id) => {
     if (!window.confirm('Delete this feedback item?')) return;
-    const target = items.find(item => item.id === id);
     try {
       await apiClient.delete(`/admin/feedback/${id}`);
       setItems(prev => prev.filter(item => item.id !== id));
@@ -152,8 +149,6 @@ export default function AdminFeedbackTab() {
         action: 'Feedback deleted',
         area: 'feedback',
         target_id: id,
-        target_label: target?.title || 'Feedback item',
-        detail: target?.message ? target.message.slice(0, 300) : '',
       });
       toast.success('Feedback deleted');
     } catch (err) {
@@ -196,8 +191,6 @@ export default function AdminFeedbackTab() {
         action: 'Draft site update created from feedback',
         area: 'feedback',
         target_id: item.id,
-        target_label: item.title || 'Feedback item',
-        detail: `Created draft Site Update and moved feedback to ${labelForStatus(nextStatus)}.`,
       });
       toast.success('Draft site update created');
     } catch (err) {

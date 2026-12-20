@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 
 from config import db
 from utils.admin_csv import admin_csv
+from utils.feedback_privacy import safe_feedback
 from utils.admin_identity import require_admin
 from utils.auth import get_current_user
 
@@ -50,7 +51,7 @@ async def admin_get_feedback(status_filter: Optional[str] = None, kind: str = "a
     await verify_admin(username)
     query = build_feedback_query(status_filter, kind)
     items = await db.improvement_feedback.find(query, {'_id': 0}).sort('created_at', -1).to_list(300)
-    return items
+    return [safe_feedback(item) for item in items]
 
 
 @router.get("/admin/export/feedback.csv")
@@ -64,4 +65,4 @@ async def admin_export_feedback_csv(kind: str = "feedback", username: str = Depe
                "page_path", "title", "message", "admin_notes")
     fields = {**dict.fromkeys(columns, 1), "_id": 0}
     records = db.improvement_feedback.find(query, fields).sort('created_at', -1)
-    return admin_csv(filename, columns, records)
+    return admin_csv(filename, columns, (safe_feedback(item) async for item in records))

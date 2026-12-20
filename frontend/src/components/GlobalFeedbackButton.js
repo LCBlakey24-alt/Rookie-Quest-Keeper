@@ -1,14 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { MessageSquare, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import apiClient from '@/lib/apiClient';
+import { getAuthToken } from '@/lib/auth';
+import { feedbackSection, submitFeedback } from '@/lib/feedback';
 import '@/styles/globalFeedbackPlayer.css';
 
 const rq = {
   panel: 'var(--guild-bg-deep)',
-  input: '#081B2A',
+  input: 'var(--guild-bg-deep)',
   border: 'rgba(224, 126, 46,0.18)',
   borderDefault: 'rgba(224, 126, 46,0.18)',
   accent: '#f2994a',
@@ -73,6 +74,22 @@ export default function GlobalFeedbackButton({ isAuthenticated, hideLauncher = f
 }
 
 function FeedbackModal({ pagePath, onClose }) {
+  const session = useRef(getAuthToken());
+  const pending = useRef(false);
+  const screen = useRef(feedbackSection(pagePath));
+  const dialog = useRef(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const element = dialog.current;
+    const trigger = document.activeElement;
+    if (element.showModal) element.showModal();
+    else element.setAttribute('open', '');
+    return () => {
+      element.close?.();
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, []);
   const [form, setForm] = useState({
     category: 'improvement',
     area: inferArea(pagePath),
@@ -84,6 +101,7 @@ function FeedbackModal({ pagePath, onClose }) {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (pending.current) return;
     if (!form.title.trim() || form.title.trim().length < 3) {
       toast.error('Please add a short title');
       return;
@@ -94,39 +112,48 @@ function FeedbackModal({ pagePath, onClose }) {
     }
 
     try {
+      pending.current = true;
       setSaving(true);
-      await apiClient.post('/feedback', {
-        ...form,
-        page_path: pagePath,
-      });
+      setError('');
+      await submitFeedback({ ...form, page_path: screen.current }, session.current);
       toast.success('Feedback sent to admin');
       onClose();
-    } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Failed to send feedback');
+    } catch {
+      setError('Could not confirm delivery. Your feedback is still here.');
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   };
 
   return (
-    <div style={modalBackdropStyle} role="presentation">
-      <form onSubmit={submit} style={modalStyle} data-testid="global-feedback-modal">
+    <dialog
+      ref={dialog}
+      className="rqk-feedback-dialog"
+      aria-labelledby="rqk-feedback-title"
+      aria-describedby="rqk-feedback-description"
+      onCancel={event => {
+        event.preventDefault();
+        if (!pending.current) onClose();
+      }}
+    >
+      <form onSubmit={submit} aria-busy={saving} style={modalStyle} data-testid="global-feedback-modal">
         <div style={modalHeaderStyle}>
           <div>
             <p style={eyebrowStyle}>Site Feedback</p>
-            <h2 style={titleStyle}>Tell us what needs work</h2>
-            <p style={subtitleStyle}>This goes into the admin feedback list with the page you were on.</p>
+            <h2 id="rqk-feedback-title" style={titleStyle}>Tell us what needs work</h2>
+            <p id="rqk-feedback-description" style={subtitleStyle}>Admins receive your username, feedback and the site section below. Leave out private information.</p>
           </div>
-          <button type="button" onClick={onClose} style={closeButtonStyle} aria-label="Close feedback form">
+          <button type="button" onClick={onClose} disabled={saving} style={closeButtonStyle} aria-label="Close feedback form">
             <X size={18} />
           </button>
         </div>
 
-        <div style={pagePathStyle}>Page: {pagePath}</div>
+        <div style={pagePathStyle}>Section {screen.current || 'unspecified'}</div>
 
         <div style={feedbackGridStyle}>
           <label style={fieldLabelStyle}>Type
-            <select value={form.category} onChange={e => setForm(prev => ({ ...prev, category: e.target.value }))} style={fieldStyle}>
+            <select disabled={saving} value={form.category} onChange={e => setForm(prev => ({ ...prev, category: e.target.value }))} style={fieldStyle}>
               <option value="improvement">Improvement</option>
               <option value="bug">Bug</option>
               <option value="feature">Feature request</option>
@@ -135,7 +162,7 @@ function FeedbackModal({ pagePath, onClose }) {
             </select>
           </label>
           <label style={fieldLabelStyle}>Priority
-            <select value={form.priority} onChange={e => setForm(prev => ({ ...prev, priority: e.target.value }))} style={fieldStyle}>
+            <select disabled={saving} value={form.priority} onChange={e => setForm(prev => ({ ...prev, priority: e.target.value }))} style={fieldStyle}>
               <option value="low">Low</option>
               <option value="normal">Normal</option>
               <option value="high">High</option>
@@ -145,23 +172,24 @@ function FeedbackModal({ pagePath, onClose }) {
         </div>
 
         <label style={fieldLabelStyle}>Area
-          <input value={form.area} onChange={e => setForm(prev => ({ ...prev, area: e.target.value }))} style={fieldStyle} placeholder="e.g. character sheet, campaign view, notes" />
+          <input disabled={saving} maxLength={80} value={form.area} onChange={e => setForm(prev => ({ ...prev, area: e.target.value }))} style={fieldStyle} placeholder="e.g. character sheet, campaign view, notes" />
         </label>
         <label style={fieldLabelStyle}>Title
-          <input data-testid="global-feedback-title-input" value={form.title} onChange={e => setForm(prev => ({ ...prev, title: e.target.value }))} style={fieldStyle} placeholder="Short summary" maxLength={120} />
+          <input data-testid="global-feedback-title-input" disabled={saving} required minLength={3} value={form.title} onChange={e => setForm(prev => ({ ...prev, title: e.target.value }))} style={fieldStyle} placeholder="Short summary" maxLength={120} />
         </label>
         <label style={fieldLabelStyle}>What happened or what should improve?
-          <textarea data-testid="global-feedback-message-input" value={form.message} onChange={e => setForm(prev => ({ ...prev, message: e.target.value }))} style={{ ...fieldStyle, minHeight: 112, resize: 'vertical' }} placeholder="Describe what happened, what you expected, or what would make this better..." maxLength={2000} />
+          <textarea data-testid="global-feedback-message-input" disabled={saving} required minLength={10} value={form.message} onChange={e => setForm(prev => ({ ...prev, message: e.target.value }))} style={{ ...fieldStyle, minHeight: 112, resize: 'vertical' }} placeholder="Describe what happened, what you expected, or what would make this better..." maxLength={2000} />
         </label>
 
+        {error && <p role="alert">{error}</p>}
         <div style={modalActionsStyle}>
-          <Button type="button" onClick={onClose} className="btn-outline">Cancel</Button>
+          <Button type="button" onClick={onClose} disabled={saving} className="btn-outline">Cancel</Button>
           <Button data-testid="global-submit-feedback-btn" type="submit" disabled={saving} className="btn-primary">
             {saving ? 'Sending...' : 'Send Feedback'}
           </Button>
         </div>
       </form>
-    </div>
+    </dialog>
   );
 }
 
@@ -187,7 +215,7 @@ const floatingButtonStyle = {
   gap: '7px',
   minHeight: '40px',
   padding: '0 11px',
-  background: '#102B40',
+  background: 'var(--guild-panel)',
   color: rq.text,
   border: `1px solid ${rq.accent}`,
   borderRadius: 5,
@@ -195,15 +223,14 @@ const floatingButtonStyle = {
   fontWeight: 850,
   cursor: 'pointer',
 };
-const modalBackdropStyle = { position: 'fixed', inset: 0, zIndex: 1600, background: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 };
 const modalStyle = { width: 'min(600px, 100%)', maxHeight: '92dvh', overflowY: 'auto', background: rq.panel, border: `1px solid ${rq.borderDefault}`, borderRadius: 7, padding: 14, boxShadow: 'none' };
 const modalHeaderStyle = { display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start', marginBottom: 7 };
 const eyebrowStyle = { color: rq.text, fontSize: 10, fontWeight: 900, letterSpacing: '.1em', textTransform: 'uppercase', margin: '0 0 3px' };
 const titleStyle = { color: rq.text, fontSize: 20, fontWeight: 900, margin: '0 0 5px', lineHeight: 1.08, fontFamily: 'inherit' };
 const subtitleStyle = { color: rq.textSecondary, fontSize: 12, lineHeight: 1.4, margin: 0 };
-const closeButtonStyle = { width: 36, height: 36, display: 'grid', placeItems: 'center', background: '#102B40', border: `1px solid ${rq.borderDefault}`, color: 'var(--guild-h3)', borderRadius: 5, padding: 0, cursor: 'pointer' };
-const pagePathStyle = { color: rq.text, fontSize: 11, padding: '7px 8px', background: '#102B40', border: `1px solid ${rq.borderDefault}`, borderRadius: 5, margin: '10px 0' };
+const closeButtonStyle = { width: 44, minWidth: 44, height: 44, display: 'grid', placeItems: 'center', background: 'var(--guild-panel)', border: `1px solid ${rq.borderDefault}`, color: 'var(--guild-h3)', borderRadius: 5, padding: 0, cursor: 'pointer' };
+const pagePathStyle = { color: rq.text, fontSize: 11, padding: '7px 8px', background: 'var(--guild-panel)', border: `1px solid ${rq.borderDefault}`, borderRadius: 5, margin: '10px 0' };
 const feedbackGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginTop: 10 };
-const fieldLabelStyle = { display: 'flex', flexDirection: 'column', gap: 4, color: rq.text, fontSize: 11, fontWeight: 850, marginTop: 8 };
-const fieldStyle = { width: '100%', boxSizing: 'border-box', minHeight: 40, background: rq.input, color: rq.text, border: `1px solid ${rq.borderDefault}`, borderRadius: 5, padding: '8px 9px', outline: 'none', boxShadow: 'none', font: 'inherit' };
+const fieldLabelStyle = { display: 'flex', flexDirection: 'column', gap: 4, color: rq.text, minWidth: 0, fontSize: 13, fontWeight: 700, marginTop: 8 };
+const fieldStyle = { width: '100%', minWidth: 0, boxSizing: 'border-box', minHeight: 40, background: rq.input, color: rq.text, border: `1px solid ${rq.borderDefault}`, borderRadius: 5, padding: '8px 9px', outline: 'none', boxShadow: 'none', font: 'inherit' };
 const modalActionsStyle = { display: 'flex', justifyContent: 'flex-end', gap: 7, flexWrap: 'wrap', marginTop: 12 };
