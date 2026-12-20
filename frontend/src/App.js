@@ -24,7 +24,7 @@ import GlobalScrollRecovery from '@/components/ui/GlobalScrollRecovery';
 import { ThemeProvider, useTheme, THEMES } from '@/contexts/ThemeContext';
 import apiClient from '@/lib/apiClient';
 import { startVerifiedAnalytics, stopAnalytics } from '@/privacy/analyticsConsent';
-import { getAuthToken, getStoredAuthUsername, sessionSubject, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
+import { getAuthToken, getStoredAuthUsername, sameSessionOwner, sessionSubject, setAuthToken, setStoredAuthUsername } from '@/lib/auth';
 import { isLocalPreview, PREVIEW_USER } from '@/preview/previewMode';
 
 const PUBLIC_BRAND_PATHS = new Set(['/', '/keeper']);
@@ -155,7 +155,7 @@ export function AppRoutes() {
       // A second sign-in can replace the account without going through a
       // signed-out render. Drop mounted drafts and the old route's state
       // before the new account can use it. Never key React with a raw token.
-      if (previous && token && previous !== token && (!subject || subject !== sessionSubject(previous))) {
+      if (previous && token && previous !== token && !sameSessionOwner(previous, token)) {
         setWorkspaceVersion(version => version + 1);
         // A projected display must never navigate to a private dashboard.
         // Remount it on its own route to recheck access for the new owner.

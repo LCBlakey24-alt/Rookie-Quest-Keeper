@@ -12,18 +12,66 @@ const LEGACY_TOKEN_KEYS = ['token', 'auth_token'];
 let inMemoryAuthToken = null;
 let inMemoryAuthUsername = null;
 
+// If a browser rejects *both* removal and replacement, never read the
+// rejected value back into this tab. A later successful sign-in can replace it.
+const blocked = new Map();
+
+export const SESSION_STORAGE_WARNING = 'This browser could not clear saved sign-in details. Before sharing this device, close all Keeper tabs and check the browser’s site data settings. Clearing site data also removes unsynced work.';
+
+export function hasUnclearedSession() {
+  return blocked.size > 0;
+}
+
 function safeRead(key) {
-  try { return localStorage.getItem(key); } catch { return null; }
+  try {
+    const value = localStorage.getItem(key);
+    if (blocked.has(key)) {
+      if (blocked.get(key) === undefined || blocked.get(key) === value) return null;
+      blocked.delete(key);
+    }
+    return value;
+  } catch { return null; }
 }
-function safeWrite(key, value) {
-  try { localStorage.setItem(key, value); return true; } catch { return false; }
-}
+
 function safeRemove(key) {
-  try { localStorage.removeItem(key); } catch {}
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Some browsers still permit overwriting an existing entry.
+    try { localStorage.setItem(key, ''); } catch {
+      try {
+        const value = localStorage.getItem(key);
+        if (!value) {
+          blocked.delete(key);
+          return true;
+        }
+        blocked.set(key, value);
+      } catch { blocked.set(key, undefined); }
+      return false;
+    }
+  }
+  blocked.delete(key);
+  return true;
+}
+
+function safeWrite(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    blocked.delete(key);
+    return true;
+  } catch {
+    // Quota errors may leave the previous credential readable.
+    safeRemove(key);
+    return false;
+  }
 }
 
 export function getStoredAuthUsername() {
-  return safeRead(AUTH_USERNAME_KEY) || inMemoryAuthUsername || '';
+  const subject = sessionSubject(getAuthToken());
+  const saved = safeRead(AUTH_USERNAME_KEY);
+  if (saved !== null) inMemoryAuthUsername = null;
+  // Never let a partially written display name override the current session.
+  return subject || saved || inMemoryAuthUsername || '';
 }
 
 export function setStoredAuthUsername(username) {
@@ -56,6 +104,17 @@ export function sessionSubject(token) {
   return typeof subject === 'string' ? subject.trim() : '';
 }
 
+// Keep local drafts through a renewal, but never across different
+// immutable account ids, access levels or ambiguous credentials.
+export function sameSessionOwner(first, second) {
+  const left = decodeJwtPayload(first);
+  const right = decodeJwtPayload(second);
+  return Boolean(left?.sub && typeof left.sub === 'string' && left.sub.trim())
+    && left.sub === right?.sub
+    && (left.account_id ?? '') === (right.account_id ?? '')
+    && (left.typ || 'adult') === (right.typ || 'adult');
+}
+
 // Local preferences need an immutable account id. A subject alone can
 // be reused after deletion. Only the server can validate a session.
 export function adultPreferenceId(token) {
@@ -79,7 +138,12 @@ export function isAuthTokenExpired(token, nowMs = Date.now()) {
 
 export function getAuthToken() {
   if (isLocalPreview()) return PREVIEW_TOKEN;
-  const primary = safeRead(AUTH_TOKEN_KEY);
+  const stored = safeRead(AUTH_TOKEN_KEY);
+  if (stored && inMemoryAuthToken) {
+    inMemoryAuthToken = null;
+    inMemoryAuthUsername = null;
+  }
+  const primary = stored || inMemoryAuthToken;
   if (primary) {
     if (isAuthTokenExpired(primary)) {
       clearAuthToken();
@@ -95,17 +159,17 @@ export function getAuthToken() {
         safeRemove(key);
         continue;
       }
-      inMemoryAuthToken = safeWrite(AUTH_TOKEN_KEY, legacy) ? null : legacy;
+      const migrated = safeWrite(AUTH_TOKEN_KEY, legacy);
+      inMemoryAuthToken = migrated ? null : legacy;
+      if (migrated) {
+        for (const oldKey of LEGACY_TOKEN_KEYS) safeRemove(oldKey);
+      }
       notifyAuthScopeChanged();
       return legacy;
     }
   }
 
-  if (inMemoryAuthToken && isAuthTokenExpired(inMemoryAuthToken)) {
-    clearAuthToken();
-    return null;
-  }
-  return inMemoryAuthToken;
+  return null;
 }
 
 // The account whose session is ending, read before its token is forgotten.
@@ -135,17 +199,15 @@ export function clearAuthToken() {
   purgeDisplayCache(currentTokenAccount());
   inMemoryAuthToken = null;
   inMemoryAuthUsername = null;
-  safeRemove(AUTH_TOKEN_KEY);
-  safeRemove(AUTH_USERNAME_KEY);
-  for (const key of LEGACY_TOKEN_KEYS) safeRemove(key);
+  const cleared = [AUTH_TOKEN_KEY, AUTH_USERNAME_KEY, ...LEGACY_TOKEN_KEYS].map(safeRemove);
   notifyAuthScopeChanged();
+  return cleared.every(Boolean);
 }
 
 export function setAuthToken(token) {
   if (isLocalPreview()) return;
   if (!token) {
-    clearAuthToken();
-    return;
+    return clearAuthToken();
   }
   const previousAccount = currentTokenAccount();
   if (previousAccount && previousAccount !== accountFromToken(token)) {

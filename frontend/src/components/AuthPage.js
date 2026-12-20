@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import AdultDeclaration from '@/components/auth/AdultDeclaration';
 import { Mail, Lock, User, ArrowLeft, ShieldCheck, Eye, EyeOff, BookOpen, Sparkles } from 'lucide-react';
 import { confirmedSignIn } from './auth/signInResponse';
-import { getAuthToken } from '@/lib/auth';
+import { getAuthToken, hasUnclearedSession, SESSION_STORAGE_WARNING } from '@/lib/auth';
 import apiClient from '@/lib/apiClient';
 import { getErrorMessage } from '@/lib/errorMessage';
 import { getSignInDestination } from '@/components/auth/SignInRedirect';
@@ -410,6 +410,8 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
               <h1 id="rqk-auth-title">{copy.title}</h1>
               <span>{copy.subtitle}</span>
             </div>
+
+            {hasUnclearedSession() && <p role="alert">{SESSION_STORAGE_WARNING}</p>}
 
             {showCredentialToggle && (
               <div

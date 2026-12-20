@@ -5,6 +5,7 @@ import { getSignInDestination } from './auth/SignInRedirect';
 import apiClient from '@/lib/apiClient';
 import { toast } from 'sonner';
 import AuthPage from './AuthPage';
+import { clearAuthToken, setAuthToken } from '@/lib/auth';
 
 jest.mock('@/lib/apiClient', () => ({
   __esModule: true,
@@ -419,4 +420,20 @@ describe('confirmed sign-in', () => {
     expect(localStorage.getItem('rqk.stagingTestCredentials') === null).toBe(true);
     expect(localStorage.getItem('unrelated')).toBe('keep');
   });
+});
+
+test('sign-in warns when the browser refused to retire a persisted session', () => {
+  setAuthToken(sessionData().token);
+  const deny = () => { throw new DOMException('blocked', 'SecurityError'); };
+  const remove = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(deny);
+  const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
+  try {
+    clearAuthToken();
+    renderAuthPage();
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not clear saved sign-in details/);
+  } finally {
+    remove.mockRestore();
+    write.mockRestore();
+    clearAuthToken();
+  }
 });

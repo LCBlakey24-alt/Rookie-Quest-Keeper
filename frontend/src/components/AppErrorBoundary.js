@@ -1,5 +1,5 @@
 import React from 'react';
-import { clearAuthToken, getAuthToken, sessionSubject } from '@/lib/auth';
+import { clearAuthToken, getAuthToken, SESSION_STORAGE_WARNING, sessionSubject } from '@/lib/auth';
 import { submitFeedback } from '@/lib/feedback';
 
 function createErrorReference() {
@@ -47,7 +47,15 @@ class AppErrorBoundary extends React.Component {
   };
 
   handleLogout = () => {
-    clearAuthToken();
+    if (this.session !== getAuthToken()) {
+      this.setState({ canReport: false, sessionChanged: true });
+      return;
+    }
+    this.session = null;
+    if (clearAuthToken() === false) {
+      this.setState({ canReport: false, storageBlocked: true });
+      return;
+    }
     window.location.assign('/auth');
   };
 
@@ -63,6 +71,8 @@ class AppErrorBoundary extends React.Component {
           <h1 id="recovery-title" style={styles.title} aria-live="assertive">Keeper couldn’t display this screen</h1>
           <p style={styles.copy}>Try reloading the page or returning home. Unsaved changes may be lost when you leave.</p>
           <p style={styles.code}>Error code <code>{errorReference}</code></p>
+          {this.state.sessionChanged && <p role="alert">The signed-in account changed. Check the current session before logging out.</p>}
+          {this.state.storageBlocked && <p role="alert">{SESSION_STORAGE_WARNING}</p>}
           <div style={styles.actions}>
             <button type="button" onClick={() => window.location.reload()} style={styles.primary}>Reload page</button>
             <button type="button" onClick={() => window.location.assign('/home')} style={styles.button}>Go home</button>
