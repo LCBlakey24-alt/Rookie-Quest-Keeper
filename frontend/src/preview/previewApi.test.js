@@ -149,3 +149,15 @@ test('a hosted and local table use the same daily roll', () => {
     custom_months: [{ name: 'Longrain', season: 'Floodtide', days: 2, weather_pattern: 'rainy' }],
   }).seasonal_forecast.weather).toBe('storm');
 });
+
+test('the preview supports the same campaign tables endpoint without exposing it to the read-only demo', () => {
+  const storage = memoryStorage();
+  const api = createPreviewApi(storage);
+  const path = `/campaigns/${campaignId}/tables`;
+  const row = api.request('post', path, { name: 'Tides', entries: [{ range: '1', text: 'Low' }] });
+  expect(row.campaign_id).toBe(campaignId);
+  expect(createPreviewApi(storage).request('get', path)).toEqual([row]);
+  const demo = createPreviewApi(memoryStorage(), { readOnly: true });
+  expect(demo.request('get', path)).toEqual([]);
+  expect(() => demo.request('post', path, { name: 'Tides' })).toThrow(/read-only/i);
+});

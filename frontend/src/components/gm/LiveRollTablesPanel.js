@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Copy, Dice6, Plus, RefreshCw, Save, Search, Send, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
 import { GM_REFERENCE_PACK_TABLES_BY_EDITION } from '@/data/gmReferenceTablesByEdition';
 import { resolveRollTableResult } from '@/data/rollTableRules';
-import { createDisplayState, publishCampaignDisplayState } from '@/lib/liveDisplayBus';
+import { tableDraftStore, tableOwner, useTableOwner, validTable } from './tableDrafts';
+import { createDisplayState, isOfflineResponse, publishCampaignDisplayState } from '@/lib/liveDisplayBus';
 
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 const theme = {
@@ -136,10 +137,6 @@ const CORE_STARTER_TABLES = [
   },
 ];
 
-function localStorageKey(campaignId) {
-  return `rqk.liveRollTables.${campaignId || 'default'}`;
-}
-
 function normaliseDash(value) {
   return String(value || '').replace(/–/g, '-');
 }
@@ -247,14 +244,15 @@ function inferCategoryFromName(name) {
   return 'general';
 }
 
-function parseBulkTables(rawText) {
-  const normalised = String(rawText || '').replace(/\r/g, '').trim();
-  if (!normalised) return [];
-  const sections = /^Table Name:/im.test(normalised)
-    ? normalised.split(/(?=^Table Name:)/gim)
-    : normalised.split(/\n\s*---+\s*\n/g);
+function bulkSections(rawText) {
+  return String(rawText || '').replace(/\r/g, '').trim()
+    .split(/\n\s*---+\s*\n/g)
+    .flatMap(section => section.split(/(?=^Table Name:)/gim))
+    .map(section => section.trim()).filter(Boolean);
+}
 
-  return sections.map(section => {
+function parseBulkTables(rawText) {
+  return bulkSections(rawText).map(section => {
     const lines = section.split('\n').map(line => line.trim()).filter(Boolean);
     if (!lines.length) return null;
     const nameLine = lines.find(line => /^Table Name:/i.test(line));
@@ -281,7 +279,7 @@ function parseBulkTables(rawText) {
       source: 'campaign',
       is_player_safe: false,
     };
-  }).filter(Boolean).slice(0, 40);
+  }).filter(Boolean);
 }
 
 function entriesToEditableText(table) {
@@ -331,19 +329,6 @@ function tablePayloadFromExisting(table) {
 
 function rowCopyText(table, entry) {
   return `${table.name} — ${entry.range}: ${entry.text}`;
-}
-
-function loadLocalCustomTables(campaignId) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(localStorageKey(campaignId)) || '[]');
-    return Array.isArray(parsed) ? parsed.filter(table => table?.id && table?.name && Array.isArray(table.entries)).map(table => ({ ...table, localOnly: true })) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveLocalCustomTables(campaignId, tables) {
-  try { localStorage.setItem(localStorageKey(campaignId), JSON.stringify(tables)); } catch { /* ignore */ }
 }
 
 function copyText(text) {
@@ -417,18 +402,169 @@ function StructuredEntries({ table, entries, activeIsRollable, allowDisplay, onC
   );
 }
 
-export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDisplay = true, allowAddNote = true, heading = 'Tables', subheading = 'Use travel, fate, random encounters, rules references, equipment costs, weapons, potions, or your own campaign tables.' }) {
-  const [campaignTables, setCampaignTables] = useState([]);
+const deniesAccess = error => [401, 403, 404].includes(error?.response?.status);
+
+export default function LiveRollTablesPanel(props) {
+  const owner = useTableOwner();
+  if (!owner || !props.campaignId) return <p role="alert">Open a signed-in campaign to manage tables.</p>;
+  return <CampaignTables key={JSON.stringify([owner, props.campaignId])} {...props} owner={owner} />;
+}
+
+function CampaignTables({ owner, campaignId, heading = 'Tables', subheading = 'Use travel, fate, random encounters, rules references, equipment costs, weapons, potions, or your own campaign tables.', ...props }) {
+  const store = useMemo(() => tableDraftStore(owner, campaignId), [owner, campaignId]);
+  const [serverTables, setServerTables] = useState([]);
+  const [device, setDevice] = useState({ drafts: [] });
+  const [access, setAccess] = useState(store.denied ? 'denied' : 'loading');
   const [loadingTables, setLoadingTables] = useState(false);
-  const [apiReady, setApiReady] = useState(true);
+  const [writing, setWriting] = useState(false);
+  const busy = useRef(false);
+  const mounted = useRef(true);
+  const hasSnapshot = useRef(false);
+  const readId = useRef(0);
+  const config = useMemo(() => ({ rqkExpectedAuthScope: owner.toLowerCase() }), [owner]);
+  const base = '/campaigns/' + encodeURIComponent(campaignId) + '/tables';
+  const current = useCallback(() => mounted.current && tableOwner() === owner, [owner]);
+  const refused = useCallback(() => {
+    store.setDenied(true);
+    hasSnapshot.current = false;
+    setServerTables([]);
+    setDevice({ drafts: [] });
+    setAccess('denied');
+  }, [store]);
+  const fetchTables = useCallback(async () => {
+    if (!current() || busy.current) return;
+    const id = ++readId.current;
+    const active = () => id === readId.current && current();
+    setLoadingTables(true);
+    try {
+      const response = await apiClient.get(base, config);
+      if (!active()) return;
+      const cached = isOfflineResponse(response);
+      if (cached && store.denied) return;
+      if (!Array.isArray(response?.data) || response.data.some(row => !validTable(row) || row.campaign_id !== campaignId)) {
+        throw new Error('Invalid campaign tables');
+      }
+      if (!cached || !hasSnapshot.current) {
+        if (!cached) store.setDenied(false);
+        setServerTables(response.data.map(row => ({ ...row, localOnly: false })));
+        hasSnapshot.current = true;
+      }
+      setDevice(store.read(!cached));
+      setAccess(cached ? 'offline' : 'ready');
+    } catch (error) {
+      if (!active()) return;
+      if (deniesAccess(error)) refused();
+      else if (!store.denied) {
+        setDevice(store.read(false));
+        setAccess(hasSnapshot.current ? 'offline' : 'unavailable');
+      }
+    } finally {
+      if (active()) setLoadingTables(false);
+    }
+  }, [base, campaignId, config, current, refused, store]);
+
+  useEffect(() => {
+    mounted.current = true;
+    fetchTables();
+    return () => { mounted.current = false; readId.current += 1; };
+  }, [fetchTables]);
+
+  function saveDrafts(drafts, imported) {
+    if (!current()) return false;
+    if (!store.save(drafts, imported)) {
+      toast.error('Could not save on this device. Check storage and refresh before retrying.');
+      return false;
+    }
+    setDevice(previous => ({ ...previous, drafts, legacy: imported ? [] : previous.legacy }));
+    return true;
+  }
+
+  function recover() {
+    if (!device.legacy?.length || access !== 'ready' || loadingTables || busy.current || !current()) return;
+    if (saveDrafts([...device.drafts, ...device.legacy], device.legacy)) toast.success('Earlier drafts recovered on this device');
+  }
+
+  async function write(action) {
+    if (!current() || busy.current || loadingTables || store.denied || owner === 'demo') return;
+    busy.current = true;
+    setWriting(true);
+    try { await action(); }
+    catch (error) {
+      if (!current()) return;
+      if (deniesAccess(error)) refused();
+      else toast.error(error?.formattedDetail || 'Campaign save unconfirmed. Check your tables before retrying.');
+    } finally {
+      busy.current = false;
+      if (current()) setWriting(false);
+    }
+  }
+
+  const remote = async (payload, id) => {
+    if (!current()) throw new Error('Session changed');
+    const response = id ? await apiClient.put(base + '/' + encodeURIComponent(id), payload, config)
+      : await apiClient.post(base, payload, config);
+    const saved = response?.data;
+    if (!current() || isOfflineResponse(response) || !validTable(saved) || saved.campaign_id !== campaignId || (id && saved.id !== id)) {
+      throw Object.assign(new Error('Unconfirmed save'), { unconfirmed: true });
+    }
+    const record = { ...saved, localOnly: false };
+    setServerTables(previous => [record, ...previous.filter(table => table.id !== record.id)]);
+    return saved;
+  };
+
+  async function remove(target) {
+    if (target.localOnly) return saveDrafts(device.drafts.filter(row => row.id !== target.id));
+    const result = await apiClient.delete(base + '/' + encodeURIComponent(target.id), config);
+    if (!current()) return false;
+    if (isOfflineResponse(result) || !result?.data?.message) throw new Error('Unconfirmed deletion');
+    setServerTables(previous => previous.filter(row => row.id !== target.id));
+    return true;
+  }
+
+  const ready = access === 'ready';
+  const status = {
+    loading: 'Checking campaign tables…',
+    ready: owner === 'demo' ? 'Read-only demo' : owner === 'preview' ? 'Preview tables' : 'Campaign tables',
+    denied: 'Campaign access unavailable. Sign in as the GM or refresh to try again.',
+    offline: 'Could not refresh. Showing the last confirmed campaign tables.',
+    unavailable: 'Could not load campaign tables. Refresh to try again.',
+  }[access];
+  return (
+    <section style={shellStyle} data-testid="live-roll-tables-panel">
+      <header style={headerStyle}>
+        <div style={{ minWidth: 0 }}><p style={eyebrowStyle}>Campaign reference</p><h3 style={titleStyle}>{heading}</h3><p style={subtitleStyle}>{subheading}</p></div>
+        <button type="button" onClick={fetchTables} disabled={loadingTables || writing} style={secondaryButtonStyle}><RefreshCw size={15} /> Refresh</button>
+      </header>
+      <div role={access === 'denied' ? 'alert' : 'status'} style={statusStyle(ready)}>
+        <strong>{loadingTables && access !== 'loading' ? 'Refreshing tables…' : status}</strong>
+        {device.drafts.length > 0 && <span>{device.drafts.length} on this device only. Check the campaign before adding copies.</span>}
+        {device.warning && <span>{device.warning}</span>}
+        {ready && device.legacy?.length > 0 && <>
+          <span>Earlier drafts for this campaign have no account label. Recover only your own drafts on this device.</span>
+          <button type="button" disabled={writing || loadingTables} style={secondaryButtonStyle} onClick={recover}>Recover earlier drafts</button>
+        </>}
+      </div>
+      {access !== 'denied' && (
+        <RollTableTools {...props} campaignId={campaignId}
+          campaignTables={[...device.drafts, ...serverTables]} drafts={device.drafts} loadingTables={loadingTables}
+          disabled={loadingTables || writing || owner === 'demo'} writing={writing} write={write} remote={remote}
+          saveDrafts={saveDrafts} current={current} remove={remove}
+        />
+      )}
+    </section>
+  );
+}
+
+function RollTableTools({
+  campaignId, campaignTables, drafts, loadingTables, disabled, writing, write, remote, saveDrafts, current, remove,
+  onSaveAsNote, allowDisplay = true, allowAddNote = true,
+}) {
   const [activeTableId, setActiveTableId] = useState('travel-d20');
   const [lastRoll, setLastRoll] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [showBulkImport, setShowBulkImport] = useState(false);
-  const [savingTable, setSavingTable] = useState(false);
-  const [importingTables, setImportingTables] = useState(false);
-  const [copyingTableId, setCopyingTableId] = useState(null);
-  const [editingTableId, setEditingTableId] = useState(null);
+  const [original, setOriginal] = useState(null);
+  const editingTableId = original?.id;
   const [tableSearch, setTableSearch] = useState('');
   const [rowSearch, setRowSearch] = useState('');
   const [editionFilter, setEditionFilter] = useState('all');
@@ -438,23 +574,6 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
   const [newLines, setNewLines] = useState('1: Something goes badly wrong\n2: A difficult complication appears\n3: The party finds a clue\n4: The party gets a small advantage');
   const [bulkText, setBulkText] = useState('');
 
-  const fetchTables = async () => {
-    if (!campaignId) return;
-    setLoadingTables(true);
-    try {
-      const response = await apiClient.get(`/campaigns/${campaignId}/tables`);
-      setCampaignTables(Array.isArray(response.data) ? response.data : []);
-      setApiReady(true);
-    } catch (error) {
-      setCampaignTables(loadLocalCustomTables(campaignId));
-      setApiReady(false);
-      toast.error(error?.response?.data?.detail || 'Could not load campaign tables');
-    } finally {
-      setLoadingTables(false);
-    }
-  };
-
-  useEffect(() => { fetchTables(); }, [campaignId]);
   useEffect(() => { setRowSearch(''); }, [activeTableId]);
 
   const tables = useMemo(() => [
@@ -485,7 +604,7 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
   const bulkPreviewCount = parseBulkTables(bulkText).length;
 
   const resetTableForm = () => {
-    setEditingTableId(null);
+    setOriginal(null);
     setNewName('');
     setNewCategory('general');
     setNewDescription('');
@@ -494,7 +613,7 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
   };
 
   const startCreateTable = () => {
-    setEditingTableId(null);
+    setOriginal(null);
     setNewName('');
     setNewCategory('general');
     setNewDescription('');
@@ -504,7 +623,7 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
 
   const startEditTable = (table) => {
     if (!table || table.locked) return;
-    setEditingTableId(table.id);
+    setOriginal(table);
     setNewName(table.name || '');
     setNewCategory(table.category || 'general');
     setNewDescription(table.description || '');
@@ -534,107 +653,81 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
     });
   };
 
-  const saveTable = async () => {
+  async function saveNew(payload) {
+    try {
+      return await remote(payload);
+    } catch (error) {
+      // A server refusal or malformed response is not an offline save.
+      if (!current() || error.unconfirmed || error.rqkAuthScopeChanged || error.response?.status < 500) throw error;
+      const draft = { ...payload, id: 'local-' + (globalThis.crypto?.randomUUID?.() || Date.now()), localOnly: true };
+      if (!saveDrafts([draft, ...drafts])) return null;
+      toast.warning('Saved on this device only. Check your campaign before adding another copy.');
+      return draft;
+    }
+  }
+
+  const saveTable = () => write(async () => {
     const name = newName.trim();
     const payload = tablePayloadFromForm({ name, category: newCategory, description: newDescription, lines: newLines });
     if (!name) return toast.error('Give the table a name');
     if (payload.entries.length < 1) return toast.error('Add at least one table row');
-    setSavingTable(true);
-    try {
-      if (editingTableId) {
-        const target = campaignTables.find(table => table.id === editingTableId);
-        if (target?.localOnly) {
-          const updated = { ...target, ...payload, updated_at: new Date().toISOString(), localOnly: true };
-          const nextTables = campaignTables.map(table => table.id === editingTableId ? updated : table);
-          setCampaignTables(nextTables);
-          saveLocalCustomTables(campaignId, nextTables.filter(table => table.localOnly));
-          setActiveTableId(updated.id);
-          toast.success('Local table updated');
-        } else {
-          const response = await apiClient.put(`/campaigns/${campaignId}/tables/${editingTableId}`, payload);
-          const saved = response.data;
-          setCampaignTables(prev => prev.map(table => table.id === editingTableId ? saved : table));
-          setActiveTableId(saved.id);
-          setApiReady(true);
-          toast.success('Table updated');
-        }
+    if (editingTableId) {
+      const target = campaignTables.find(table => table.id === editingTableId);
+      if (!target || target.updated_at !== original.updated_at || target.name !== original.name ||
+          JSON.stringify(normaliseEntries(target.entries)) !== JSON.stringify(original.entries)) {
+        return toast.error('This table changed. Copy your edits and reopen the latest version before saving.');
+      }
+      if (target.localOnly) {
+        const updated = { ...target, ...payload, updated_at: new Date().toISOString() };
+        if (!saveDrafts(drafts.map(table => table.id === editingTableId ? updated : table))) return;
+        toast.success('Device draft updated');
       } else {
-        const response = await apiClient.post(`/campaigns/${campaignId}/tables`, payload);
-        const saved = response.data;
-        setCampaignTables(prev => [saved, ...prev.filter(table => table.id !== saved.id)]);
-        setActiveTableId(saved.id);
-        setApiReady(true);
-        toast.success('Table saved to campaign');
+        await remote(payload, editingTableId);
+        if (!current()) return;
+        toast.success('Table updated');
       }
-      resetTableForm();
-    } catch (error) {
-      if (editingTableId) {
-        toast.error(error?.response?.data?.detail || 'Could not update table');
-      } else {
-        const fallback = { ...payload, id: `local-${Date.now()}`, localOnly: true };
-        const nextTables = [fallback, ...campaignTables];
-        setCampaignTables(nextTables);
-        saveLocalCustomTables(campaignId, nextTables.filter(table => table.localOnly));
-        setActiveTableId(fallback.id);
-        setApiReady(false);
-        toast.error(error?.response?.data?.detail || 'Saved locally only — campaign API was not available');
-        resetTableForm();
-      }
-    } finally {
-      setSavingTable(false);
-    }
-  };
-
-  const importBulkTables = async () => {
-    const parsedTables = parseBulkTables(bulkText);
-    if (!parsedTables.length) return toast.error('No importable tables found');
-    setImportingTables(true);
-    try {
-      const created = [];
-      for (const table of parsedTables) {
-        const response = await apiClient.post(`/campaigns/${campaignId}/tables`, table);
-        created.push(response.data);
-      }
-      setCampaignTables(prev => [...created, ...prev]);
-      setActiveTableId(created[0]?.id || activeTableId);
-      setBulkText('');
-      setShowBulkImport(false);
-      setApiReady(true);
-      toast.success(`Imported ${created.length} table${created.length === 1 ? '' : 's'}`);
-    } catch (error) {
-      const fallbackTables = parsedTables.map((table, index) => ({ ...table, id: `local-import-${Date.now()}-${index}`, localOnly: true }));
-      const nextTables = [...fallbackTables, ...campaignTables];
-      setCampaignTables(nextTables);
-      saveLocalCustomTables(campaignId, nextTables.filter(table => table.localOnly));
-      setApiReady(false);
-      toast.error(error?.response?.data?.detail || 'Imported locally only — campaign API was not available');
-    } finally {
-      setImportingTables(false);
-    }
-  };
-
-  const saveCopyToCampaign = async (table) => {
-    const payload = tablePayloadFromExisting(table);
-    setCopyingTableId(table.id);
-    try {
-      const response = await apiClient.post(`/campaigns/${campaignId}/tables`, payload);
-      const saved = response.data;
-      setCampaignTables(prev => [saved, ...prev.filter(item => item.id !== saved.id)]);
+      setActiveTableId(editingTableId);
+    } else {
+      const saved = await saveNew(payload);
+      if (!saved || !current()) return;
       setActiveTableId(saved.id);
-      setApiReady(true);
-      toast.success('Structured copy saved to campaign');
-    } catch (error) {
-      const fallback = { ...payload, id: `local-copy-${Date.now()}`, localOnly: true };
-      const nextTables = [fallback, ...campaignTables];
-      setCampaignTables(nextTables);
-      saveLocalCustomTables(campaignId, nextTables.filter(item => item.localOnly));
-      setActiveTableId(fallback.id);
-      setApiReady(false);
-      toast.error(error?.response?.data?.detail || 'Copy saved locally only — campaign API was not available');
-    } finally {
-      setCopyingTableId(null);
+      if (!saved.localOnly) toast.success('Table saved to campaign');
     }
-  };
+    resetTableForm();
+  });
+
+  const importBulkTables = () => write(async () => {
+    const sections = bulkSections(bulkText);
+    const parsed = parseBulkTables(bulkText);
+    if (!parsed.length || parsed.length !== sections.length) return toast.error('Give every table a name and at least one row.');
+    if (parsed.length > 40) return toast.error('Import up to 40 tables at a time.');
+    let completed = 0;
+    try {
+      for (const table of parsed) {
+        const saved = await remote(table);
+        if (!current()) return;
+        if (!completed) setActiveTableId(saved.id);
+        completed += 1;
+      }
+    } catch (error) {
+      if (!current() || deniesAccess(error)) throw error;
+      // Keep the original input for the unconfirmed portion. Resubmitting a
+      // complete batch here would duplicate every successful POST.
+      setBulkText(sections.slice(completed).join('\n---\n'));
+      toast.error(`${completed} of ${parsed.length} confirmed. Check the campaign before retrying the remaining text.`);
+      return;
+    }
+    setBulkText('');
+    setShowBulkImport(false);
+    toast.success(`Imported ${completed} table${completed === 1 ? '' : 's'}`);
+  });
+
+  const saveCopyToCampaign = table => write(async () => {
+    const saved = await saveNew(tablePayloadFromExisting(table));
+    if (!saved || !current()) return;
+    setActiveTableId(saved.id);
+    if (!saved.localOnly) toast.success('Structured copy saved to campaign');
+  });
 
   const copyRowToClipboard = (entry) => copyText(rowCopyText(activeTable, entry));
 
@@ -650,21 +743,13 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
     toast.success(activeIsRollable ? 'Table row sent to player display' : 'Reference lookup sent to player display');
   };
 
-  const deleteCustomTable = async (tableId) => {
+  const deleteCustomTable = tableId => write(async () => {
     const target = campaignTables.find(table => table.id === tableId);
-    if (!target) return;
-    try {
-      if (!target.localOnly) await apiClient.delete(`/campaigns/${campaignId}/tables/${tableId}`);
-      const nextTables = campaignTables.filter(table => table.id !== tableId);
-      setCampaignTables(nextTables);
-      saveLocalCustomTables(campaignId, nextTables.filter(table => table.localOnly));
-      if (activeTableId === tableId) setActiveTableId('travel-d20');
-      if (editingTableId === tableId) resetTableForm();
-      toast.success('Table removed');
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not delete table');
-    }
-  };
+    if (!target || !await remove(target)) return;
+    if (activeTableId === tableId) setActiveTableId('travel-d20');
+    if (editingTableId === tableId) resetTableForm();
+    toast.success(target.localOnly ? 'Device draft removed' : 'Table removed');
+  });
 
   const resultText = lastRoll ? `${lastRoll.tableName}: ${lastRoll.die} rolled ${lastRoll.roll} — ${lastRoll.text}` : '';
   const sendResultToDisplay = () => {
@@ -674,28 +759,22 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
   };
 
   return (
-    <section style={shellStyle} data-testid="live-roll-tables-panel">
-      <header style={headerStyle}>
-        <div style={{ minWidth: 0 }}><p style={eyebrowStyle}>Campaign reference</p><h3 style={titleStyle}>{heading}</h3><p style={subtitleStyle}>{subheading}</p></div>
-        <div style={buttonRowStyle}>
-          <button type="button" onClick={fetchTables} style={secondaryButtonStyle}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" onClick={() => setShowBulkImport(prev => !prev)} style={secondaryButtonStyle}><Upload size={15} /> {showBulkImport ? 'Close Import' : 'Bulk Import'}</button>
-          <button type="button" onClick={() => showCreate ? resetTableForm() : startCreateTable()} style={secondaryButtonStyle}><Plus size={15} /> {showCreate ? 'Close' : 'Add Table'}</button>
-        </div>
-      </header>
-
-      <div style={statusStyle(apiReady)}><strong>{apiReady ? 'Campaign saved' : 'Local fallback'}</strong><span>{apiReady ? 'Custom tables save to this campaign. Structured columns are preserved when you import, edit, or save a copy.' : 'Custom tables are available in this browser, but the campaign table API did not respond.'}</span></div>
+    <>
+      <div style={buttonRowStyle}>
+        <button type="button" disabled={disabled} onClick={() => setShowBulkImport(prev => !prev)} style={secondaryButtonStyle}><Upload size={15} /> {showBulkImport ? 'Close Import' : 'Bulk Import'}</button>
+        <button type="button" disabled={disabled} onClick={() => showCreate ? resetTableForm() : startCreateTable()} style={secondaryButtonStyle}><Plus size={15} /> {showCreate ? 'Close' : 'Add Table'}</button>
+      </div>
 
       {showBulkImport && (
-        <section style={createBoxStyle}>
+        <fieldset disabled={writing} style={{ ...createBoxStyle, minWidth: 0, margin: 0 }}>
           <p style={subtitleStyle}>Paste several tables at once. Separate tables with <strong>---</strong>, or use <strong>Table Name:</strong> and <strong>Category:</strong> headings.</p>
           <label style={fieldStyle}><span style={labelStyle}>Bulk table text</span><textarea value={bulkText} onChange={(event) => setBulkText(event.target.value)} placeholder={'Table Name: Basic Weapons\nCategory: Weapons\n\nWeapon| Cost| Damage| Use\nClub| 1 sp| 1d4 bludgeoning| Basic blunt weapon\n---\nTable Name: Travel Results\nCategory: Travel\n\n1: Bad weather slows travel\n2: Signs of nearby monsters'} style={bulkTextareaStyle} /></label>
-          <div style={buttonRowStyle}><button type="button" onClick={importBulkTables} disabled={importingTables} style={primaryButtonStyle}><Upload size={14} /> {importingTables ? 'Importing...' : `Import ${bulkPreviewCount || ''} Table${bulkPreviewCount === 1 ? '' : 's'}`}</button><span style={mutedTextStyle}>{bulkPreviewCount ? `${bulkPreviewCount} table${bulkPreviewCount === 1 ? '' : 's'} detected` : 'No tables detected yet'}</span></div>
-        </section>
+          <div style={buttonRowStyle}><button type="button" onClick={importBulkTables} disabled={disabled} style={primaryButtonStyle}><Upload size={14} /> {writing ? 'Importing...' : `Import ${bulkPreviewCount || ''} Table${bulkPreviewCount === 1 ? '' : 's'}`}</button><span style={mutedTextStyle}>{bulkPreviewCount ? `${bulkPreviewCount} table${bulkPreviewCount === 1 ? '' : 's'} detected` : 'No tables detected yet'}</span></div>
+        </fieldset>
       )}
 
       {showCreate && (
-        <section style={createBoxStyle}>
+        <fieldset disabled={writing} style={{ ...createBoxStyle, minWidth: 0, margin: 0 }}>
           <div style={formTitleRowStyle}><strong>{editingTableId ? 'Edit campaign table' : 'Create campaign table'}</strong>{editingTableId && <span>Structured columns are preserved if you keep the pipe header row.</span>}</div>
           <div style={formGridStyle}>
             <label style={fieldStyle}><span style={labelStyle}>Table name</span><input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Quirks of Fate, Basic Weapons, Potion Prices..." style={inputStyle} /></label>
@@ -703,8 +782,8 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
           </div>
           <label style={fieldStyle}><span style={labelStyle}>Short use note</span><input value={newDescription} onChange={(event) => setNewDescription(event.target.value)} placeholder="When should you use this table?" style={inputStyle} /></label>
           <label style={fieldStyle}><span style={labelStyle}>Rows or roll results</span><textarea value={newLines} onChange={(event) => setNewLines(event.target.value)} placeholder="1: Bad result\n2-4: Complication\nWeapon | Cost | Damage | Use\nClub | 1 sp | 1d4 bludgeoning | Basic blunt weapon" style={textareaStyle} /></label>
-          <div style={buttonRowStyle}><button type="button" onClick={saveTable} disabled={savingTable} style={primaryButtonStyle}><Save size={14} /> {savingTable ? 'Saving...' : editingTableId ? 'Update Table' : 'Save Table'}</button><button type="button" onClick={resetTableForm} style={secondaryButtonStyle}>Cancel</button></div>
-        </section>
+          <div style={buttonRowStyle}><button type="button" onClick={saveTable} disabled={disabled} style={primaryButtonStyle}><Save size={14} /> {writing ? 'Saving...' : editingTableId ? 'Update Table' : 'Save Table'}</button><button type="button" disabled={disabled} onClick={resetTableForm} style={secondaryButtonStyle}>Cancel</button></div>
+        </fieldset>
       )}
 
       <div style={layoutStyle}>
@@ -723,9 +802,9 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
           <div style={activeHeaderStyle}>
             <div style={{ minWidth: 0 }}><p style={eyebrowStyle}>{categoryLabel(activeTable.category)} · {activeIsRollable ? activeTable.die : 'Reference table'}{activeTable.editionLabel ? ` · ${activeTable.editionLabel}` : ''}</p><h4 style={activeTitleStyle}>{activeTable.name}</h4><p style={subtitleStyle}>{activeTable.description}</p></div>
             <div style={buttonRowStyle}>
-              {activeTable.locked && activeTable.source !== 'starter' && <button type="button" onClick={() => saveCopyToCampaign(activeTable)} disabled={copyingTableId === activeTable.id} style={secondaryButtonStyle}><Save size={14} /> {copyingTableId === activeTable.id ? 'Saving...' : 'Save Copy'}</button>}
-              {!activeTable.locked && <button type="button" onClick={() => startEditTable(activeTable)} style={secondaryButtonStyle}>Edit</button>}
-              {!activeTable.locked && <button type="button" onClick={() => deleteCustomTable(activeTable.id)} style={dangerButtonStyle}><Trash2 size={14} /> Delete</button>}
+              {activeTable.locked && activeTable.source !== 'starter' && <button type="button" onClick={() => saveCopyToCampaign(activeTable)} disabled={disabled} style={secondaryButtonStyle}><Save size={14} /> {writing ? 'Saving...' : 'Save Copy'}</button>}
+              {!activeTable.locked && <button type="button" disabled={disabled} onClick={() => startEditTable(activeTable)} style={secondaryButtonStyle}>Edit</button>}
+              {!activeTable.locked && <button type="button" disabled={disabled} onClick={() => deleteCustomTable(activeTable.id)} style={dangerButtonStyle}><Trash2 size={14} /> Delete</button>}
             </div>
           </div>
 
@@ -743,7 +822,7 @@ export default function LiveRollTablesPanel({ campaignId, onSaveAsNote, allowDis
           </section>
         </main>
       </div>
-    </section>
+    </>
   );
 }
 
