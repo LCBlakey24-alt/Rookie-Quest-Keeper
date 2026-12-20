@@ -50,8 +50,16 @@ const theme = {
   gradient: 'var(--rq-card)',
 };
 
-export default function LiveSessionGridPage() {
+export default function LiveSessionGridPage({ frame = React.Fragment }) {
   const { campaignId } = useParams();
+  const [attempt, setAttempt] = useState(0);
+  // Never reuse a previous campaign's local drafts, dialogs or pending replies
+  // after routing to another campaign or retrying a refused workspace.
+  return <LiveSession key={JSON.stringify([campaignId, attempt])} campaignId={campaignId}
+    Frame={frame} retry={() => setAttempt(value => value + 1)} />;
+}
+
+function LiveSession({ campaignId, Frame, retry }) {
   const navigate = useNavigate();
   const [campaign, setCampaign] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -75,6 +83,9 @@ export default function LiveSessionGridPage() {
   const [processingNote, setProcessingNote] = useState(false);
   const [selectedScenario, setSelectedScenario] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const latestRead = useRef(0);
   const [generatedName, setGeneratedName] = useState(null);
   const [nameRace, setNameRace] = useState('human');
   const [nameGender, setNameGender] = useState('any');
@@ -95,14 +106,23 @@ export default function LiveSessionGridPage() {
   });
 
   const fetchAllData = useCallback(async () => {
-    const request = ++conditionsRequest.current;
+    const request = ++latestRead.current;
+    const conditionsVersion = conditionsRequest.current;
     try {
-      const { sections, errors } = await loadLiveSessionSections(apiClient, campaignId);
-
-      if (sections.campaign.ok) setCampaign(sections.campaign.data || null);
-      if (sections.players.ok) setPlayers(Array.isArray(sections.players.data) ? sections.players.data : []);
-      if (sections.scenarios.ok) setScenarios(Array.isArray(sections.scenarios.data) ? sections.scenarios.data : []);
-      if (request === conditionsRequest.current && sections.calendar.ok && sections.campaign.ok) {
+      const result = await loadLiveSessionSections(apiClient, campaignId);
+      if (request !== latestRead.current) return;
+      const { sections, errors } = result;
+      setLoadErrors(errors);
+      if (result.accessDenied) {
+        setAccessDenied(true);
+        return;
+      }
+      if (!sections.campaign.ok) return;
+      setOffline(Boolean(result.offline));
+      setCampaign(sections.campaign.data);
+      if (sections.players.ok) setPlayers(sections.players.data);
+      if (sections.scenarios.ok) setScenarios(sections.scenarios.data);
+      if (conditionsVersion === conditionsRequest.current && sections.calendar.ok) {
         const calendar = sections.calendar.data;
         const forecast = calendar?.seasonal_forecast;
         const scene = sections.campaign.data?.campaign_environment;
@@ -112,22 +132,18 @@ export default function LiveSessionGridPage() {
           weather: seasonal ? forecast?.current_weather : scene?.weather,
         });
       }
-      if (sections.notes.ok) setSessionNotes(Array.isArray(sections.notes.data) ? sections.notes.data.slice(0, 30) : []);
-
-      setLoadErrors(errors);
-      if (errors.length) {
-        const campaignFailed = errors.some(item => item.key === 'campaign');
-        if (campaignFailed) toast.error('Campaign details could not be refreshed. Existing Live Play data has been kept where available.');
-        else toast.warning('Some Live Play data could not be refreshed. Existing data has been kept where available.');
-      }
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Failed to load Live Play Mode');
+      if (sections.notes.ok) setSessionNotes(sections.notes.data.slice(0, 30));
+    } catch {
+      if (request === latestRead.current) setLoadErrors([{ key: 'campaign', label: 'campaign' }]);
     } finally {
-      setLoading(false);
+      if (request === latestRead.current) setLoading(false);
     }
   }, [campaignId]);
 
-  useEffect(() => { fetchAllData(); }, [fetchAllData]);
+  useEffect(() => {
+    fetchAllData();
+    return () => { latestRead.current += 1; };
+  }, [fetchAllData]);
 
   useEffect(() => {
     try { localStorage.setItem(`gm.explodingDice.${campaignId}`, String(explodingDiceEnabled)); } catch { /* ignore */ }
@@ -206,7 +222,7 @@ export default function LiveSessionGridPage() {
   const resumeCombat = () => navigate(`/combat/${campaignId}`);
 
   const quickStartCombat = () => {
-    if (loadErrors.some(item => item.key === 'players')) {
+    if (loadErrors.some(item => item.key === 'players' || item.key === 'campaign')) {
       toast.error('Party data is unavailable. Retry Live Play data before starting Quick Combat so no characters are accidentally omitted.');
       return;
     }
@@ -307,8 +323,27 @@ export default function LiveSessionGridPage() {
     />
   );
 
+  if (!campaign || accessDenied) return (
+    <main className="rqk-live-page" style={{ ...pageStyle, justifyContent: 'center', alignItems: 'center' }}>
+      <section data-testid="live-session-unavailable" style={{ ...headerStyle, padding: 20, maxWidth: 460 }}>
+        <div role="alert">
+          <p style={{ ...eyebrowStyle, color: 'var(--guild-hi)' }}>Live Play</p>
+          <h1 style={titleStyle}>{accessDenied ? 'Check your campaign access' : 'Could not load this campaign'}</h1>
+          <p style={{ margin: '8px 0', fontSize: 14 }}>
+            {accessDenied ? 'Open My Campaigns to check your account and GM access, or try again.'
+              : 'Check your connection and try again. Your saved campaign has not been changed.'}
+          </p>
+        </div>
+        <Button className="btn-outline" style={{ ...smallButtonStyle, minHeight: 44 }} onClick={() => navigate('/campaigns')}>
+          <ArrowLeft size={16} /> My Campaigns
+        </Button>
+        <Button className="btn-outline" style={{ ...smallButtonStyle, minHeight: 44 }} onClick={retry}>Retry</Button>
+      </section>
+    </main>
+  );
+
   return (
-    <>
+    <Frame>
       <main className="rqk-live-page" style={pageStyle}>
         <header className="rqk-live-page__header" style={headerStyle}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
@@ -331,6 +366,12 @@ export default function LiveSessionGridPage() {
           </div>
         </header>
 
+        {offline && (
+          <section role="status" style={headerStyle}>
+            <span>Showing a saved copy. Recent changes may be missing.</span>
+            {!loadErrors.length && <Button className="btn-outline" onClick={fetchAllData}>Retry</Button>}
+          </section>
+        )}
         <LiveDataWarning errors={loadErrors} onRetry={fetchAllData} />
         <PlayerDisplayDeliveryStatus campaignId={campaignId} />
         <details className="rqk-live-page__utility rqk-live-page__story-utility" aria-label="Story focus and checkpoints">
@@ -343,7 +384,7 @@ export default function LiveSessionGridPage() {
         <GroupCheckRequestPanel
           campaignId={campaignId}
           players={players}
-          partyUnavailable={loadErrors.some(item => item.key === 'players' || item.key === 'campaign')}
+          partyUnavailable={offline || loadErrors.some(item => item.key === 'players' || item.key === 'campaign')}
         />
 
         <DiceRollFlicker show={showDiceFlicker} rolls={diceRolls} label={diceLabel} modifier={diceModifier} total={diceTotal} animationValue={diceAnimationValue} isCrit={diceCrit} isFumble={diceFumble} theme="gm" onComplete={() => setShowDiceFlicker(false)} />
@@ -354,7 +395,7 @@ export default function LiveSessionGridPage() {
           <EndSessionReviewModal campaignId={campaignId} campaignName={campaign?.name || 'Campaign'} onClose={() => setShowEndSessionReview(false)} />
         </Suspense>
       )}
-    </>
+    </Frame>
   );
 }
 

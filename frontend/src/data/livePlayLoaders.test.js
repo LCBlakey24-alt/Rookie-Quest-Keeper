@@ -23,10 +23,128 @@ function signIn(sub) {
 
 describe('Live Play section loading', () => {
   beforeEach(() => signIn('first'));
-  afterEach(() => clearAuthToken());
+  afterEach(() => { clearAuthToken(); localStorage.clear(); });
 
   const bootstrap = '/campaigns/c0/live-bootstrap';
-  const first = { maps: [{ id: 'private-map' }], notes: [{ id: 'private-note' }] };
+  const first = { campaign: { id: 'c0' }, players: [], calendar: null, scenarios: [], maps: [{ id: 'private-map' }], notes: [{ id: 'private-note' }] };
+
+  test.each([
+    ['missing', undefined],
+    ['empty object', {}],
+    ['array', []],
+    ['wrong campaign', { campaign: { id: 'elsewhere' } }],
+    ['different GM', { campaign: { id: 'c0', dm_user_id: 'other' } }],
+    ['wrong party', { ...first, players: [{ id: 'a', campaign_id: 'elsewhere' }] }],
+    ['wrong map', { ...first, maps: [{ id: 'm', campaign_id: 'elsewhere' }] }],
+    ['wrong scene', { ...first, display_state: { campaign_id: 'elsewhere' } }],
+  ])('withholds the entire workspace for an invalid response (%s)', async (_, data) => {
+    await loadLiveSessionSections(apiFrom({ [bootstrap]: first }), 'c0');
+    expect(getLiveBootstrapExtras('c0').maps).toEqual(first.maps);
+    const api = apiFrom({ [bootstrap]: data });
+    const result = await loadLiveSessionSections(api, 'c0');
+    expect(result.errors).toHaveLength(5);
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(getLiveBootstrapExtras('c0')).toBeNull();
+    expect(Object.values(result.sections).every(item => !item.ok && !item.data)).toBe(true);
+  });
+
+  test('distinguishes invalid sections, missing sections, valid empty arrays and a campaign with no calendar', async () => {
+    const bad = { campaign: first.campaign, players: null, scenarios: [{}].concat(null), notes: { detail: 'failed' } };
+    const result = await loadLiveSessionSections(apiFrom({ [bootstrap]: bad }), 'c0');
+    expect(result.sections.campaign.ok).toBe(true);
+    expect(result.errors.map(item => item.key)).toEqual(['players', 'scenarios', 'calendar', 'notes']);
+    expect(result.sections.players.data).toBeUndefined();
+    const good = await loadLiveSessionSections(apiFrom({ [bootstrap]: first }), 'c0');
+    expect(good.errors).toEqual([]);
+    expect(good.sections.players.data).toEqual([]);
+    expect(good.sections.calendar.data).toBeNull();
+  });
+
+  test.each(['success', 'refusal'])('a late %s cannot displace a newer refresh in the same campaign', async outcome => {
+    let release;
+    const old = loadLiveSessionSections({ get: () => new Promise((resolve, reject) => {
+      release = () => outcome === 'success' ? resolve({ data: first }) : reject({ response: { status: 403 } });
+    }) }, 'c0');
+    const maps = [{ id: 'later' }];
+    await loadLiveSessionSections(apiFrom({ [bootstrap]: { ...first, maps } }), 'c0');
+    release();
+    expect((await old).sections.campaign.ok).toBe(false);
+    expect(getLiveBootstrapExtras('c0').maps).toEqual(maps);
+  });
+
+  test('an earlier load cannot restore a workspace refused on a newer request', async () => {
+    let release;
+    const pending = loadLiveSessionSections({ get: () => new Promise(resolve => {
+      release = () => resolve({ data: first });
+    }) }, 'c0');
+    const refusal = await loadLiveSessionSections(apiFrom({ [bootstrap]: { reject: { response: { status: 404 } } } }), 'c0');
+    expect(refusal.accessDenied).toBe(true);
+    release();
+    expect((await pending).sections.campaign.ok).toBe(false);
+    expect(getLiveBootstrapExtras('c0')).toBeNull();
+  });
+
+  test('fallback access refusal withholds even successful sibling reads', async () => {
+    const result = await loadLiveSessionSections(apiFrom({
+      [bootstrap]: new Error('unavailable'),
+      '/campaigns/c0': { reject: { response: { status: 404 } } },
+      '/campaigns/c0/live-party': [{ id: 'a' }],
+      '/campaigns/c0/ingame-notes': first.notes,
+    }), 'c0');
+    expect(result.accessDenied).toBe(true);
+    expect(result.sections.notes.data).toBeUndefined();
+    expect(result.sections.players.data).toBeUndefined();
+  });
+
+  test('fallback uses linked characters and legacy players together, including zero HP', async () => {
+    const roster = [{ character_id: 'linked', hp: 0 }, { id: 'legacy', hp: 12 }];
+    const api = apiFrom({
+      [bootstrap]: new Error('unavailable'),
+      '/campaigns/c0': first.campaign,
+      '/campaigns/c0/live-party': roster,
+      '/campaigns/c0/players': [roster[1]],
+      '/campaigns/c0/calendar': null,
+      '/campaigns/c0/combat-scenarios': [],
+      '/campaigns/c0/ingame-notes': [],
+    });
+    const result = await loadLiveSessionSections(api, 'c0');
+    expect(result.sections.players.data).toEqual(roster);
+    expect(api.get.mock.calls.map(([path]) => path)).not.toContain('/campaigns/c0/players');
+  });
+
+  test.each([[{}], [null], ['missing'], [{ id: '' }]])('an incomplete player record identifies the roster as unavailable (%p)', async row => {
+    const api = apiFrom({ [bootstrap]: { ...first, players: [row] } });
+    const result = await loadLiveSessionSections(api, 'c0');
+    expect(result.sections.players.ok).toBe(false);
+    expect(result.errors.map(item => item.key)).toEqual(['players']);
+  });
+
+  test('does not turn invalid fallback party or notes reads into empty lists', async () => {
+    const result = await loadLiveSessionSections(apiFrom({
+      [bootstrap]: new Error('unavailable'),
+      '/campaigns/c0': first.campaign,
+      '/campaigns/c0/live-party': { error: 'read failed' },
+      '/campaigns/c0/calendar': null,
+      '/campaigns/c0/combat-scenarios': [],
+    }), 'c0');
+    expect(result.errors.map(item => item.key)).toEqual(['players', 'notes']);
+  });
+
+  test('accepts an intact offline copy for this campaign and marks it as saved data', async () => {
+    const result = await loadLiveSessionSections({ get: async () => ({ status: 200, data: first, rqkOffline: true }) }, 'c0');
+    expect(result.offline).toBe(true);
+    expect(result.sections.notes.data).toEqual(first.notes);
+  });
+  test('a refusal locks the old offline copy across sign-in until a new online owner check succeeds', async () => {
+    const offline = { get: async () => ({ status: 200, data: first, rqkOffline: true }) };
+    await loadLiveSessionSections(apiFrom({ [bootstrap]: { reject: { response: { status: 403 } } } }), 'c0');
+    clearAuthToken();
+    signIn('first');
+    expect((await loadLiveSessionSections(offline, 'c0')).accessDenied).toBe(true);
+    expect(getLiveBootstrapExtras('c0')).toBeNull();
+    expect((await loadLiveSessionSections(apiFrom({ [bootstrap]: first }), 'c0')).errors).toEqual([]);
+    expect((await loadLiveSessionSections(offline, 'c0')).sections.players.ok).toBe(true);
+  });
 
   test('isolates campaign widget data on account changes and sign-out, even on re-entry', async () => {
     await loadLiveSessionSections(apiFrom({ [bootstrap]: first }), 'c0');
@@ -60,7 +178,7 @@ describe('Live Play section loading', () => {
     const pending = loadLiveSessionSections(oldApi, 'c0');
     signIn('second');
     const maps = [{ id: 'second-map' }];
-    await loadLiveSessionSections(apiFrom({ [bootstrap]: { maps } }), 'c0');
+    await loadLiveSessionSections(apiFrom({ [bootstrap]: { ...first, maps } }), 'c0');
     finish();
     const result = await pending;
     expect(result.sections.notes.ok).toBe(false);
@@ -84,9 +202,18 @@ describe('Live Play section loading', () => {
   );
 
   test('discards fallback data if sign-in changes during loading', async () => {
-    const api = apiFrom({ [bootstrap]: new Error('offline'), '/campaigns/c0/ingame-notes': first.notes });
+    let started;
+    const readingNotes = new Promise(resolve => { started = resolve; });
+    const api = { get: jest.fn(async path => {
+      if (path === bootstrap) throw new Error('offline');
+      if (path.endsWith('/ingame-notes')) {
+        started();
+        return { data: first.notes };
+      }
+      return { data: first.campaign };
+    }) };
     const pending = loadLiveSessionSections(api, 'c0');
-    await Promise.resolve();
+    await readingNotes;
     expect(api.get).toHaveBeenCalledTimes(6);
     signIn('second');
     expect((await pending).sections.notes.ok).toBe(false);
@@ -110,7 +237,7 @@ describe('Live Play section loading', () => {
     const result = await loadLiveSessionSections(apiClient, 'c0');
 
     expect(apiClient.get).toHaveBeenCalledTimes(1);
-    expect(apiClient.get).toHaveBeenCalledWith('/campaigns/c0/live-bootstrap');
+    expect(apiClient.get).toHaveBeenCalledWith('/campaigns/c0/live-bootstrap', { rqkExpectedAuthScope: 'user:first' });
     expect(result.errors).toEqual([]);
     expect(result.sections.campaign).toEqual({ ok: true, data: { id: 'c0', name: 'Fast Table' } });
     expect(result.sections.players.data).toHaveLength(1);
@@ -128,7 +255,7 @@ describe('Live Play section loading', () => {
     const apiClient = apiFrom({
       '/campaigns/c1/live-bootstrap': new Error('bootstrap unavailable'),
       '/campaigns/c1': { id: 'c1', name: 'Test' },
-      '/campaigns/c1/players': new Error('offline'),
+      '/campaigns/c1/live-party': new Error('offline'),
       '/campaigns/c1/combat-scenarios': [],
       '/campaigns/c1/calendar': null,
       '/campaigns/c1/ingame-notes': [],
@@ -136,8 +263,8 @@ describe('Live Play section loading', () => {
 
     const result = await loadLiveSessionSections(apiClient, 'c1');
 
-    expect(apiClient.get).toHaveBeenCalledWith('/campaigns/c1/live-bootstrap');
-    expect(apiClient.get).toHaveBeenCalledWith('/campaigns/c1/players');
+    expect(apiClient.get).toHaveBeenCalledWith('/campaigns/c1/live-bootstrap', { rqkExpectedAuthScope: 'user:first' });
+    expect(apiClient.get).toHaveBeenCalledWith('/campaigns/c1/live-party', { rqkExpectedAuthScope: 'user:first' });
     expect(getLiveBootstrapExtras('c1')).toBeNull();
     expect(result.sections.players.ok).toBe(false);
     expect(result.sections.players.data).toBeUndefined();

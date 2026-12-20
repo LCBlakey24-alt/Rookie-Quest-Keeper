@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { Link, MemoryRouter, Routes, Route } from 'react-router-dom';
 import LiveSessionWithSecondScreenPage from './LiveSessionWithSecondScreenPage';
 
-jest.mock('@/components/gm/LiveSessionGridPage', () => () => <main>Live GM tools</main>);
+jest.mock('@/components/gm/LiveSessionGridPage', () => ({ frame: Frame }) => <Frame><main>Live GM tools</main></Frame>);
 jest.mock('@/components/gm/LiveSecondScreenDock', () => ({ campaignId }) => (
   <section data-testid="mock-live-display">Campaign {campaignId}</section>
 ));
