@@ -762,70 +762,6 @@
   font-size: 0.72rem;
 }
 
-/* Staging-only utility retains the same visual contract. */
-.rqk-staging-access {
-  display: grid;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding: 11px;
-  background: var(--guild-bg) !important;
-  border: 1px solid rgba(156, 156, 163, 0.14);
-  border-radius: 5px;
-}
-
-.rqk-staging-access :where(strong, p, dt, dd) {
-  color: #ffffff !important;
-}
-
-.rqk-staging-access span {
-  color: var(--guild-hi) !important;
-  font-size: 0.66rem;
-  font-weight: 850;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.rqk-staging-access p {
-  margin: 0;
-  font-size: 0.76rem;
-  line-height: 1.45;
-}
-
-.rqk-staging-access dl {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-
-.rqk-staging-access dl > div {
-  display: grid;
-  grid-template-columns: 82px minmax(0, 1fr);
-  gap: 9px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(156, 156, 163, 0.14);
-}
-
-.rqk-staging-access dt,
-.rqk-staging-access dd {
-  font-size: 0.72rem;
-}
-
-.rqk-staging-access dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-#root .rqk-staging-access__button {
-  min-height: 42px;
-  background: var(--guild-bg) !important;
-  border: 1px solid rgba(var(--guild-c2-rgb), 0.30) !important;
-  border-radius: 5px !important;
-  color: #ffffff !important;
-  cursor: pointer;
-  font-weight: 800;
-}
-
 @keyframes rqkAuthSpin {
   to { transform: rotate(360deg); }
 }
@@ -948,7 +884,7 @@
 }
 #root .rqk-auth-page .rqk-auth-heading p {
   margin: 0 0 7px !important;
-  color: var(--guild-c1) !important;
+  color: var(--guild-hi) !important;
   letter-spacing: .13em !important;
   font-size: .66rem !important;
 }
@@ -1027,19 +963,6 @@
   color: #ffffff !important;
   border-color: rgba(var(--guild-c2-rgb),.30) !important;
   border-radius: 5px !important;
-}
-#root .rqk-auth-page .rqk-auth-staging-details {
-  border: 1px solid rgba(var(--guild-c2-rgb),.22);
-  padding: 8px;
-  margin-bottom: 12px;
-  border-radius: 6px;
-  background: var(--guild-bg);
-}
-#root .rqk-auth-page .rqk-auth-staging-details > summary {
-  padding: 4px;
-  cursor: pointer;
-  color: var(--guild-hi);
-  font-size: .79rem;
 }
 @media (max-height: 670px) {
   #root .rqk-auth-page { align-content: start !important; }

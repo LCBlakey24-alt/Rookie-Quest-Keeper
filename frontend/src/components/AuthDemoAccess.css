@@ -2,15 +2,14 @@
 .rqk-google-access,
 .rqk-demo-access {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 12px;
   margin: 0 0 18px;
   padding: 14px;
-  border-radius: 16px;
-}
-
-.rqk-google-access {
-  border: 1px solid rgba(255, 86, 167, 0.28);
-  background: rgba(24, 57, 91, 0.36);
+  border-radius: 6px;
+  border: 1px solid var(--guild-line);
+  background: var(--guild-bg);
 }
 
 .rqk-google-access__copy,
@@ -27,12 +26,9 @@
   text-transform: uppercase;
 }
 
-.rqk-google-access__eyebrow {
-  color: var(--rq-accent-primary, #ff56a7);
-}
-
+.rqk-google-access__eyebrow,
 .rqk-demo-access__eyebrow {
-  color: var(--rq-accent-secondary, #56b9ff);
+  color: var(--guild-hi);
 }
 
 .rqk-google-access strong,
@@ -56,17 +52,12 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  overflow: hidden;
-}
-
-.rqk-google-access__status {
-  text-align: center;
-  font-size: 0.76rem !important;
-  opacity: 0.76;
+  min-width: 0;
 }
 
 .rqk-google-access__nickname {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -88,10 +79,11 @@
 .rqk-google-access__nickname input {
   min-height: 44px;
   width: 100%;
+  min-width: 0;
   box-sizing: border-box;
-  border: 1px solid rgba(86, 185, 255, 0.36);
-  border-radius: 12px;
-  background: rgba(7, 23, 40, 0.82);
+  border: 1px solid var(--guild-muted);
+  border-radius: 5px;
+  background: var(--guild-bg-deep);
   color: #ffffff;
   padding: 0 12px;
   font: inherit;
@@ -100,16 +92,14 @@
 }
 
 .rqk-google-access__nickname input:focus {
-  border-color: #56b9ff;
-  box-shadow: 0 0 0 3px rgba(86, 185, 255, 0.14);
+  border-color: var(--guild-hi);
+  box-shadow: 0 0 0 3px rgba(var(--guild-accent-rgb), 0.22);
 }
 
 #root .rqk-auth-page .rqk-google-access__nickname button {
   min-height: 44px;
-  border: 1px solid rgba(255, 86, 167, 0.44) !important;
-  border-radius: 12px !important;
-  background: #6d1f50 !important;
-  color: #ffffff !important;
+  border: 1px solid var(--guild-line);
+  padding: 7px 10px;
   font: inherit;
   font-weight: 950;
   cursor: pointer;
@@ -138,11 +128,6 @@
   background: rgba(255, 255, 255, 0.12);
 }
 
-.rqk-demo-access {
-  border: 1px solid rgba(86, 185, 255, 0.32);
-  background: rgba(31, 126, 177, 0.10);
-}
-
 #root .rqk-auth-page .rqk-demo-access__button {
   min-height: 46px;
   display: inline-flex;
@@ -151,20 +136,19 @@
   gap: 8px;
   width: 100%;
   padding: 0 16px;
-  border: 1px solid rgba(86, 185, 255, 0.42) !important;
-  border-radius: 14px !important;
-  background: #102b40 !important;
-  color: #ffffff !important;
+  border: 1px solid var(--guild-line);
+  text-align: center;
   text-decoration: none;
   font-weight: 950;
   box-shadow: none !important;
-  transition: transform 150ms ease, background 150ms ease, border-color 150ms ease;
 }
 
 #root .rqk-auth-page .rqk-demo-access__button:hover,
 #root .rqk-auth-page .rqk-demo-access__button:focus-visible {
-  transform: translateY(-1px);
-  border-color: #56b9ff !important;
-  background: #143b57 !important;
-  outline: none;
+  border-color: var(--guild-hi) !important;
+}
+
+#root .rqk-auth-page .rqk-demo-access__button:focus-visible {
+  outline: 3px solid var(--guild-hi);
+  outline-offset: 3px;
 }

@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
+import AdultDeclaration from '@/components/auth/AdultDeclaration';
 import { Mail, Lock, User, ArrowLeft, ShieldCheck, Eye, EyeOff, BookOpen, Sparkles } from 'lucide-react';
+import { confirmedSignIn } from './auth/signInResponse';
 import { getAuthToken } from '@/lib/auth';
 import apiClient from '@/lib/apiClient';
 import { getErrorMessage } from '@/lib/errorMessage';
@@ -112,44 +114,16 @@ function getPasswordStrength(checks, password) {
   return { score, tone: 'high', label: 'Table-ready' };
 }
 
-const STAGING_BRANCH_HOST = 'git-rqk-1-0-s-14f145';
-const STAGING_CREDENTIALS_KEY = 'rqk.stagingTestCredentials';
-
-function isStagingPreview() {
-  if (typeof window === 'undefined') return false;
-  return window.location.hostname.includes(STAGING_BRANCH_HOST);
-}
-
-function createStagingCredentials() {
-  if (!isStagingPreview()) return null;
-
-  try {
-    const saved = JSON.parse(localStorage.getItem(STAGING_CREDENTIALS_KEY) || 'null');
-    if (saved?.username && saved?.password) return saved;
-  } catch {
-    // Generate a fresh throwaway account if stored preview credentials are malformed.
-  }
-
-  const values = new Uint32Array(2);
-  window.crypto.getRandomValues(values);
-  const username = `RQKTest${String(values[0] % 1000000).padStart(6, '0')}`;
-  const password = `RookTest-${values[0].toString(16)}${values[1].toString(16)}!`;
-  const credentials = { username, password };
-
-  try {
-    localStorage.setItem(STAGING_CREDENTIALS_KEY, JSON.stringify(credentials));
-  } catch {
-    // Preview credentials can still be used for the current tab.
-  }
-
-  return credentials;
-}
+const SIGN_IN_COPY = {
+  login: { success: 'Welcome back!', failure: 'Login failed' },
+  register: { success: 'Account created! Welcome to Rookie Quest Keeper!', failure: 'Registration failed' },
+  google: { success: 'Signed in with Google', failure: 'Google sign-in failed' },
+};
 
 export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {} }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const destination = getSignInDestination(location.state?.from);
 
   const linkTokens = [...searchParams.getAll('token'), ...new URLSearchParams(location.hash.slice(1)).getAll('token')];
   const initialToken = linkTokens.length === 1 ? linkTokens[0].trim() : '';
@@ -168,17 +142,22 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
   const [adultSelfAttested, setAdultSelfAttested] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [recoveryRequested, setRecoveryRequested] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [operation, setOperation] = useState('');
+  const loading = Boolean(operation);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showAdditionalAccess, setShowAdditionalAccess] = useState(false);
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
-  const [stagingCredentials] = useState(() => createStagingCredentials());
+  useEffect(() => {
+    // Retire only the old staging helper's local password copy.
+    try { localStorage.removeItem('rqk.stagingTestCredentials'); } catch {}
+  }, []);
 
   useEffect(() => {
-    active.current = true;
+    active.current = {};
+    setShowAdditionalAccess(false);
     return () => { active.current = false; };
-  }, []);
+  }, [location.key]);
 
   useEffect(() => {
     if (!hasLink) return;
@@ -226,7 +205,40 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
     window.requestAnimationFrame(() => document.getElementById(AUTH_TAB_IDS[nextMode])?.focus());
   };
 
-  const handleLogin = async (e) => {
+  // All three entry points share one pending operation. A delayed reply
+  // must never replace a sign-in from another tab or an abandoned form.
+  const requestSignIn = useCallback(async (method, payload, stillOpen = () => true) => {
+    if (pending.current || !active.current || !stillOpen() || getAuthToken()) return;
+    const page = active.current;
+    const current = () => page === active.current && stillOpen() && !getAuthToken();
+    pending.current = true;
+    setOperation(method);
+    try {
+      const response = await apiClient.post('/auth/' + method, payload, { rqkSessionCurrent: current });
+      if (!current()) return;
+      const data = confirmedSignIn(response, method);
+      if (data.requires_username) return data;
+
+      onLogin(data.token, data.username, data.is_admin);
+      toast.success(SIGN_IN_COPY[method].success);
+      const destination = getSignInDestination(location.state?.from);
+      navigate(destination.to, { replace: true, state: destination.state });
+      if (method === 'login' && !data.email) {
+        toast.info('Add a recovery email', {
+          description: 'Your older account needs an email before password reset can work.',
+          action: { label: 'Account settings', onClick: () => navigate('/account') },
+          duration: 10000,
+        });
+      }
+    } catch (error) {
+      if (current()) toast.error(getErrorMessage(error, SIGN_IN_COPY[method].failure));
+    } finally {
+      pending.current = false;
+      if (active.current) setOperation('');
+    }
+  }, [location.state?.from, navigate, onLogin]);
+
+  const handleLogin = (e) => {
     e.preventDefault();
     const identifier = loginData.username.trim();
     const password = loginData.password;
@@ -239,56 +251,10 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
     const payload = { username: identifier, password };
     if (identifier.includes('@')) payload.email = identifier;
 
-    setLoading(true);
-    try {
-      const response = await apiClient.post('/auth/login', payload);
-      toast.success('Welcome back!');
-      onLogin(response.data.token, response.data.username || identifier, response.data.is_admin);
-      navigate(destination.to, { replace: true, state: destination.state });
-      if (!response.data.email) {
-        toast.info('Add a recovery email', {
-          description: 'Your older account needs an email before password reset can work.',
-          action: { label: 'Account settings', onClick: () => navigate('/account') },
-          duration: 10000,
-        });
-      }
-    } catch (error) {
-      toast.error(getErrorMessage(error, 'Login failed'));
-    } finally {
-      setLoading(false);
-    }
+    requestSignIn('login', payload);
   };
 
-  const handleStagingAccess = async () => {
-    if (!stagingCredentials) return;
-
-    setLoading(true);
-    try {
-      let response;
-
-      try {
-        response = await apiClient.post('/auth/login', stagingCredentials);
-      } catch (loginError) {
-        if (loginError?.response?.status !== 401) throw loginError;
-
-        // Never create a new public account silently from a preview helper.
-        // New testers use the same adult eligibility and email recovery form.
-        toast.info('This staging account is not registered. Create an account through the normal 18+ sign-up form.');
-        goToMode('register');
-        return;
-      }
-
-      toast.success('Staging test account ready');
-      onLogin(response.data.token, response.data.username || stagingCredentials.username, response.data.is_admin);
-      navigate(destination.to, { replace: true, state: destination.state });
-    } catch (error) {
-      toast.error(getErrorMessage(error, 'Could not open the staging test account'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRegister = async (e) => {
+  const handleRegister = (e) => {
     e.preventDefault();
     const username = registerData.username.trim();
     const recoveryEmail = registerData.email.trim();
@@ -313,20 +279,9 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
       return;
     }
 
-    setLoading(true);
-    try {
-      const payload = { email: recoveryEmail, password: registerData.password, adult_self_attested: true };
-      if (username) payload.username = username;
-
-      const response = await apiClient.post('/auth/register', payload);
-      toast.success('Account created! Welcome to Rookie Quest Keeper!');
-      onLogin(response.data.token, response.data.username, response.data.is_admin);
-      navigate(destination.to, { replace: true, state: destination.state });
-    } catch (error) {
-      toast.error(getErrorMessage(error, 'Registration failed'));
-    } finally {
-      setLoading(false);
-    }
+    const payload = { email: recoveryEmail, password: registerData.password, adult_self_attested: true };
+    if (username) payload.username = username;
+    requestSignIn('register', payload);
   };
 
   const handleForgotPassword = async (e) => {
@@ -339,19 +294,20 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
       return;
     }
 
+    const page = active.current;
     pending.current = true;
     setRecoveryRequested(false);
     setRecoveryError('');
-    setLoading(true);
+    setOperation(mode);
     try {
       const reply = await apiClient.post('/auth/forgot-password', { email: recoveryEmail });
-      if (!active.current) return;
+      if (active.current !== page) return;
       if (!recoveryReply(reply, 'If an account exists with this email, a reset link will be sent')) {
         throw new Error('Unconfirmed recovery request');
       }
       setRecoveryRequested(true);
     } catch (error) {
-      if (!active.current) return;
+      if (active.current !== page) return;
       const message = error.response?.status === 503
         ? 'Password recovery is temporarily unavailable. Please try again later.'
         : 'Could not confirm the recovery request. Check your connection and try again.';
@@ -359,7 +315,7 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
       toast.error(message);
     } finally {
       pending.current = false;
-      if (active.current) setLoading(false);
+      if (active.current) setOperation('');
     }
   };
 
@@ -383,12 +339,13 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
     }
 
     const session = getAuthToken();
+    const page = active.current;
     pending.current = true;
     setRecoveryError('');
-    setLoading(true);
+    setOperation(mode);
     try {
       const reply = await apiClient.post('/auth/reset-password', resetData);
-      if (!active.current) return;
+      if (active.current !== page) return;
       if (!recoveryReply(reply, 'Password reset successful')) throw new Error('Unconfirmed reset');
       // Another tab may have signed in while the original session was being retired.
       if (getAuthToken() === session) onPasswordReset();
@@ -396,7 +353,7 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
       pending.current = false;
       goToMode('login', { replace: true });
     } catch (error) {
-      if (!active.current) return;
+      if (active.current !== page) return;
       const message = error.response?.status === 400
         ? 'This link or password was rejected. Check your password or request a fresh link.'
         : 'Password change unconfirmed. Check your connection or request a fresh link.';
@@ -404,12 +361,12 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
       toast.error(message);
     } finally {
       pending.current = false;
-      if (active.current) setLoading(false);
+      if (active.current) setOperation('');
     }
   };
 
   const copy = AUTH_COPY[mode] || AUTH_COPY.login;
-  const submitStatus = SUBMIT_STATUS[mode] || SUBMIT_STATUS.login;
+  const submitStatus = operation === 'google' ? 'Checking Google sign-in.' : SUBMIT_STATUS[mode] || SUBMIT_STATUS.login;
   const showCredentialToggle = mode === 'login' || mode === 'register';
   const registerPasswordChecks = getPasswordChecks(registerData.password);
   const registerPasswordStrength = getPasswordStrength(registerPasswordChecks, registerData.password);
@@ -491,27 +448,6 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
               </div>
             )}
 
-
-            {mode === 'login' && stagingCredentials && (
-              <details className="rqk-auth-staging-details">
-                <summary>Staging test workspace</summary>
-                <section className="rqk-staging-access" aria-label="Staging test account">
-                <div>
-                  <span>Preview only</span>
-                  <strong>Test account</strong>
-                  <p>This throwaway login is isolated to its own account records. Use it for testing instead of your real campaign account.</p>
-                </div>
-                <dl>
-                  <div><dt>Username</dt><dd>{stagingCredentials.username}</dd></div>
-                  <div><dt>Password</dt><dd>{stagingCredentials.password}</dd></div>
-                </dl>
-                <button type="button" onClick={handleStagingAccess} disabled={loading} className="rqk-staging-access__button">
-                  {loading ? 'Opening test workspace…' : 'Create / enter test workspace'}
-                </button>
-                </section>
-              </details>
-            )}
-
             {mode === 'login' && (
               <form
                 id={AUTH_PANEL_IDS.login}
@@ -570,7 +506,7 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
                 </div>
 
                 <PrimaryButton type="submit" disabled={loading} loading={loading} testId="login-btn">
-                  {loading ? 'Opening dashboard...' : 'Open dashboard'}
+                  {operation === 'login' ? 'Opening dashboard...' : 'Open dashboard'}
                 </PrimaryButton>
                 <SubmitStatus loading={loading}>{submitStatus}</SubmitStatus>
 
@@ -578,9 +514,9 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
             )}
 
             {mode === 'login' && (
-              <details className="rqk-auth-more-options" onToggle={event => setShowAdditionalAccess(event.currentTarget.open)}>
+              <details key={location.key} className="rqk-auth-more-options" onToggle={event => setShowAdditionalAccess(event.currentTarget.open)}>
                 <summary>Other ways to enter</summary>
-                {showAdditionalAccess && <ReadOnlyDemoAccess />}
+                {showAdditionalAccess && <ReadOnlyDemoAccess requestSignIn={requestSignIn} />}
               </details>
             )}
 
@@ -677,22 +613,14 @@ export default function AuthPage({ onLogin = () => {}, onPasswordReset = () => {
 
                 <PasswordMatchNotice id="register-password-match" status={confirmStatus} />
 
-                <label className="rqk-auth-age-check" htmlFor="register-adult-attestation">
-                  <input
-                    id="register-adult-attestation"
-                    data-testid="register-adult-attestation"
-                    type="checkbox"
-                    checked={adultSelfAttested}
-                    onChange={(event) => setAdultSelfAttested(event.target.checked)}
-                    disabled={loading}
-                    required
-                  />
-                  <span>
-                    I confirm that I am aged 18 or over. Public self-registration is
-                    currently for adults only. A separate parent-managed child account
-                    process is not yet available.
-                  </span>
-                </label>
+                <AdultDeclaration
+                  id="register-adult-attestation"
+                  checked={adultSelfAttested}
+                  disabled={loading}
+                  onChange={setAdultSelfAttested}
+                >
+                  I confirm that I am aged 18 or over. Public self-registration is currently for adults only. A separate parent-managed child account process is not yet available.
+                </AdultDeclaration>
 
                 <PrimaryButton type="submit" disabled={loading} loading={loading}>
                   {loading ? 'Creating account...' : 'Create account'}
