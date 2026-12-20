@@ -10,7 +10,8 @@ from utils.site_settings import require_signups_enabled
 from utils.registration_age import require_public_adult_attestation, adult_attestation_record
 from utils.auth import (
     get_current_user, hash_password, verify_password, create_token, create_user_token, session_version,
-    ai_consent_owner, ai_consent_status, validate_new_password, get_session_account, SessionAccount,
+    ai_consent_owner, ai_consent_status, get_ai_consent_status,
+    validate_new_password, get_session_account, SessionAccount,
 )
 from models import (
     UserRegister, UserLogin, TokenResponse, ForgotPasswordRequest,
@@ -58,8 +59,7 @@ SAFE_USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,24}$")
 async def get_rook_ai_consent(response: Response, account: SessionAccount = Depends(get_session_account)):
     """Read only the signed-in account's current Rook AI choice."""
     response.headers['Cache-Control'] = 'no-store'
-    user = await db.users.find_one(ai_consent_owner(account), {'_id': 0, 'rook_ai_consent': 1})
-    return ai_consent_status(user)
+    return await get_ai_consent_status(account)
 
 
 @router.put("/auth/ai-consent")

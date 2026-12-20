@@ -14,7 +14,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-from utils.auth import check_ai_access, get_current_user, record_ai_usage, verify_campaign_ownership
+from utils.auth import check_ai_access, get_current_user, get_rook_user, record_ai_usage, verify_campaign_ownership
 from config import db, logger
 from utils.llm_provider import LlmChat, UserMessage, get_llm_api_key
 from utils.homebrew_template_parser import parse_template
@@ -576,8 +576,10 @@ async def _llm_json(content_type: str, system: str, prompt: str, username: str) 
     ).with_model("anthropic", "claude-sonnet-4-5-20250929")
     try:
         reply = await chat.send_message(UserMessage(text=prompt))
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.exception("Homebrew Rook request failed")
+        logger.error("Homebrew Rook request failed")
         raise HTTPException(status_code=502, detail=f"Rook request failed: {type(e).__name__}")
     await record_ai_usage(username)
     parsed = _extract_json(reply or "")
@@ -662,7 +664,7 @@ async def parse_docx(
     content_type: str = Form(...),
     file: UploadFile = File(...),
     edition: str = Form("2014"),
-    username: str = Depends(get_current_user)
+    username: str = Depends(get_rook_user)
 ):
     normalised_type = _normalise_content_type(content_type)
     normalised_edition = _normalise_edition(edition)
@@ -799,7 +801,7 @@ class ParseTextRequest(BaseModel):
 
 
 @router.post("/homebrew/parse-text")
-async def parse_text(req: ParseTextRequest, username: str = Depends(get_current_user)):
+async def parse_text(req: ParseTextRequest, username: str = Depends(get_rook_user)):
     normalised_type = _normalise_content_type(req.content_type)
     normalised_edition = _normalise_edition(req.edition)
     if not req.text.strip():
@@ -823,7 +825,7 @@ class CompleteDraftRequest(BaseModel):
 
 
 @router.post("/homebrew/complete-draft")
-async def complete_draft(req: CompleteDraftRequest, username: str = Depends(get_current_user)):
+async def complete_draft(req: CompleteDraftRequest, username: str = Depends(get_rook_user)):
     normalised_type = _normalise_content_type(req.content_type)
     normalised_edition = _normalise_edition(req.edition)
     completed = await _llm_complete(normalised_type, req.draft or {}, req.context or "", username, normalised_edition)

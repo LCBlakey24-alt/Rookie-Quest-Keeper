@@ -22,6 +22,7 @@ from pydantic import ValidationError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from models import AIGenerationRequest, RookChatRequest, UnseenServantRequest
+from utils import auth
 from utils.llm_provider import LlmChat
 
 
@@ -40,6 +41,10 @@ class _FakeLitellm(types.ModuleType):
 
 @pytest.fixture
 def fake_litellm(monkeypatch):
+    async def permitted():
+        pass
+
+    monkeypatch.setattr(auth, 'require_ai_consent', permitted)
     fake = _FakeLitellm()
     monkeypatch.setitem(sys.modules, 'litellm', fake)
     return fake

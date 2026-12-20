@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from openai import AsyncOpenAI
 
 from config import logger
-from utils.auth import check_ai_access, get_current_user, record_ai_usage
+from utils.auth import check_ai_access, get_rook_user, require_ai_consent, record_ai_usage
 from utils.llm_provider import get_llm_api_key
 
 
@@ -202,14 +202,10 @@ def _build_model_content(data: bytes, content_type: str, filename: str) -> List[
 @router.post("/character-import/extract")
 async def extract_character_sheet(
     file: UploadFile = File(...),
-    username: str = Depends(get_current_user),
+    username: str = Depends(get_rook_user),
 ):
     """Extract reviewable character data from a player-supplied PDF or image."""
-    # username is kept rather than discarded so this LLM call is counted against
-    # AI_MONTHLY_LIMIT like every other one. Still no account data is sent to the
-    # model -- the username is only used for the quota check and the usage
-    # record. The limit defaults to 0 (unlimited), so this changes nothing until
-    # a cap is configured.
+    # Check permission and quota before reading a potentially large file.
     can_use_ai = await check_ai_access(username, 'ai')
     if not can_use_ai:
         raise HTTPException(
@@ -245,13 +241,15 @@ async def extract_character_sheet(
     model = os.environ.get("CHARACTER_IMPORT_MODEL", "gpt-5.6-luna")
 
     try:
+        content = _build_model_content(data, content_type, filename)
+        await require_ai_consent(username)
         response = await client.responses.create(
             model=model,
             store=False,
             input=[
                 {
                     "role": "user",
-                    "content": _build_model_content(data, content_type, filename),
+                    "content": content,
                 }
             ],
             text={

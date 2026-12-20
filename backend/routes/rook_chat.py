@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from config import logger
 from models import RookChatRequest
-from utils.auth import check_ai_access, get_current_user, record_ai_usage, verify_campaign_membership
+from utils.auth import check_ai_access, get_rook_user, record_ai_usage, verify_campaign_membership
 from utils.helpers import get_campaign_context
 from utils.llm_provider import LlmChat, UserMessage, get_llm_api_key
 from utils.player_views import player_campaign_summary
@@ -112,7 +112,7 @@ def remove_legacy_rook_chat_route(legacy_router) -> int:
 
 
 @router.post('/rook/chat')
-async def rook_chat(request: RookChatRequest, username: str = Depends(get_current_user)):
+async def rook_chat(request: RookChatRequest, username: str = Depends(get_rook_user)):
     """Context-aware ROOK chat with shared-brain and ownership-backed privacy boundaries."""
     can_use_ai = await check_ai_access(username, 'ai')
     if not can_use_ai:
@@ -165,8 +165,10 @@ async def rook_chat(request: RookChatRequest, username: str = Depends(get_curren
 
     try:
         response = await chat.send_message(UserMessage(text=request.message))
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.exception('ROOK provider request failed for %s: %s', username, type(exc).__name__)
+        logger.error('ROOK provider request failed (%s)', type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail='Rook is temporarily unavailable. Please try again shortly.',

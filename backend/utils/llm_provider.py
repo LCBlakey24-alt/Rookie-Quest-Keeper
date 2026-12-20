@@ -106,6 +106,10 @@ class LlmChat:
                 f"AI request too large ({total_chars} characters of input; the limit is {max_input_chars})"
             )
 
+        # The request may have spent time reading campaign data or files.
+        # Quota was checked on entry. Recheck the account and consent here.
+        from utils.auth import require_ai_consent
+        await require_ai_consent()
         response = await litellm.acompletion(
             model=self.model,
             api_key=self.api_key or get_llm_api_key(self.provider),

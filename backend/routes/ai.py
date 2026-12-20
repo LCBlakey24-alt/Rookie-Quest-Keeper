@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException, Depends, status
 from config import db, logger, ROOT_DIR
 from utils.auth import (
-    get_current_user, verify_campaign_ownership, verify_campaign_membership,
+    get_current_user, get_rook_user, verify_campaign_ownership, verify_campaign_membership,
     check_ai_access, record_ai_usage, is_admin,
     get_campaign_rule_system
 )
@@ -85,7 +85,7 @@ def ai_source_boundary_fragment() -> str:
     return AI_SOURCE_BOUNDARY
 
 @router.post("/ai/generate-with-rules")
-async def ai_generate_with_rules(request: Dict[str, Any], username: str = Depends(get_current_user)):
+async def ai_generate_with_rules(request: Dict[str, Any], username: str = Depends(get_rook_user)):
     """AI generation that respects the campaign's rule system"""
     campaign_id = request.get('campaign_id')
     prompt_type = request.get('type')
@@ -172,7 +172,7 @@ async def ai_generate_with_rules(request: Dict[str, Any], username: str = Depend
 # ROOK AI endpoint (renamed from Unseen Servant)
 @router.post("/rook/generate", response_model=UnseenServantResponse)
 @router.post("/unseen-servant/generate", response_model=UnseenServantResponse)  # Backwards compatibility
-async def rook_generate(request: UnseenServantRequest, username: str = Depends(get_current_user)):
+async def rook_generate(request: UnseenServantRequest, username: str = Depends(get_rook_user)):
     """ROOK AI: Generates and auto-saves fantasy TTRPG content"""
     try:
         can_use_ai = await check_ai_access(username, 'ai')
@@ -439,7 +439,7 @@ IMPORTANT RULES:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Generation failed. Please try again.")
 
 @router.post("/ai/generate", response_model=AIGenerationResponse)
-async def generate_ai_content(request: AIGenerationRequest, username: str = Depends(get_current_user)):
+async def generate_ai_content(request: AIGenerationRequest, username: str = Depends(get_rook_user)):
     try:
         # Check if user can use AI features
         can_use_ai = await check_ai_access(username, 'ai')
@@ -562,7 +562,7 @@ def _extract_json_object(raw: str) -> Dict[str, Any]:
 
 
 @router.post("/rook/form-fill", response_model=RookFormFillResponse)
-async def rook_form_fill(request: RookFormFillRequest, username: str = Depends(get_current_user)):
+async def rook_form_fill(request: RookFormFillRequest, username: str = Depends(get_rook_user)):
     """Return structured text suggestions that the UI can import into form fields.
 
     This keeps Rook focused on text assistance only: it suggests values for
@@ -650,7 +650,7 @@ Campaign context: {campaign_context or 'No campaign context supplied.'}"""
 
 
 @router.post("/rook/chat")
-async def rook_chat(request: RookChatRequest, username: str = Depends(get_current_user)):
+async def rook_chat(request: RookChatRequest, username: str = Depends(get_rook_user)):
     """ROOK AI Co-GM: Context-aware chat assistant for the GM Screen."""
     can_use_ai = await check_ai_access(username, 'ai')
     if not can_use_ai:
@@ -689,7 +689,7 @@ async def rook_chat(request: RookChatRequest, username: str = Depends(get_curren
     return {"response": response}
 
 @router.post("/campaigns/{campaign_id}/ingame-notes/{note_id}/process-ai")
-async def process_note_with_ai(campaign_id: str, note_id: str, username: str = Depends(get_current_user)):
+async def process_note_with_ai(campaign_id: str, note_id: str, username: str = Depends(get_rook_user)):
     try:
         campaign = await db.campaigns.find_one({'id': campaign_id, 'dm_user_id': username})
         if not campaign:
@@ -785,7 +785,7 @@ Only include entities that are explicitly mentioned in the notes. Return ONLY va
 async def parse_session_notes(
     campaign_id: str, 
     request: SmartNoteParseRequest,
-    username: str = Depends(get_current_user)
+    username: str = Depends(get_rook_user)
 ):
     """
     Smart Note Parsing: Extract entities, events, and time changes from session notes.
@@ -1046,7 +1046,7 @@ async def get_session_recaps(campaign_id: str, username: str = Depends(get_curre
     return {"recaps": recaps}
 
 @router.post("/ai/session-outline/{campaign_id}")
-async def generate_session_outline(campaign_id: str, request: Dict[str, Any], username: str = Depends(get_current_user)):
+async def generate_session_outline(campaign_id: str, request: Dict[str, Any], username: str = Depends(get_rook_user)):
     """AI generates a session outline based on campaign context (notes, NPCs and locations)."""
     await verify_campaign_ownership(campaign_id, username)
 
@@ -1169,7 +1169,7 @@ async def get_session_outlines(campaign_id: str, username: str = Depends(get_cur
 
 
 @router.post("/ai/session-checklist/{campaign_id}")
-async def generate_session_checklist(campaign_id: str, request: Dict[str, Any], username: str = Depends(get_current_user)):
+async def generate_session_checklist(campaign_id: str, request: Dict[str, Any], username: str = Depends(get_rook_user)):
     """AI generates a prep checklist from a session outline or campaign context."""
     await verify_campaign_ownership(campaign_id, username)
 
@@ -1307,7 +1307,7 @@ async def update_session_checklist(checklist_id: str, request: Dict[str, Any], u
 
 
 @router.post("/ai/session-replay/{campaign_id}")
-async def generate_session_replay(campaign_id: str, request: Dict[str, Any], username: str = Depends(get_current_user)):
+async def generate_session_replay(campaign_id: str, request: Dict[str, Any], username: str = Depends(get_rook_user)):
     """AI generates a narrative recap of the session from combat logs, notes, and dice rolls."""
     await verify_campaign_ownership(campaign_id, username)
 

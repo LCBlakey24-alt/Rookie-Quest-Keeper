@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException, Depends, status
 from config import db, logger
 from utils.auth import (
-    get_current_user, verify_campaign_ownership, verify_campaign_membership,
+    get_current_user, get_rook_user, verify_campaign_ownership, verify_campaign_membership,
     check_ai_access, record_ai_usage
 )
 from utils.character_campaign_link import ACTIVE_LINK_STATUSES
@@ -164,7 +164,7 @@ async def delete_ingame_note(campaign_id: str, note_id: str, username: str = Dep
 # ==================== SESSION RECAP & PLAYER NOTES ROUTES ====================
 
 @router.post("/campaigns/{campaign_id}/session-recaps")
-async def generate_and_sync_session_recap(campaign_id: str, username: str = Depends(get_current_user)):
+async def generate_and_sync_session_recap(campaign_id: str, username: str = Depends(get_rook_user)):
     """Draft for GM review. Sharing uses the existing, explicit note workflow."""
     await verify_campaign_ownership(campaign_id, username)
 
