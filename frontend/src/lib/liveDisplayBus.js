@@ -87,19 +87,26 @@ export function isPlayerDisplayPath(pathname = '') {
   return /\/player-display(?:\/|$)/.test(String(pathname || ''));
 }
 
-export async function acknowledgePlayerDisplayState(campaignId, state, runtimeWindow = getWindow()) {
-  if (!campaignId || !state?.sync_id || !isPlayerDisplayPath(runtimeWindow?.location?.pathname)) {
-    return { acknowledged: false, skipped: true };
-  }
+export async function acknowledgePlayerDisplayState(campaignId, state, runtimeWindow = getWindow(), account = currentDisplayAccount()) {
+  const version = state?.updated_at;
+  const id = state?.sync_id;
+  const skipped = { acknowledged: false, skipped: true };
+  if (!campaignId || !id || !version || !account || !isPlayerDisplayPath(runtimeWindow?.location?.pathname)) return skipped;
 
   try {
     const apiClient = await getApiClient();
+    if (currentDisplayAccount() !== account || runtimeWindow.document?.visibilityState === 'hidden') return skipped;
     const response = await apiClient.post(`/campaigns/${campaignId}/display-state/ack`, {
-      sync_id: state.sync_id,
-      display_target: state.payload?.display_target || '',
-      mode: state.mode || 'blank',
-    });
-    return response?.data || { acknowledged: true, sync_id: state.sync_id };
+      sync_id: id,
+      updated_at: version,
+      display_target: state.display_target,
+    }, { rqkExpectedAuthScope: `user:${account}` });
+    const receipt = response?.data;
+    if (currentDisplayAccount() !== account || isOfflineResponse(response) || receipt?.acknowledged !== true
+        || receipt.sync_id !== id || receipt.updated_at !== version) {
+      return { acknowledged: false };
+    }
+    return receipt;
   } catch (error) {
     return { acknowledged: false, error };
   }
@@ -439,7 +446,6 @@ export function subscribeDisplayState(campaignId, onState, account = currentDisp
  */
 export function subscribeRemoteDisplayState(campaignId, onState, {
   intervalMs = 5000,
-  acknowledgementIntervalMs = 10000,
   onStatus = safeNoop,
   account = currentDisplayAccount(),
 } = {}) {
@@ -451,9 +457,7 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
   const runtimeDocument = getDocument();
   const stillOurs = () => !cancelled && currentDisplayAccount() === account;
   let lastRemoteIdentity = '';
-  let lastAcknowledgementState = null;
-  let acknowledgementInFlight = false;
-  let acknowledgementTimer = null;
+  let lastRemoteState = null;
   let socket = null;
   let reconnectTimer = null;
   let pingTimer = null;
@@ -472,35 +476,20 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
   let accessRefusedStatus = '';
   let accessRevision = 0;
 
-  const acknowledgeCurrentState = async (state = lastAcknowledgementState) => {
-    if (!stillOurs() || runtimeDocument?.visibilityState === 'hidden' || acknowledgementInFlight || !state?.sync_id || !isPlayerDisplayPath(runtimeWindow.location?.pathname)) return;
-    acknowledgementInFlight = true;
-    try {
-      await acknowledgePlayerDisplayState(campaignId, state, runtimeWindow);
-    } finally {
-      acknowledgementInFlight = false;
-    }
-  };
-
   const applyRemoteState = (state) => {
     if (!stillOurs() || accessRefusedStatus || !state?.updated_at) return;
     const localState = readStoredDisplayState(campaignId, account);
     const safeState = reconcileRemoteState(state, normaliseDisplayState(state), localState);
     // Storage may be unavailable. A delayed GET must not rewind a newer
     // socket message already rendered in this tab.
-    if (lastAcknowledgementState && !isNewerState(safeState, lastAcknowledgementState)) return;
+    if (lastRemoteState && !isNewerState(safeState, lastRemoteState)) return;
     const identity = displayStateRevisionIdentity(safeState);
-    if (identity === lastRemoteIdentity) {
-      lastAcknowledgementState = safeState;
-      void acknowledgeCurrentState(safeState);
-      return;
-    }
+    if (identity === lastRemoteIdentity) return;
     if (localState && !isNewerState(safeState, localState)) return;
     lastRemoteIdentity = identity;
-    lastAcknowledgementState = safeState;
+    lastRemoteState = safeState;
     saveDisplayState(campaignId, safeState, account);
     onState(safeState);
-    void acknowledgeCurrentState(safeState);
   };
 
   const refuse = (status) => {
@@ -508,7 +497,7 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
     accessRevision += 1;
     clearStoredDisplayState(campaignId, account);
     lastRemoteIdentity = '';
-    lastAcknowledgementState = null;
+    lastRemoteState = null;
     accessRefusedStatus = status;
     onState(createDisplayState('blank', {}));
     onStatus(status);
@@ -676,12 +665,6 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
   readRemoteState();
   connectSocket();
 
-  if (isPlayerDisplayPath(runtimeWindow.location?.pathname)) {
-    acknowledgementTimer = runtimeWindow.setInterval(() => {
-      void acknowledgeCurrentState();
-    }, Math.max(5000, acknowledgementIntervalMs));
-  }
-
   const onWake = () => {
     if (runtimeDocument?.visibilityState !== 'hidden') requestRefresh();
   };
@@ -695,7 +678,6 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
   const stop = () => {
     cancelled = true;
     stopPolling();
-    if (acknowledgementTimer) runtimeWindow.clearInterval(acknowledgementTimer);
     if (reconnectTimer) runtimeWindow.clearTimeout(reconnectTimer);
     clearSocketTimers();
     try { socket?.close(); } catch { /* ignore */ }
@@ -719,7 +701,6 @@ export function subscribeRemoteDisplayState(campaignId, onState, {
     runtimeWindow.removeEventListener('storage', onTokenStorage);
     cancelled = true;
     stopPolling();
-    if (acknowledgementTimer) runtimeWindow.clearInterval(acknowledgementTimer);
     if (reconnectTimer) runtimeWindow.clearTimeout(reconnectTimer);
     clearSocketTimers();
     try { socket?.close(); } catch { /* ignore */ }

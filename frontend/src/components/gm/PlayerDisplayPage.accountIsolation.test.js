@@ -366,3 +366,33 @@ describe('sign-out cleanup is precise', () => {
     expect(Object.values({ ...localStorage }).some(v => String(v).includes(A_SECRET))).toBe(false);
   });
 });
+
+test('one versioned receipt follows the visible screen, not the transport or a local-only action', async () => {
+  const url = `/player-display/${CAMPAIGN}?target=virtual-table&present=1`;
+  const original = window.location.pathname;
+  window.history.replaceState({}, '', url);
+  try {
+    setAuthToken(tokenFor('synthetic-gm-a'));
+    const scene = remoteReveal('Synthetic display');
+    scene.payload.display_target = 'standing-tv';
+    displayStateFor = () => Promise.resolve({ data: scene });
+    render(
+      <MemoryRouter initialEntries={[url]}>
+        <Routes><Route path="/player-display/:campaignId" element={<PlayerDisplayPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(footer()).toMatch(/Synced/));
+    expect(apiClient.post).not.toHaveBeenCalled();
+    await act(async () => screen.getByRole('button', { name: 'Not now' }).click());
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledTimes(1));
+    expect(apiClient.post).toHaveBeenCalledWith(`/campaigns/${CAMPAIGN}/display-state/ack`, {
+      sync_id: scene.sync_id, updated_at: scene.updated_at, display_target: 'virtual-table',
+    }, { rqkExpectedAuthScope: 'user:synthetic-gm-a' });
+    act(() => publishDisplayState(CAMPAIGN, createDisplayState('title', { title: 'Local only' })));
+    await waitFor(() => expect(shows('Local only')).toBe(true));
+    expect(footer()).not.toMatch(/Synced/);
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+  } finally {
+    window.history.replaceState({}, '', original);
+  }
+});

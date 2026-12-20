@@ -14,7 +14,8 @@ import { rollActorDisplayName } from '@/lib/rollActorLabels';
 import { clampMapPercent, getCombatTokenMapPosition, isPlayerVisibleCombatToken } from '@/data/playerDisplayCombatTokens';
 import { GENERIC_COMBAT_TERRAINS, genericCombatBackdropStyle } from '@/data/genericCombatTerrain';
 import PaintedTerrainBackdrop, { readPaintedTerrainGrid } from '@/components/gm/PaintedTerrainBackdrop';
-import { useTvDisplay, useTvReceipt } from './useTvDisplay';
+import { useTvDisplay } from './useTvDisplay';
+import useDisplayReceipt from './useDisplayReceipt';
 import './PlayerDisplayPage.css';
 
 const fontStack = 'var(--rq-body-font, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
@@ -141,6 +142,7 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
   const [state, setState] = useState(() => loadDisplayState(campaignId, accountId));
   // 'checking' | 'synced' | 'offline' | 'denied' | 'signed-out'
   const [syncStatus, setSyncStatus] = useState(() => (tvMode || accountId ? 'checking' : 'signed-out'));
+  const [remoteVersion, setRemoteVersion] = useState(null);
   const [party, setParty] = useState([]);
   const [partyRefreshFailed, setPartyRefreshFailed] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -196,6 +198,7 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
     if (tvMode) return undefined;
     // Switching campaign or account starts from that pair's own last-known
     // state (or blank) -- never from what was on screen a moment ago.
+    setRemoteVersion(null);
     setState(loadDisplayState(campaignId, accountId));
     if (!accountId) {
       setSyncStatus('signed-out');
@@ -203,7 +206,10 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
     }
     setSyncStatus('checking');
     const unsubscribeLocal = subscribeDisplayState(campaignId, setState, accountId);
-    const unsubscribeRemote = subscribeRemoteDisplayState(campaignId, setState, { account: accountId, onStatus: setSyncStatus });
+    const unsubscribeRemote = subscribeRemoteDisplayState(campaignId, scene => {
+      setRemoteVersion({ accountId, syncId: scene.sync_id, updatedAt: scene.updated_at });
+      setState(scene);
+    }, { account: accountId, onStatus: setSyncStatus });
     return () => { unsubscribeLocal(); unsubscribeRemote(); };
   }, [campaignId, accountId, tvMode]);
 
@@ -258,7 +264,15 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
 
   const target = displayTargetFor(state, urlTarget);
   const showPrompt = presentPrompt && !fullscreen && !restricted;
-  useTvReceipt(tvCode, state, target, syncStatus === 'synced' && !showPrompt);
+  // Same-device broadcasts can arrive before a write succeeds. Only a
+  // matching remote revision may be confirmed to the GM.
+  const fromServer = tvMode || (remoteVersion?.accountId === accountId
+    && remoteVersion.syncId === state?.sync_id && remoteVersion.updatedAt === state?.updated_at);
+  const displayStatus = syncStatus === 'synced' && !fromServer ? 'local' : syncStatus;
+  useDisplayReceipt({
+    tvCode, campaignId, account: accountId, state, target,
+    visible: displayStatus === 'synced' && !showPrompt,
+  });
   const mode = state?.mode || 'blank';
   const payload = state?.payload || {};
   const partyMembers = useMemo(() => {
@@ -271,7 +285,7 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
     return (fromPayload.length ? fromPayload : party).filter(member => member?.name).slice(0, 10);
   }, [payload.party, party, mode]);
   const showPartySidebar = !restricted && !isTable(target) && !['combat', 'battle-start', 'group-check'].includes(mode) && partyMembers.length > 0;
-  const syncLabel = syncLabelFor(syncStatus, updatedLabel, mode);
+  const syncLabel = syncLabelFor(displayStatus, updatedLabel, mode);
 
   return (
     <main className="rqk-player-display" style={pageStyle(target)} data-testid="player-display-page" data-display-target={target} data-display-mode={mode}>
@@ -310,7 +324,7 @@ function DisplayScreen({ tvCode, routeCampaignId }) {
       </div>
       <footer className="rqk-player-display__footer" style={footerStyle(target)}>
         <span>{isTable(target) ? <Table2 size={13} /> : <Monitor size={13} />} {isTable(target) ? 'Map-first table display' : 'Cinematic player display'}</span>
-        <span data-testid="player-display-sync-status" data-sync-status={syncStatus}>{syncLabel} · {fullscreen ? 'F or Esc to exit fullscreen' : 'Press F for fullscreen'}</span>
+        <span data-testid="player-display-sync-status" data-sync-status={displayStatus}>{syncLabel} · {fullscreen ? 'F or Esc to exit fullscreen' : 'Press F for fullscreen'}</span>
       </footer>
     </main>
   );
@@ -792,6 +806,7 @@ function syncLabelFor(status, updatedLabel, mode) {
   if (status === 'offline') {
     return mode !== 'blank' && updatedLabel ? `Not synced · last known ${updatedLabel}` : 'Not synced · reconnecting';
   }
+  if (status === 'local') return 'Local view · awaiting sync';
   if (status === 'denied') return 'No access';
   if (status === 'signed-out') return 'Signed out';
   return 'Connecting…';

@@ -3,7 +3,6 @@ import apiClient from '@/lib/apiClient';
 import { isDisplaySnapshot, isNewerState, isOfflineResponse } from '@/lib/liveDisplayBus';
 
 const TV_POLL_MS = 2500;
-const RECEIPT_MS = 10000;
 
 function validSnapshot(data, previous) {
   const next = data?.state;
@@ -69,31 +68,4 @@ export function useTvDisplay(tvCode, onScene, setStatus) {
       window.removeEventListener('online', wake);
     };
   }, [tvCode, onScene, setStatus]);
-}
-
-/** Confirm a committed, unobstructed scene. A TV link has no signed-in
- * session or cache. Ordinary polling of the same scene needs no extra ACK. */
-export function useTvReceipt(tvCode, state, target, visible) {
-  const syncId = state?.sync_id;
-  const version = state?.updated_at;
-  useEffect(() => {
-    if (!tvCode || !visible || !syncId || !version) return undefined;
-    let pending = false;
-    const confirm = async () => {
-      if (pending || document.visibilityState === 'hidden') return;
-      pending = true;
-      try {
-        await apiClient.post('/tv/display-state/ack', {
-          code: tvCode, sync_id: syncId, updated_at: version, display_target: target,
-        });
-      } catch {
-        // Never blank the TV on a failed receipt. The GM sees no confirmation.
-      } finally {
-        pending = false;
-      }
-    };
-    confirm();
-    const timer = window.setInterval(confirm, RECEIPT_MS);
-    return () => window.clearInterval(timer);
-  }, [tvCode, visible, syncId, version, target]);
 }

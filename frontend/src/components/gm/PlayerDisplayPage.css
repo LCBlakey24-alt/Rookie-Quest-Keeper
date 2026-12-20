@@ -564,10 +564,10 @@
 
 /* A short landscape screen still needs to signal a lost connection. */
 @media (min-width: 800px) and (max-height: 620px) {
-  .rqk-player-display__footer:has([data-sync-status='offline']) {
+  .rqk-player-display__footer:has([data-sync-status='offline'], [data-sync-status='local']) {
     display: flex !important;
     justify-content: center !important;
     padding: 2px 8px !important;
   }
-  .rqk-player-display__footer:has([data-sync-status='offline']) > span:first-child { display: none; }
+  .rqk-player-display__footer:has([data-sync-status='offline'], [data-sync-status='local']) > span:first-child { display: none; }
 }
