@@ -5,7 +5,7 @@ import { campaignOwner } from './campaignOwner';
 const offlineCopy = response => Boolean(response?.rqkOffline || response?.headers?.['x-rqk-offline-cache'] === '1');
 const string = value => typeof value === 'string' && Boolean(value.trim());
 
-function validHandout(row, campaignId) {
+export function validHandout(row, campaignId) {
   return string(row?.id) && string(row.title) && (row.campaign_id == null || row.campaign_id === campaignId)
     && ['content', 'category', 'attachment_url', 'attachment_name', 'attachment_type', 'image_url', 'updated_at']
       .every(key => row[key] == null || typeof row[key] === 'string')

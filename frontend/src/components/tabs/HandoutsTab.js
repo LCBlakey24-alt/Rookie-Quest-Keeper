@@ -22,6 +22,8 @@ import { Input } from '@/components/ui/input';
 import RookFormFillPanel from '@/components/RookFormFillPanel';
 
 import GMHandoutAudience, { knownRecipients } from '@/components/gm/GMHandoutAudience';
+import { HandoutFileButton } from '@/components/gm/useHandoutAttachment';
+import { useHandoutEditor, HandoutEditStatus } from '@/components/gm/useHandoutEditor';
 import { useCampaignOwner } from '@/components/gm/campaignOwner';
 import { useGMHandouts, GMHandoutStatus } from '@/components/gm/useGMHandouts';
 
@@ -54,19 +56,6 @@ function categoryHelper(category) {
   return CATEGORY_OPTIONS.find(option => option.id === category)?.helper || '';
 }
 
-function emptyHandoutDraft() {
-  return {
-    title: '',
-    content: '',
-    category: 'lore',
-    image_url: '',
-    attachment_url: '',
-    attachment_type: '',
-    attachment_name: '',
-    allow_player_sharing: true,
-  };
-}
-
 function GMHandoutsTab(props) {
   const owner = useCampaignOwner();
   return <LiveHandouts key={JSON.stringify([owner, props.campaignId])} {...props} owner={owner} />;
@@ -74,11 +63,9 @@ function GMHandoutsTab(props) {
 
 function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
   const workspace = useGMHandouts(campaignId, owner);
-  const { handouts, setHandouts, loading, loadError } = workspace;
-  const [showCreate, setShowCreate] = useState(false);
-  const [draft, setDraft] = useState(emptyHandoutDraft());
-  const [editingId, setEditingId] = useState(null);
-  const [editDraft, setEditDraft] = useState(emptyHandoutDraft());
+  const { handouts, loading, loadError } = workspace;
+  const editor = useHandoutEditor(workspace);
+  const showCreate = editor.original && !editor.original.id;
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
 
@@ -101,60 +88,8 @@ function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
     return { total: handouts.length, lore, revealed, unread };
   }, [handouts]);
 
-  const create = async () => {
-    if (!draft.title.trim()) { toast.error('Title is required'); return; }
-    try {
-      const r = await apiClient.post(`/campaigns/${campaignId}/handouts`, draft);
-      setHandouts(prev => [r.data, ...prev]);
-      setDraft(emptyHandoutDraft());
-      setShowCreate(false);
-      toast.success(draft.category === 'lore' ? 'Lore entry created' : 'Entry created');
-    } catch {
-      toast.error('Could not create entry');
-    }
-  };
-
-  const startEditing = (handout) => {
-    setEditingId(handout.id);
-    setEditDraft({
-      title: handout.title || '',
-      content: handout.content || '',
-      category: handout.category || 'clue',
-      image_url: handout.image_url || '',
-      attachment_url: handout.attachment_url || handout.image_url || '',
-      attachment_type: handout.attachment_type || (handout.image_url ? 'image/upload' : ''),
-      attachment_name: handout.attachment_name || '',
-      allow_player_sharing: handout.allow_player_sharing !== false,
-    });
-  };
-
-  const cancelEditing = () => {
-    setEditingId(null);
-    setEditDraft(emptyHandoutDraft());
-  };
-
-  const saveEdit = async (handout) => {
-    if (!editDraft.title.trim()) { toast.error('Title is required'); return; }
-    try {
-      const r = await apiClient.put(`/campaigns/${campaignId}/handouts/${handout.id}`, editDraft);
-      setHandouts(prev => prev.map(item => item.id === handout.id ? { ...item, ...r.data } : item));
-      cancelEditing();
-      toast.success('Entry updated. Revealed copies will show as unread again.');
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not update entry');
-    }
-  };
-
-  const remove = async (id) => {
-    if (!window.confirm('Delete this entry?')) return;
-    try {
-      await apiClient.delete(`/campaigns/${campaignId}/handouts/${id}`);
-      setHandouts(prev => prev.filter(item => item.id !== id));
-      if (handoutId) onShowAll?.();
-      toast.success('Entry deleted');
-    } catch {
-      toast.error('Could not delete entry');
-    }
+  const remove = async handout => {
+    if (await editor.remove(handout) && handoutId) onShowAll?.();
   };
 
   if (loading || loadError) return <GMHandoutStatus workspace={workspace} />;
@@ -162,7 +97,7 @@ function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
   return (
     <section data-testid="gm-handouts-tab" style={shellStyle}>
       {handoutId ? (
-        <button type="button" onClick={onShowAll} style={{ ...secondaryButtonStyle, justifySelf: 'start' }}>
+        <button type="button" disabled={Boolean(editor.original)} onClick={onShowAll} style={{ ...secondaryButtonStyle, justifySelf: 'start' }}>
           <BookOpen size={16} aria-hidden="true" /> All handouts
         </button>
       ) : (
@@ -174,7 +109,7 @@ function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
               <h2 style={titleStyle}>Lore / Secrets / Handouts</h2>
               <p style={subtitleStyle}>Create player-facing information once, then tick who knows it. Lore entries revealed to players appear in their character sheet Lore tab.</p>
             </div>
-            <Button onClick={() => setShowCreate(prev => !prev)} style={primaryButtonStyle}>
+            <Button disabled={showCreate ? editor.saving : !editor.canOpen} onClick={showCreate ? editor.close : editor.openCreate} style={primaryButtonStyle}>
               {showCreate ? <X size={16} /> : <Plus size={16} />} {showCreate ? 'Close' : 'New Entry'}
             </Button>
           </header>
@@ -194,10 +129,7 @@ function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
           {showCreate && (
             <EntryForm
               title="New lore, secret, or handout"
-              draft={draft}
-              setDraft={setDraft}
-              onSave={create}
-              onCancel={() => setShowCreate(false)}
+              editor={editor}
               campaignId={campaignId}
             />
           )}
@@ -205,9 +137,9 @@ function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
           <section style={controlsStyle}>
             <div style={searchWrapStyle}>
               <Search size={17} style={searchIconStyle} />
-              <Input aria-label="Search handouts" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search title, content, category, file..." style={searchInputStyle} />
+              <Input disabled={Boolean(editor.original?.id)} aria-label="Search handouts" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search title, content, category, file..." style={searchInputStyle} />
             </div>
-            <select aria-label="Handout category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} style={selectStyle}>
+            <select disabled={Boolean(editor.original?.id)} aria-label="Handout category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} style={selectStyle}>
               <option value="all">All categories</option>
               {CATEGORY_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
@@ -215,6 +147,7 @@ function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
         </>
       )}
 
+      {!editor.original && <HandoutEditStatus editor={editor} />}
       <GMHandoutStatus workspace={workspace} shown={visibleHandouts.map(item => item.id)} />
       {handoutId && !visibleHandouts.length ? (
         <p role="status">This handout is unavailable. Open all handouts to choose another.</p>
@@ -223,7 +156,7 @@ function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
           <BookOpen size={42} />
           <h3>No entries yet</h3>
           <p>Create lore, secrets, clues, letters, maps, or item cards, then tick which players know them.</p>
-          <Button onClick={() => setShowCreate(true)} style={primaryButtonStyle}><Plus size={16} /> Create first entry</Button>
+          <Button disabled={!editor.canOpen} onClick={editor.openCreate} style={primaryButtonStyle}><Plus size={16} /> Create first entry</Button>
         </section>
       ) : visibleHandouts.length === 0 ? (
         <section style={emptyStateStyle}>
@@ -239,13 +172,8 @@ function LiveHandouts({ campaignId, handoutId, onShowAll, owner }) {
               handout={handout}
               focused={Boolean(handoutId)}
               workspace={workspace}
-              editing={editingId === handout.id}
-              editDraft={editDraft}
-              setEditDraft={setEditDraft}
-              onStartEdit={() => startEditing(handout)}
-              onCancelEdit={cancelEditing}
-              onSaveEdit={() => saveEdit(handout)}
-              onDelete={() => remove(handout.id)}
+              editor={editor}
+              onDelete={() => remove(handout)}
               campaignId={campaignId}
             />
           ))}
@@ -259,9 +187,10 @@ function Stat({ label, value }) {
   return <div style={statStyle}><strong>{value}</strong><span>{label}</span></div>;
 }
 
-function EntryForm({ title, draft, setDraft, onSave, onCancel, campaignId }) {
+function EntryForm({ title, editor, campaignId }) {
+  const { draft, setDraft, save: onSave, close: onCancel } = editor;
   return (
-    <section style={formPanelStyle}>
+    <fieldset style={formPanelStyle} disabled={editor.saving}>
       <h3 style={formTitleStyle}>{title}</h3>
       <p style={formHelpStyle}>Choose <strong>Lore</strong> when you want the information to appear in a player character's Lore tab after it is revealed.</p>
       <RookFormFillPanel
@@ -295,17 +224,21 @@ function EntryForm({ title, draft, setDraft, onSave, onCancel, campaignId }) {
         <span style={labelStyle}>Content</span>
         <textarea value={draft.content} onChange={(event) => setDraft(prev => ({ ...prev, content: event.target.value }))} placeholder="What does the player know?" style={textareaStyle} />
       </label>
-      <HandoutAttachmentPanel title="Attach file" helperText="Optional image, PDF, map sheet, item card, or audio note." value={draft} onChange={setDraft} />
+      <HandoutAttachmentPanel title="Attach file" helperText="Optional image, PDF, map sheet, item card, or audio note." value={draft} attachment={editor.attachment} />
       <HandoutSharingToggle value={draft.allow_player_sharing} onChange={(value) => setDraft(prev => ({ ...prev, allow_player_sharing: value }))} />
+      <HandoutEditStatus editor={editor} />
       <div style={formActionsStyle}>
         <Button onClick={onCancel} style={secondaryButtonStyle}>Cancel</Button>
-        <Button onClick={onSave} style={primaryButtonStyle}>Save Entry</Button>
+        <Button onClick={onSave} disabled={!editor.canSave} style={primaryButtonStyle}>
+          {editor.saving ? 'Saving…' : 'Save Entry'}
+        </Button>
       </div>
-    </section>
+    </fieldset>
   );
 }
 
-function GMEntryCard({ handout, focused, workspace, editing, editDraft, setEditDraft, onStartEdit, onCancelEdit, onSaveEdit, onDelete, campaignId }) {
+function GMEntryCard({ handout, focused, workspace, editor, onDelete, campaignId }) {
+  const editing = editor.original?.id === handout.id;
   const [expanded, setExpanded] = useState(false);
   const isLore = handout.category === 'lore';
   const revealedNames = knownRecipients(handout);
@@ -331,13 +264,13 @@ function GMEntryCard({ handout, focused, workspace, editing, editDraft, setEditD
           <p style={entryMetaStyle}>{revealedNames.length ? `Known by ${revealedNames.length} player(s)` : 'Not revealed yet'}{handout.unread_count ? ` • ${handout.unread_count} unread` : ''}</p>
         </div>
         <div style={entryActionsStyle}>
-          <button disabled={Boolean(workspace.pending)} onClick={onStartEdit} style={smallButtonStyle}><Edit3 size={13} /> Edit</button>
-          <button disabled={Boolean(workspace.pending)} onClick={onDelete} aria-label={`Delete handout: ${handout.title || 'untitled'}`} style={dangerButtonStyle}><Trash2 size={13} /></button>
+          <button disabled={!editor.canOpen} onClick={() => editor.openEdit(handout)} style={smallButtonStyle}><Edit3 size={13} /> Edit</button>
+          <button disabled={!editor.canOpen} onClick={onDelete} aria-label={`Delete handout: ${handout.title || 'untitled'}`} style={dangerButtonStyle}><Trash2 size={13} /></button>
         </div>
       </header>
 
       {editing && (
-        <EntryForm title="Edit entry" draft={editDraft} setDraft={setEditDraft} onSave={onSaveEdit} onCancel={onCancelEdit} campaignId={campaignId} />
+        <EntryForm title="Edit entry" editor={editor} campaignId={campaignId} />
       )}
 
       <GMHandoutAudience handout={handout} workspace={workspace} editing={editing} />
@@ -574,38 +507,16 @@ function HandoutSharingToggle({ value, onChange }) {
   );
 }
 
-function HandoutAttachmentPanel({ title, helperText, value, onChange }) {
-  const inputId = React.useId?.() || `handout-file-${Math.random().toString(36).slice(2)}`;
+function HandoutAttachmentPanel({ title, helperText, value, attachment }) {
   const attachmentUrl = getAttachmentUrl(value);
-
-  const handleFile = (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const allowed = file.type.startsWith('image/') || file.type === 'application/pdf' || file.type.startsWith('audio/');
-    if (!allowed) { toast.error('Upload an image, PDF, or audio file'); return; }
-    if (file.size > 12 * 1024 * 1024) { toast.error('File must be under 12MB'); return; }
-    const reader = new FileReader();
-    reader.onload = () => onChange(prev => ({
-      ...prev,
-      attachment_url: reader.result,
-      attachment_type: file.type,
-      attachment_name: file.name,
-      image_url: file.type.startsWith('image/') ? reader.result : '',
-    }));
-    reader.readAsDataURL(file);
-    event.target.value = '';
-  };
-
-  const clear = () => onChange(prev => ({ ...prev, attachment_url: '', attachment_type: '', attachment_name: '', image_url: '' }));
 
   return (
     <section style={attachmentPanelStyle}>
       <div style={attachmentHeaderStyle}>
         <div><h4>{title}</h4><p>{helperText}</p></div>
-        <label htmlFor={inputId} style={uploadLabelStyle}>Upload file</label>
-        <input id={inputId} type="file" accept="image/*,application/pdf,audio/*" onChange={handleFile} style={{ display: 'none' }} />
+        <HandoutFileButton attachment={attachment} style={uploadLabelStyle}>Upload file</HandoutFileButton>
       </div>
-      {attachmentUrl ? <div><AttachmentPreview handout={value} /><button type="button" onClick={clear} style={clearAttachmentStyle}>Clear attachment</button></div> : <div style={noAttachmentStyle}>No file attached yet</div>}
+      {attachmentUrl ? <div><AttachmentPreview handout={value} /><button type="button" onClick={attachment.clear} style={clearAttachmentStyle}>Clear attachment</button></div> : <div style={noAttachmentStyle}>No file attached yet</div>}
     </section>
   );
 }
@@ -649,10 +560,10 @@ const inputStyle = { width: '100%', minHeight: 44, background: rq.input, border:
 const searchInputStyle = { ...inputStyle, paddingLeft: 40 };
 const selectStyle = { ...inputStyle, appearance: 'auto' };
 const textareaStyle = { width: '100%', minHeight: 120, background: rq.input, border: `1px solid ${rq.lineStrong}`, color: rq.text, padding: 12, fontFamily: fontStack, lineHeight: 1.45, outline: 'none', resize: 'vertical', colorScheme: 'dark', borderRadius: 0 };
-const formPanelStyle = { display: 'grid', gap: 12, background: rq.card, border: `1px solid ${rq.line}`, borderLeft: `1px solid ${rq.accent}`, padding: 14 };
+const formPanelStyle = { margin: 0, minWidth: 0, gridTemplateColumns: 'minmax(0,1fr)', display: 'grid', gap: 12, background: rq.card, border: `1px solid ${rq.line}`, borderLeft: `1px solid ${rq.accent}`, padding: 14 };
 const formTitleStyle = { margin: 0, color: rq.text, fontSize: 18, fontWeight: 950 };
 const formHelpStyle = { margin: 0, color: rq.soft, fontSize: 13, lineHeight: 1.45 };
-const twoColumnStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 };
+const twoColumnStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 10 };
 const fieldStyle = { display: 'grid', gap: 6 };
 const labelStyle = { color: rq.muted, fontSize: 14, fontWeight: 950, textTransform: 'uppercase', letterSpacing: '0.08em' };
 const categoryHelpStyle = { margin: '-4px 0 0', color: rq.muted, fontSize: 12 };
@@ -674,11 +585,11 @@ const deliveryStatusStyle = { display: 'flex', gap: 6, flexWrap: 'wrap', padding
 const deliveryChipStyle = (read) => ({ color: read ? '#bbf7d0' : rq.soft, border: `1px solid ${read ? 'rgba(31,157,102,0.45)' : rq.lineStrong}`, background: read ? 'rgba(31,157,102,0.12)' : rq.bg, padding: '4px 8px', fontSize: 11 });
 const shareToggleStyle = { display: 'flex', gap: 8, alignItems: 'flex-start', padding: 10, border: `1px solid ${rq.lineStrong}`, background: rq.panel, color: rq.soft, fontSize: 12, lineHeight: 1.45 };
 const attachmentPanelStyle = { background: rq.panel, border: `1px solid ${rq.line}`, padding: 12 };
-const attachmentHeaderStyle = { display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start', marginBottom: 10 };
-const uploadLabelStyle = { color: rq.text, border: `1px solid ${rq.lineStrong}`, background: rq.bg, padding: '7px 10px', fontSize: 14, fontWeight: 900, cursor: 'pointer', whiteSpace: 'nowrap' };
+const attachmentHeaderStyle = { flexWrap: 'wrap', display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start', marginBottom: 10 };
+const uploadLabelStyle = { minHeight: 44, color: rq.text, border: `1px solid ${rq.lineStrong}`, background: rq.bg, padding: '7px 10px', fontSize: 14, fontWeight: 900, cursor: 'pointer', whiteSpace: 'nowrap' };
 const noAttachmentStyle = { color: rq.muted, border: `1px dashed ${rq.lineStrong}`, padding: 10, fontSize: 11 };
-const clearAttachmentStyle = { marginTop: 8, background: 'transparent', border: `1px solid rgba(208,0,0,0.55)`, color: rq.text, padding: '5px 9px', fontSize: 14, cursor: 'pointer' };
-const pdfPreviewStyle = (compact) => ({ marginTop: compact ? 8 : 0, border: `1px solid ${rq.line}`, padding: 10, background: rq.bg, display: 'grid', gap: 4, color: rq.text });
+const clearAttachmentStyle = { minHeight: 44, marginTop: 8, background: 'transparent', border: `1px solid rgba(208,0,0,0.55)`, color: rq.text, padding: '5px 9px', fontSize: 14, cursor: 'pointer' };
+const pdfPreviewStyle = (compact) => ({ overflowWrap: 'anywhere', gridTemplateColumns: 'minmax(0, 1fr)', marginTop: compact ? 8 : 0, border: `1px solid ${rq.line}`, padding: 10, background: rq.bg, display: 'grid', gap: 4, color: rq.text });
 const imagePreviewStyle = (compact) => compact ? { width: 96, height: 64, objectFit: 'cover', border: `1px solid ${rq.line}`, marginTop: 8, display: 'block' } : { width: '100%', maxHeight: 320, objectFit: 'contain', border: `1px solid ${rq.line}`, background: rq.bg, marginBottom: 8 };
 const playerPanelStyle = { display: 'flex', flexDirection: 'column', gap: 8, padding: 12, fontFamily: fontStack };
 const playerEmptyStyle = { padding: 16, color: rq.muted, textAlign: 'center', fontSize: 12, display: 'grid', justifyItems: 'center', gap: 6 };
