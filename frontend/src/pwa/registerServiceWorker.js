@@ -5,7 +5,7 @@ const OFFLINE_READY_EVENT = 'rqk:pwa-offline-ready';
 const INSTALL_AVAILABLE_EVENT = 'rqk:pwa-install-available';
 
 let pendingInstallPrompt = null;
-let refreshingForUpdate = false;
+let requestedUpdate = null;
 
 function dispatch(name, detail = {}) {
   try { window.dispatchEvent(new CustomEvent(name, { detail })); } catch {}
@@ -35,10 +35,20 @@ export async function promptInstall() {
   return result?.outcome === 'accepted';
 }
 
-export function applyWaitingServiceWorker() {
-  navigator.serviceWorker?.getRegistration?.().then(registration => {
-    registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
-  }).catch(() => {});
+export async function applyWaitingServiceWorker() {
+  try {
+    const service = navigator.serviceWorker;
+    const registration = await service?.getRegistration?.();
+    if (!registration?.waiting) return false;
+    // Only the tab where a user pressed Update should reload. Installation
+    // and other tabs taking control must leave the open form alone.
+    requestedUpdate = registration.waiting;
+    requestedUpdate.postMessage({ type: 'SKIP_WAITING' });
+    return true;
+  } catch {
+    requestedUpdate = null;
+    return false;
+  }
 }
 
 export function registerPwaServiceWorker() {
@@ -46,6 +56,9 @@ export function registerPwaServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
 
   const syncCurrentScope = () => {
+    // Notify the controlling worker immediately, before an in-flight
+    // read can use a previous account's media.
+    syncMediaCacheScope();
     navigator.serviceWorker.getRegistration().then(syncMediaCacheScope).catch(() => {});
   };
 
@@ -104,9 +117,10 @@ export function registerPwaServiceWorker() {
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     syncCurrentScope();
-    if (refreshingForUpdate) return;
-    refreshingForUpdate = true;
-    window.location.reload();
+    const worker = requestedUpdate;
+    requestedUpdate = null;
+    if (worker && worker === navigator.serviceWorker.controller) window.location.reload();
+    else dispatch(OFFLINE_READY_EVENT);
   });
 }
 

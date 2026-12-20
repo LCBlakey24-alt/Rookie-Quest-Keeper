@@ -18,6 +18,7 @@ function loadInstallDismissed() {
 
 export default function PwaLifecycleBanner() {
   const [online, setOnline] = useState(() => navigator.onLine);
+  const [updateFailed, setUpdateFailed] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [installReady, setInstallReady] = useState(() => Boolean(getPendingInstallPrompt()));
   const [dismissedInstall, setDismissedInstall] = useState(loadInstallDismissed);
@@ -27,7 +28,8 @@ export default function PwaLifecycleBanner() {
     const onOnline = () => { setOnline(true); setOfflineCacheActive(false); };
     const onOffline = () => setOnline(false);
     const onOfflineCacheHit = () => setOfflineCacheActive(true);
-    const onUpdate = () => setUpdateReady(true);
+    const onUpdate = () => { setUpdateReady(true); setUpdateFailed(false); };
+    const onActivated = () => { setUpdateReady(false); setUpdateFailed(false); };
     const onInstall = () => {
       setInstallReady(true);
       if (!loadInstallDismissed()) setDismissedInstall(false);
@@ -37,6 +39,7 @@ export default function PwaLifecycleBanner() {
     window.addEventListener('offline', onOffline);
     window.addEventListener('rqk:offline-cache-hit', onOfflineCacheHit);
     window.addEventListener(PWA_EVENTS.UPDATE_READY_EVENT, onUpdate);
+    window.addEventListener(PWA_EVENTS.OFFLINE_READY_EVENT, onActivated);
     window.addEventListener(PWA_EVENTS.INSTALL_AVAILABLE_EVENT, onInstall);
 
     return () => {
@@ -44,6 +47,7 @@ export default function PwaLifecycleBanner() {
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('rqk:offline-cache-hit', onOfflineCacheHit);
       window.removeEventListener(PWA_EVENTS.UPDATE_READY_EVENT, onUpdate);
+      window.removeEventListener(PWA_EVENTS.OFFLINE_READY_EVENT, onActivated);
       window.removeEventListener(PWA_EVENTS.INSTALL_AVAILABLE_EVENT, onInstall);
     };
   }, []);
@@ -71,9 +75,11 @@ export default function PwaLifecycleBanner() {
         <span className="rqk-pwa-banner__icon"><RefreshCw size={16} /></span>
         <span className="rqk-pwa-banner__copy">
           <strong>Update ready</strong>
-          <small>Restart Rookie with the newest version.</small>
+          <small>{updateFailed ? 'Save your work and reload to check for updates.' : 'Save your work before restarting this tab.'}</small>
         </span>
-        <button type="button" className="rqk-pwa-banner__action" onClick={applyWaitingServiceWorker}>Update</button>
+        <button type="button" className="rqk-pwa-banner__action" onClick={async () => {
+          if (!await applyWaitingServiceWorker()) setUpdateFailed(true);
+        }}>Update</button>
       </aside>
     );
   } else if (installReady && !dismissedInstall) {
