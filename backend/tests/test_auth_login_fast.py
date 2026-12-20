@@ -1,11 +1,12 @@
 import asyncio
 import importlib.util
 import os
+import secrets
 from pathlib import Path
 import sys
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import HTTPException
 
@@ -191,6 +192,87 @@ class GoogleLoginTests(unittest.TestCase):
         self.assertFalse(result['requires_username'])
         users.find_one.assert_awaited_once_with({'google_sub': 'google-sub-123'})
 
+    def try_link(self, claims, users):
+        with patch.object(login_routes, 'db', SimpleNamespace(users=users)), \
+             patch.object(login_routes, 'run_in_threadpool', AsyncMock(return_value=claims)), \
+             patch.object(login_routes, 'admin_flag', AsyncMock(return_value=False)), \
+             patch.object(login_routes, 'create_user_token', self.issued), \
+             patch.object(login_routes, 'GOOGLE_CLIENT_ID', 'test-client'):
+            request = login_routes.GoogleLoginRequest(credential=secrets.token_urlsafe(24))
+            return run(login_routes.login_google(request))
+
+    def test_link_checks_account_and_revisions_at_write_time(self):
+        self.issued = Mock(return_value=secrets.token_urlsafe(24))
+        existing = {
+            '_id': 'record', 'id': 'account', 'username': 'Table', 'email': self.claims['email'],
+            'token_version': 5, 'email_revision': 'revision',
+        }
+        users = SimpleNamespace(
+            find_one=AsyncMock(side_effect=[None, existing]),
+            update_one=AsyncMock(return_value=SimpleNamespace(acknowledged=True, matched_count=1)),
+        )
+        result = self.try_link(self.claims, users)
+        self.assertEqual(result['username'], existing['username'])
+        self.issued.assert_called_once_with(existing)
+        match, changes = users.update_one.await_args.args
+        self.assertEqual(match, {
+            '_id': existing['_id'], 'email': existing['email'],
+            'token_version': {'$eq': 5}, 'email_revision': {'$eq': 'revision'}, 'google_sub': {'$eq': None},
+        })
+        self.assertEqual(set(changes['$set']), {'google_sub', 'google_email', 'google_linked_at'})
+
+    def test_stale_or_unconfirmed_links_do_not_issue_sessions(self):
+        existing = {'_id': 'record', 'username': 'Table', 'email': self.claims['email']}
+        for outcome in (SimpleNamespace(acknowledged=True, matched_count=0), SimpleNamespace(acknowledged=False),
+                        login_routes.DuplicateKeyError('concurrent link')):
+            self.issued = Mock()
+            users = SimpleNamespace(
+                find_one=AsyncMock(side_effect=[None, existing]),
+                update_one=AsyncMock(side_effect=[outcome]),
+            )
+            with self.assertRaises(HTTPException) as conflict:
+                self.try_link(self.claims, users)
+            self.assertEqual(conflict.exception.status_code, 409)
+            self.issued.assert_not_called()
+            self.assertNotIn('google_sub', existing)
+
+    def test_invalid_identity_fields_do_not_read_accounts(self):
+        self.issued = Mock()
+        for patch_fields in [{'sub': 32}, {'email': []}, {'email': 'invalid'}, {'email_verified': 'true'},
+                             {'email_verified': False}]:
+            users = SimpleNamespace(find_one=AsyncMock())
+            with self.assertRaises(HTTPException) as denied:
+                self.try_link({**self.claims, **patch_fields}, users)
+            self.assertEqual(denied.exception.status_code, 401)
+            users.find_one.assert_not_awaited()
+        self.issued.assert_not_called()
+
+    def test_external_address_lacks_authority_or_is_already_linked(self):
+        self.issued = Mock()
+        for domain, linked in [(None, None), ('  ', None), (True, None), ('example.org', 'another')]:
+            existing = {'_id': 'record', 'username': 'Table', 'google_sub': linked}
+            users = SimpleNamespace(find_one=AsyncMock(side_effect=[None, existing]), update_one=AsyncMock())
+            with self.assertRaises(HTTPException) as denied:
+                self.try_link({**self.claims, 'email': 'member@example.org', 'hd': domain}, users)
+            self.assertEqual(denied.exception.status_code, 409)
+            users.update_one.assert_not_awaited()
+        self.issued.assert_not_called()
+
+    def test_provider_outage_and_invalid_identity_are_distinct_and_private(self):
+        from google.auth import exceptions
+        from google.oauth2 import id_token
+        for error, status in [(exceptions.TransportError, 503), (exceptions.GoogleAuthError, 401), (ValueError, 401)]:
+            private = secrets.token_urlsafe(24)
+            users = SimpleNamespace(find_one=AsyncMock())
+            with patch.object(login_routes, 'db', SimpleNamespace(users=users)), \
+                 patch.object(login_routes, 'GOOGLE_CLIENT_ID', 'test-client'), \
+                 patch.object(id_token, 'verify_oauth2_token', side_effect=error(private)):
+                with self.assertRaises(HTTPException) as denied:
+                    run(login_routes.login_google(login_routes.GoogleLoginRequest(credential=private)))
+            self.assertEqual(denied.exception.status_code, status)
+            self.assertFalse(private in denied.exception.detail)
+            users.find_one.assert_not_awaited()
+
     def test_first_google_login_requests_rookie_name(self):
         users = SimpleNamespace(find_one=AsyncMock(side_effect=[None, None]))
         threaded = AsyncMock(return_value=self.claims)
@@ -210,7 +292,7 @@ class GoogleLoginTests(unittest.TestCase):
     def test_first_google_login_creates_rookie_account_after_name_choice(self):
         users = SimpleNamespace(
             find_one=AsyncMock(side_effect=[None, None]),
-            insert_one=AsyncMock(),
+            insert_one=AsyncMock(return_value=SimpleNamespace(acknowledged=True)),
         )
         threaded = AsyncMock(side_effect=[self.claims, 'generated-password-hash'])
         available = AsyncMock(return_value=True)
@@ -238,6 +320,22 @@ class GoogleLoginTests(unittest.TestCase):
         self.assertEqual(inserted['email'], 'rqk.fixture.google.player@gmail.com')
         self.assertEqual(inserted['password_hash'], 'generated-password-hash')
         available.assert_awaited_once_with('TableRook')
+
+    def test_unconfirmed_new_account_does_not_report_a_successful_sign_in(self):
+        for result in (SimpleNamespace(acknowledged=False), login_routes.DuplicateKeyError('another creation')):
+            users = SimpleNamespace(find_one=AsyncMock(side_effect=[None, None]), insert_one=AsyncMock(side_effect=[result]))
+            with patch.object(login_routes, 'db', SimpleNamespace(users=users)), \
+                 patch.object(login_routes, 'GOOGLE_CLIENT_ID', 'test-client'), \
+                 patch.object(login_routes, 'username_is_available', AsyncMock(return_value=True)), \
+                 patch.object(login_routes, 'require_signups_enabled', AsyncMock()), \
+                 patch.object(login_routes, 'create_user_token') as issued, \
+                 patch.object(login_routes, 'run_in_threadpool', AsyncMock(side_effect=[self.claims, 'unused'])):
+                with self.assertRaises(HTTPException) as changed:
+                    run(login_routes.login_google(login_routes.GoogleLoginRequest(
+                        credential=secrets.token_urlsafe(24), username='Table', adult_self_attested=True,
+                    )))
+            self.assertEqual(changed.exception.status_code, 409)
+            issued.assert_not_called()
 
     def test_google_sign_up_rejects_taken_or_reserved_name_in_any_case(self):
         users = SimpleNamespace(
