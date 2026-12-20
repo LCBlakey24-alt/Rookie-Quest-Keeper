@@ -862,6 +862,50 @@ class HandoutAudienceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(caught.exception.status_code, 404)
         self.assertEqual(self.db.handouts.rows, [self.handout])
 
+    async def test_text_upload_intake_has_inline_content_and_no_separate_file(self):
+        # This is buildTextHandoutPayload from the GM Uploads screen.
+        data = {'title': 'Gate', 'content': 'Read the clue', 'category': 'lore',
+                'attachment_type': 'text/plain', 'attachment_name': 'Gate.txt'}
+        created = await handouts.create_handout('c1', data, 'gm')
+        self.assertEqual(created['content'], data['content'])
+        self.assertEqual(created['attachment_url'], '')
+        self.assertEqual(created['attachment_name'], 'Gate.txt')
+        self.assertEqual(created['shared_with'], [])
+        edit = {**data, 'title': 'Renamed', 'content': 'Read the second clue', 'attachment_url': '',
+                'image_url': '', 'expected_updated_at': created['updated_at']}
+        saved = await handouts.update_handout('c1', created['id'], edit, 'gm')
+        self.assertEqual(saved['content'], 'Read the second clue')
+        self.assertEqual(saved['attachment_name'], 'Gate.txt')
+        with self.assertRaises(HTTPException) as stale:
+            await handouts.update_handout('c1', created['id'], edit, 'gm')
+        self.assertEqual(stale.exception.status_code, 409)
+
+    async def test_inline_text_can_reopen_a_legacy_record_but_never_replace_a_file(self):
+        data = {'title': 'Renamed', 'content': 'Revised', 'attachment_type': 'text/plain',
+                'attachment_name': 'Letter.txt', 'attachment_url': '', 'image_url': ''}
+        self.db.handouts.rows[0].update(attachment_type='text/plain', attachment_name='Letter.txt')
+        saved = await handouts.update_handout('c1', 'letter', data, 'gm')
+        self.assertEqual(saved['title'], 'Renamed')
+        self.assertEqual(self.db.player_handouts.rows[0]['content'], 'Revised')
+        for field in ('attachment_url', 'image_url'):
+            self.db.handouts.rows[0].update({field: 'fixture-file'})
+            before = copy.deepcopy(self.db.handouts.rows[0])
+            with self.assertRaises(HTTPException) as invalid:
+                await handouts.update_handout('c1', 'letter', {**data, 'content': 'Other'}, 'gm')
+            self.assertEqual(invalid.exception.status_code, 422)
+            self.assertEqual(self.db.handouts.rows[0], before)
+            self.assertEqual(self.db.player_handouts.rows[0]['content'], 'Revised')
+            self.db.handouts.rows[0][field] = ''
+
+    async def test_missing_file_is_not_inline_text_by_default(self):
+        data = {'title': 'Map', 'content': 'Text', 'attachment_type': 'text/plain', 'attachment_name': 'Map.txt'}
+        for patch in ({'attachment_type': 'application/pdf'}, {'attachment_name': 'map.pdf'},
+                      {'attachment_name': ''}, {'attachment_type': ''}):
+            with self.assertRaises(HTTPException) as invalid:
+                await handouts.create_handout('c1', {**data, **patch}, 'gm')
+            self.assertEqual(invalid.exception.status_code, 422)
+        self.assertEqual(len(self.db.handouts.rows), 1)
+
     async def test_a_partial_file_selection_cannot_clear_or_relabel_the_saved_file(self):
         self.db.handouts.rows[0].update(attachment_url='fixture-map', attachment_name='map.pdf')
         for partial in [{'attachment_name': 'letter.pdf'}, {'attachment_url': '', 'attachment_type': 'application/pdf'}]:
