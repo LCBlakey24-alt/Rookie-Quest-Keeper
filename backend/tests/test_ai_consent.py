@@ -94,11 +94,13 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.users = _Users([
             {'username': 'alice', '_id': 'record-a', 'token_version': 2},
-            {'username': 'bob'},
-            {'username': 'keeper-admin'},
+            {'username': 'bob', '_id': 'record-b'},
+            {'username': 'keeper-admin', '_id': 'record-admin'},
         ])
         self.account = auth_utils.SessionAccount('alice', 'account-a', None, True, 'record-a', 2)
         self.response = Response()
+        self.scope = auth_utils.get_rook_user(self.account)
+        await anext(self.scope)
         self.usage = _Usage()
         self.fake_db = SimpleNamespace(users=self.users, ai_usage=self.usage)
 
@@ -117,6 +119,7 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
         auth_utils.AI_MONTHLY_LIMIT = 0
 
     async def asyncTearDown(self):
+        await self.scope.aclose()
         auth_utils.db = self.originals['utils_db']
         auth_routes.db = self.originals['routes_db']
         auth_utils.AI_CONSENT_POLICY_VERSION = self.originals['utils_policy']
@@ -138,9 +141,10 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
 
         auth_utils.is_admin = _is_admin
         auth_utils.AI_MONTHLY_LIMIT = 10
-
-        with self.assertRaises(HTTPException) as caught:
-            await auth_utils.check_ai_access('keeper-admin')
+        admin = auth_utils.SessionAccount('keeper-admin', 'id-admin', None, True, 'record-admin')
+        async for username in auth_utils.get_rook_user(admin):
+            with self.assertRaises(HTTPException) as caught:
+                await auth_utils.check_ai_access(username)
 
         self.assertEqual(caught.exception.detail['code'], 'rook_ai_consent_required')
         self.assertEqual(self.usage.calls, [])
@@ -153,7 +157,7 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
         }
 
         self.assertTrue(await auth_utils.check_ai_access('alice'))
-        status = await auth_utils.get_ai_consent_status('alice')
+        status = await auth_utils.get_ai_consent_status(self.account)
         self.assertTrue(status['granted'])
         self.assertTrue(status['required'])
 
@@ -164,7 +168,7 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
             'updated_at': '2026-01-01T00:00:00+00:00',
         }
 
-        status = await auth_utils.get_ai_consent_status('alice')
+        status = await auth_utils.get_ai_consent_status(self.account)
 
         self.assertFalse(status['granted'])
         self.assertIsNone(status['updated_at'])
@@ -172,7 +176,7 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
             await auth_utils.check_ai_access('alice')
 
     async def test_missing_choice_is_always_denied_even_without_a_quota(self):
-        status = await auth_utils.get_ai_consent_status('alice')
+        status = await auth_utils.get_ai_consent_status(self.account)
         self.assertTrue(status['required'])
         self.assertFalse(status['granted'])
         with self.assertRaises(HTTPException) as denied:
@@ -186,7 +190,7 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
                       for value in ('false', 'true', 1, -1, [], {}, [True], None))):
             with self.subTest(record=raw):
                 self.users.documents['alice']['rook_ai_consent'] = raw
-                status = await auth_utils.get_ai_consent_status('alice')
+                status = await auth_utils.get_ai_consent_status(self.account)
                 self.assertFalse(status['granted'])
                 with self.assertRaises(HTTPException) as denied:
                     await auth_utils.check_ai_access('alice')
@@ -195,8 +199,11 @@ class RookAiConsentTests(unittest.IsolatedAsyncioTestCase):
     async def test_revocation_and_account_isolation_apply_to_the_next_attempt(self):
         await auth_routes.update_rook_ai_consent(RookAiConsentUpdate(granted=True), self.response, self.account)
         self.assertTrue(await auth_utils.check_ai_access('alice'))
-        with self.assertRaises(HTTPException):
-            await auth_utils.check_ai_access('bob')
+        bob = auth_utils.SessionAccount('bob', 'id-bob', None, True, 'record-b')
+        async for username in auth_utils.get_rook_user(bob):
+            with self.assertRaises(HTTPException) as denied:
+                await auth_utils.check_ai_access(username)
+            self.assertEqual(denied.exception.status_code, 403)
         await auth_routes.update_rook_ai_consent(RookAiConsentUpdate(granted=False), self.response, self.account)
         with self.assertRaises(HTTPException):
             await auth_utils.check_ai_access('alice')

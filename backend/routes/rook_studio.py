@@ -26,7 +26,7 @@ from models import (
     CombatScenario,
     CombatScenarioCreate,
 )
-from utils.auth import check_ai_access, get_current_user, record_ai_usage, verify_campaign_ownership
+from utils.auth import check_ai_access, get_current_user, get_rook_user, record_ai_usage, verify_campaign_ownership
 from utils.helpers import get_campaign_context
 from utils.llm_provider import LlmChat, UserMessage, get_llm_api_key
 from utils.rook_brain import rook_brain_fragment
@@ -243,7 +243,7 @@ def _save_quest_document(campaign_id: str, username: str, data: Dict[str, Any]) 
 
 
 @router.post("/rook/draft")
-async def create_rook_draft(request: Dict[str, Any], username: str = Depends(get_current_user)):
+async def create_rook_draft(request: Dict[str, Any], username: str = Depends(get_rook_user)):
     campaign_id = str(request.get("campaign_id") or "").strip()
     entity_type = str(request.get("entity_type") or "").strip().lower()
     prompt = str(request.get("prompt") or "").strip()

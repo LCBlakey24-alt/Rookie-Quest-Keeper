@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from config import db, logger
 from models import CustomCreature, God, Location, UnseenServantRequest, UnseenServantResponse
-from utils.auth import check_ai_access, get_current_user, record_ai_usage
+from utils.auth import check_ai_access, get_rook_user, record_ai_usage
 from utils.helpers import get_campaign_context
 from utils.llm_provider import LlmChat, UserMessage, get_llm_api_key
 from utils.rook_brain import rook_generate_fragment
@@ -303,7 +303,7 @@ async def persist_generated_entity(
 
 
 @router.post('/rook/generate', response_model=UnseenServantResponse)
-async def rook_generate(request: UnseenServantRequest, username: str = Depends(get_current_user)):
+async def rook_generate(request: UnseenServantRequest, username: str = Depends(get_rook_user)):
     """Generate and save GM-owned campaign content through the shared Rook brain."""
     can_use_ai = await check_ai_access(username, 'ai')
     if not can_use_ai:

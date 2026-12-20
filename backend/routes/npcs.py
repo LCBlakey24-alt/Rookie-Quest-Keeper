@@ -1,7 +1,7 @@
 """NPC routes: CRUD, AI generation, relationship web."""
 from fastapi import APIRouter, HTTPException, Depends, status
 from config import db, logger
-from utils.auth import get_current_user, verify_campaign_ownership, check_ai_access, record_ai_usage
+from utils.auth import get_current_user, get_rook_user, verify_campaign_ownership, check_ai_access, record_ai_usage
 from utils.helpers import get_campaign_context
 from utils.resilient_records import serialise_records
 from models import (
@@ -93,7 +93,7 @@ async def delete_npc(campaign_id: str, npc_id: str, username: str = Depends(get_
     return {'message': 'NPC deleted successfully'}
 
 @router.post("/campaigns/{campaign_id}/npcs/generate")
-async def generate_npc_with_stats(campaign_id: str, request: GenerateNPCRequest, username: str = Depends(get_current_user)):
+async def generate_npc_with_stats(campaign_id: str, request: GenerateNPCRequest, username: str = Depends(get_rook_user)):
     """AI-generate a full NPC with stat block, class-appropriate abilities, attacks, and spells."""
     await verify_campaign_ownership(campaign_id, username)
     

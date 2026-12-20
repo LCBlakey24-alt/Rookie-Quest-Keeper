@@ -13,7 +13,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from models import RookFormFillRequest, RookFormFillResponse
-from utils.auth import check_ai_access, get_current_user, record_ai_usage, verify_campaign_membership
+from utils.auth import check_ai_access, get_rook_user, record_ai_usage, verify_campaign_membership
 from utils.helpers import get_campaign_context
 from utils.llm_provider import LlmChat, UserMessage, get_llm_api_key
 from utils.player_views import player_campaign_summary
@@ -164,7 +164,7 @@ def remove_legacy_rook_form_fill_route(legacy_router) -> int:
 
 
 @router.post('/rook/form-fill', response_model=RookFormFillResponse)
-async def rook_form_fill(request: RookFormFillRequest, username: str = Depends(get_current_user)):
+async def rook_form_fill(request: RookFormFillRequest, username: str = Depends(get_rook_user)):
     """Return reviewable, field-scoped ROOK suggestions without auto-saving content."""
     can_use_ai = await check_ai_access(username, 'ai')
     if not can_use_ai:

@@ -14,7 +14,7 @@ Each template document carries:
 """
 from fastapi import APIRouter, HTTPException, Depends, status
 from config import db, logger
-from utils.auth import check_ai_access, get_current_user, record_ai_usage
+from utils.auth import check_ai_access, get_current_user, get_rook_user, record_ai_usage
 from models import TemplateMatchRequest
 from typing import Optional, List, Dict, Any
 from utils.llm_provider import LlmChat, UserMessage, get_llm_api_key
@@ -325,7 +325,7 @@ async def get_character_template(
 @router.post("/character-templates/ai-match")
 async def ai_match_template(
     request: TemplateMatchRequest,
-    username: str = Depends(get_current_user)
+    username: str = Depends(get_rook_user)
 ):
     """Match a playstyle description to the closest premade template. Falls back to tag scoring if AI unavailable."""
     description = (request.description or "").lower().strip()

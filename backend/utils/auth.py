@@ -1,9 +1,10 @@
 """Authentication and access utilities."""
+from contextvars import ContextVar
 import re
 import jwt
 import bcrypt
 from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, NamedTuple, Optional
+from typing import Any, AsyncIterator, Dict, NamedTuple, Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from config import (
@@ -260,9 +261,23 @@ def ai_consent_owner(account: SessionAccount) -> Dict[str, Any]:
     }
 
 
-async def get_ai_consent_status(username: str) -> Dict[str, Any]:
+# The chat wrapper and direct file scanner must be able to check the same
+# verified account after the route has finished preparing its input. Keep the
+# identity local to this request. Never accept it from a prompt or provider.
+_rook_account: ContextVar[Optional[SessionAccount]] = ContextVar('rook_account', default=None)
+
+
+async def get_rook_user(account: SessionAccount = Depends(get_session_account)) -> AsyncIterator[str]:
+    scope = _rook_account.set(account)
+    try:
+        yield account.username
+    finally:
+        _rook_account.reset(scope)
+
+
+async def get_ai_consent_status(account: SessionAccount) -> Dict[str, Any]:
     user = await db.users.find_one(
-        {'username': username},
+        ai_consent_owner(account),
         {'_id': 0, 'rook_ai_consent': 1},
     )
     return ai_consent_status(user)
@@ -285,9 +300,12 @@ def ai_consent_status(user: Optional[dict]) -> Dict[str, Any]:
     }
 
 
-async def require_ai_consent(username: str) -> None:
-    """Refuse provider access without an explicit, current account choice."""
-    consent = await get_ai_consent_status(username)
+async def require_ai_consent(username: Optional[str] = None) -> None:
+    """Check both at admission and immediately before a provider call."""
+    account = _rook_account.get()
+    if account is None or (username is not None and username != account.username):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account unavailable")
+    consent = await get_ai_consent_status(account)
     if consent['granted']:
         return
     raise HTTPException(
