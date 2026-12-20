@@ -91,7 +91,7 @@ async def ai_generate_with_rules(request: Dict[str, Any], username: str = Depend
     prompt_type = request.get('type')
     context = request.get('context', '')
     
-    if not campaign_id:
+    if not isinstance(campaign_id, str) or not campaign_id.strip():
         raise HTTPException(status_code=400, detail="campaign_id is required")
 
     # Was an unauthenticated lookup: any signed-in user could pass any
@@ -112,7 +112,7 @@ async def ai_generate_with_rules(request: Dict[str, Any], username: str = Depend
             detail="Monthly AI limit reached. Please try again next month.",
         )
 
-    rule_system = await get_campaign_rule_system(campaign_id)
+    rule_system = await get_campaign_rule_system(campaign, username)
     system_name = campaign.get('system', 'Fantasy d20')
     
     # Build context from uploaded content in the rule system

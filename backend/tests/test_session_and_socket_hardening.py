@@ -548,12 +548,12 @@ def test_token_of_deleted_account_cannot_report_a_successful_reset():
 
 
 def test_rule_system_lookup_treats_the_name_as_text():
-    campaigns = SimpleNamespace(find_one=AsyncMock(return_value={'id': 'c1', 'system': 'D&D (5e)+'}))
+    campaign = {'id': 'c1', 'system': 'D&D (5e)+'}
     systems = SimpleNamespace(find_one=AsyncMock(return_value=None))
-    with patch.object(auth_utils, 'db', SimpleNamespace(campaigns=campaigns, rule_systems=systems)):
-        run(auth_utils.get_campaign_rule_system('c1'))
+    with patch.object(auth_utils, 'db', SimpleNamespace(rule_systems=systems)):
+        run(auth_utils.get_campaign_rule_system(campaign, 'player'))
     first_query = systems.find_one.await_args_list[0].args[0]
-    assert first_query['name']['$regex'] == r'D\&D\ \(5e\)\+'
+    assert first_query['name']['$regex'] == r'^D\&D\ \(5e\)\+$'
 
 
 def test_ai_routes_do_not_echo_exception_text():

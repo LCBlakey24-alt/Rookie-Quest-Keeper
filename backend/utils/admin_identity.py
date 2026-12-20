@@ -47,8 +47,13 @@ async def username_is_available(username: str) -> bool:
     """False when the name is reserved or already used in any letter case."""
     if is_reserved_username(username):
         return False
-    existing = await db.users.find_one(case_insensitive_username_query(username), {'_id': 1})
-    return existing is None
+    query = case_insensitive_username_query(username)
+    if await db.users.find_one(query, {'_id': 1}) is not None:
+        return False
+    # Legacy personal rule systems are owned by handle and can outlive
+    # users. Never assign that handle (or a case variant) to a new person.
+    retained = await db.rule_systems.find_one({'owner_id': query['username']}, {'_id': 1})
+    return retained is None
 
 
 async def is_admin_username(username: Optional[str]) -> bool:

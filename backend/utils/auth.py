@@ -11,6 +11,7 @@ from config import (
     AI_MONTHLY_LIMIT, AI_CONSENT_POLICY_VERSION,
 )
 from utils.admin_identity import is_admin_username
+from utils.rule_visibility import public_rule_systems, unique_rule_id
 from utils.character_campaign_link import ACTIVE_LINK_STATUSES
 from utils.child_access import ACCOUNT_TYPE_CLAIM, ACCOUNT_TYPE_FIELD, ADULT_ACCOUNT_TYPE
 
@@ -311,16 +312,25 @@ async def record_ai_usage(username: str):
     })
 
 
-async def get_campaign_rule_system(campaign_id: str) -> Dict[str, Any]:
-    """Get the rule system for a campaign."""
-    campaign = await db.campaigns.find_one({'id': campaign_id}, {'_id': 0})
-    if not campaign:
+async def get_campaign_rule_system(campaign: dict, username: str) -> Optional[Dict[str, Any]]:
+    """Resolve a checked campaign's rules without reading a different GM's uploads."""
+    label = campaign.get('system', 'Fantasy d20')
+    if not isinstance(label, str) or not label.strip():
         return None
-    system_name = campaign.get('system', 'Fantasy d20')
-    # The campaign's system name is user text: escape it so it is matched
-    # literally rather than run as a regular expression.
-    system = await db.rule_systems.find_one({'name': {'$regex': re.escape(str(system_name)), '$options': 'i'}}, {'_id': 0})
-    if not system:
-        short_code = re.escape(str(system_name).replace(' ', '_').lower())
-        system = await db.rule_systems.find_one({'short_code': {'$regex': short_code, '$options': 'i'}}, {'_id': 0})
-    return system
+
+    # A player knowing the campaign's system label is not permission to read
+    # the GM's uploads. Match whole labels, even when two systems share a prefix.
+    scopes = [public_rule_systems()]
+    if username and campaign.get('dm_user_id') == username:
+        scopes.insert(0, {'owner_id': username})
+
+    label = label.strip()
+    for scope in scopes:
+        for field, value in (('name', label), ('short_code', label.replace(' ', '_'))):
+            system = await db.rule_systems.find_one(
+                {**scope, field: {'$regex': '^' + re.escape(value) + '$', '$options': 'i'}},
+                {'_id': 0, 'id': 1},
+            )
+            if system and isinstance(system.get('id'), str) and system['id'].strip():
+                return system if await unique_rule_id(db.rule_systems, system['id']) else None
+    return None
