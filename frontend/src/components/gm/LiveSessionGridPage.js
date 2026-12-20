@@ -15,6 +15,7 @@ import { generateCombatReadyNpc } from '@/lib/npcStatBlockFactory';
 import LiveSessionGridMode from '@/components/gm/LiveSessionGridMode';
 import { useCampaignOwner } from './campaignOwner';
 import { useNoteSharing } from './NoteSharing';
+import useNoteDraft from './useNoteDraft';
 import { campaignCreationRoute, campaignModeRoute } from '@/components/gm/dashboard/campaignModeNavigation';
 import './LiveSessionGridPage.css';
 import LiveStoryFocusPanel from '@/components/gm/LiveStoryFocusPanel';
@@ -83,13 +84,13 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
   }, []);
   const [sessionNotes, setSessionNotes] = useState([]);
   const [loadErrors, setLoadErrors] = useState([]);
-  const [quickNote, setQuickNote] = useState('');
-  const [processingNote, setProcessingNote] = useState(false);
   const [selectedScenario, setSelectedScenario] = useState(null);
   const [loading, setLoading] = useState(true);
   const [accessDenied, setAccessDenied] = useState(false);
   const [offline, setOffline] = useState(false);
   const latestRead = useRef(0);
+  const composer = useNoteDraft(campaignId, owner, setSessionNotes, !accessDenied);
+  const notesRevision = composer.revision;
   const [generatedName, setGeneratedName] = useState(null);
   const [nameRace, setNameRace] = useState('human');
   const [nameGender, setNameGender] = useState('any');
@@ -111,6 +112,7 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
 
   const fetchAllData = useCallback(async () => {
     const request = ++latestRead.current;
+    const notesAtRead = notesRevision.current;
     const conditionsVersion = conditionsRequest.current;
     try {
       const result = await loadLiveSessionSections(apiClient, campaignId);
@@ -136,13 +138,13 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
           weather: seasonal ? forecast?.current_weather : scene?.weather,
         });
       }
-      if (sections.notes.ok) setSessionNotes(sections.notes.data.slice(0, 30));
+      if (sections.notes.ok && notesAtRead === notesRevision.current) setSessionNotes(sections.notes.data.slice(0, 30));
     } catch {
       if (request === latestRead.current) setLoadErrors([{ key: 'campaign', label: 'campaign' }]);
     } finally {
       if (request === latestRead.current) setLoading(false);
     }
-  }, [campaignId]);
+  }, [campaignId, notesRevision]);
 
   useEffect(() => {
     fetchAllData();
@@ -182,44 +184,10 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
     }
   };
 
-  /**
-   * Saving a note saves the note. That is all it does.
-   *
-   * This used to call the world-sync endpoint straight afterwards, which
-   * applied whatever the deterministic parser inferred: writing "Rina died"
-   * into the live log set a real player character's hit points to zero,
-   * marked them dead and rewrote their notes, and a note about an NPC
-   * travelling created a campaign location. None of it was reviewed. Rook and
-   * detection suggest; the GM decides.
-   *
-   * The endpoint still exists and now previews instead of applying, so a
-   * reviewed suggest-and-approve flow can be built on it. Until that UI
-   * exists nothing here calls it, because an unreviewed write is worse than
-   * no suggestion.
-   */
-  const handleSubmitNote = async () => {
-    if (!quickNote.trim()) return;
-    setProcessingNote(true);
-    const noteContent = quickNote.trim();
-    try {
-      const noteRes = await apiClient.post(`/campaigns/${campaignId}/ingame-notes`, { content: noteContent });
-      setSessionNotes(prev => [{ ...noteRes.data, content: noteContent }, ...prev]);
-      setQuickNote('');
-      toast.success('Note saved', {
-        description: 'Campaign records are unchanged. Update characters, NPCs or locations yourself when you are ready.',
-      });
-    } catch (error) {
-      // The note itself failed, so say that rather than blaming a sync step
-      // that no longer runs.
-      toast.error(error?.response?.data?.detail || 'Could not save that note. Your text has been kept.');
-    } finally {
-      setProcessingNote(false);
-    }
-  };
-
-  const addLiveResultToNotes = (text) => {
-    setSessionNotes(prev => [{ id: Date.now().toString(), content: text, created_at: new Date().toISOString() }, ...prev]);
-    toast.success('Added to live notes', { description: 'Open Notes to edit or save it into the campaign log.' });
+  const addLiveResultToNotes = (text, openNotes) => {
+    if (!text?.trim() || !openNotes) return;
+    composer.setDraft(previous => previous.trim() ? `${previous}\n${text}` : text);
+    openNotes();
   };
 
   const launchCombat = (scenario) => navigate(`/combat/${campaignId}`, { state: { scenario, campaignName: campaign?.name } });
@@ -289,7 +257,7 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
     fetchAllData();
   };
 
-  const renderTool = (toolId, { openEncounterReview, handoutId, onShowAllHandouts } = {}) => {
+  const renderTool = (toolId, { openNotes, openEncounterReview, handoutId, onShowAllHandouts } = {}) => {
     const lazyTool = (content) => (
       <Suspense fallback={<div style={toolLoadingStyle}><HexLoader size="sm" label="Loading tool…" /></div>}>
         {content}
@@ -299,7 +267,8 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
     switch (toolId) {
       case 'combat': return lazyTool(<CombatTab theme={theme} campaignId={campaignId} scenarios={scenarios} selectedScenario={selectedScenario} setSelectedScenario={setSelectedScenario} launchCombat={launchCombat} quickStartCombat={quickStartCombat} players={players} setShowQuickCombat={() => {}} onScenarioSaved={updated => setScenarios(prev => prev.map(item => item.id === updated.id ? updated : item))} />);
       case 'party': return lazyTool(<PartyTab theme={theme} players={players} />);
-      case 'notes': return lazyTool(<NotesTab theme={theme} sharing={sharing} campaignId={campaignId} quickNote={quickNote} setQuickNote={setQuickNote} processingNote={processingNote} handleSubmitNote={handleSubmitNote} sessionNotes={sessionNotes} setSessionNotes={setSessionNotes} />);
+      case 'notes': return lazyTool(<NotesTab theme={theme} sharing={sharing} campaignId={campaignId} composer={composer} sessionNotes={sessionNotes}
+        notesUnavailable={loadErrors.some(item => item.key === 'notes')} />);
       case 'handouts': return lazyTool(<GMHandoutsTab campaignId={campaignId} handoutId={handoutId} onShowAll={onShowAllHandouts} />);
       case 'player-display': return lazyTool(<LivePlayerDisplayControls campaignId={campaignId} campaignName={campaign?.name || 'Campaign'} />);
       case 'maps': return lazyTool(<MapsTab campaignId={campaignId} />);
@@ -308,7 +277,7 @@ function LiveSession({ campaignId, owner, Frame, retry }) {
       case 'location': return lazyTool(<PartyLocationTracker campaignId={campaignId} />);
       case 'environment': return lazyTool(<EnvironmentControl key={campaignId} campaignId={campaignId} onSceneConfirmed={showConfirmedScene} />);
       case 'reference-hub': return lazyTool(<UnifiedReferenceCenter campaignId={campaignId} onRollDamage={rollQuickDice} isCompact={false} />);
-      case 'tables': return lazyTool(<LiveRollTablesPanel campaignId={campaignId} onSaveAsNote={addLiveResultToNotes} />);
+      case 'tables': return lazyTool(<LiveRollTablesPanel campaignId={campaignId} onSaveAsNote={text => addLiveResultToNotes(text, openNotes)} />);
       case 'loot': return lazyTool(<LootGenerator />);
       case 'story': return lazyTool(<StoryArcTracker theme={theme} campaignId={campaignId} />);
       case 'planner': return lazyTool(<AISessionPlanner theme={theme} campaignId={campaignId} />);

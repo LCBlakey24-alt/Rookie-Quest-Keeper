@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, FileText, RefreshCw, Send, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
+import { campaignOwner, useCampaignOwner } from './campaignOwner';
+import useNoteDraft from './useNoteDraft';
 import { MENTION_KINDS, buildMentionIndex, splitMentions } from '@/lib/mentions';
 import { requestPrepFocus } from '@/lib/prepFocus';
 import MentionTextarea from '@/components/gm/MentionTextarea';
@@ -14,28 +16,59 @@ const rq = {
 };
 const fontStack = 'var(--rq-body-font, Manrope, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)';
 
-export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
+export default function GMNotesWorkspace(props) {
+  const owner = useCampaignOwner();
+  return <CampaignNotes key={JSON.stringify([owner, props.campaignId])} {...props} owner={owner} />;
+}
+
+function CampaignNotes({ campaignId, owner, onOpenTab }) {
   const [notes, setNotes] = useState([]);
-  const [draft, setDraft] = useState('');
-  const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [denied, setDenied] = useState(false);
   const [applyingId, setApplyingId] = useState('');
+  const [removing, setRemoving] = useState('');
+  const { draft, setDraft, saveNote, saving, suggestions, setSuggestions, error, revision } =
+    useNoteDraft(campaignId, owner, setNotes, !denied);
+  const request = useRef(0);
+  const deleting = useRef(false);
+  const mounted = useRef(false);
 
   const load = useCallback(async () => {
     if (!campaignId) return;
+    const read = ++request.current;
+    const before = revision.current;
+    const current = () => read === request.current && owner === campaignOwner();
     setLoading(true);
+    setLoadError('');
     try {
-      const response = await apiClient.get(`/campaigns/${campaignId}/ingame-notes`);
-      setNotes(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not load notes');
+      const response = await apiClient.get(`/campaigns/${campaignId}/ingame-notes`, { rqkExpectedAuthScope: owner.toLowerCase() });
+      if (!current()) return;
+      const records = response.data;
+      if (!Array.isArray(records) || !records.every(note => typeof note?.id === 'string' && note.id.trim()
+        && typeof note.content === 'string' && (!note.campaign_id || note.campaign_id === campaignId))) {
+        throw new Error('Invalid campaign notes');
+      }
+      if (before === revision.current) setNotes(records);
+      setLoadError(response.rqkOffline ? 'Offline. Showing previously saved notes.' : '');
+      setDenied(false);
+    } catch (failure) {
+      if (!current()) return;
+      if ([401, 403, 404].includes(failure?.response?.status)) {
+        setNotes([]);
+        setDenied(true);
+      }
+      setLoadError('Could not load campaign notes. Refresh to try again.');
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [campaignId]);
+  }, [campaignId, owner, revision]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    mounted.current = true;
+    load();
+    return () => { mounted.current = false; request.current += 1; };
+  }, [load]);
 
   // NPCs, places and quests for @mentions. A section that fails to load just
   // has no suggestions; notes still work.
@@ -76,32 +109,6 @@ export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
     );
   });
 
-  const checkSuggestions = async content => {
-    try {
-      const response = await apiClient.post(`/campaigns/${campaignId}/live-state/suggestions`, { content });
-      setSuggestions(Array.isArray(response.data?.suggestions) ? response.data.suggestions : []);
-    } catch {
-      setSuggestions([]);
-    }
-  };
-
-  const saveNote = async () => {
-    const content = draft.trim();
-    if (!content || saving) return;
-    setSaving(true);
-    try {
-      const response = await apiClient.post(`/campaigns/${campaignId}/ingame-notes`, { content });
-      setNotes(prev => [{ ...response.data, content }, ...prev]);
-      setDraft('');
-      await checkSuggestions(content);
-      toast.success('Note saved');
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not save note');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const applySuggestion = async suggestion => {
     if (!suggestion?.npc_id) return;
     setApplyingId(suggestion.id);
@@ -124,15 +131,33 @@ export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
   };
 
   const removeNote = async noteId => {
-    if (!window.confirm('Delete this note?')) return;
+    if (!owner || deleting.current || campaignOwner() !== owner || !window.confirm('Delete this note?')) return;
+    deleting.current = true;
+    setRemoving(noteId);
     try {
-      await apiClient.delete(`/campaigns/${campaignId}/ingame-notes/${noteId}`);
+      const response = await apiClient.delete(`/campaigns/${campaignId}/ingame-notes/${encodeURIComponent(noteId)}`, {
+        rqkExpectedAuthScope: owner.toLowerCase(),
+      });
+      if (!mounted.current || campaignOwner() !== owner) return;
+      const expected = owner === 'preview' ? 'Deleted from the preview.' : 'Note deleted successfully';
+      if (response.status !== 200 || response.data?.message !== expected) throw new Error();
+      revision.current += 1;
       setNotes(prev => prev.filter(note => note.id !== noteId));
       toast.success('Note deleted');
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not delete note');
+    } catch {
+      if (mounted.current && campaignOwner() === owner) toast.error('Could not confirm deletion. Refresh to check your notes.');
+    } finally {
+      deleting.current = false;
+      if (mounted.current) setRemoving('');
     }
   };
+
+  if (denied) return (
+    <div role="alert" style={emptyStyle}>
+      Check your campaign access to open these notes.
+      <button type="button" disabled={loading} onClick={load} style={smallButtonStyle}>Retry</button>
+    </div>
+  );
 
   return (
     <section data-testid="gm-notes-workspace" style={shellStyle}>
@@ -152,6 +177,7 @@ export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
           placeholder="What happened? Decisions, clues, NPC changes, rulings, loose ideas… Type @ to link an NPC, place or quest."
           style={textareaStyle}
         />
+        {error && <p role="alert">{error}</p>}
         <div style={composerFooterStyle}>
           <span style={hintStyle}>Type @ to link · Ctrl/Cmd + Enter to save</span>
           <button type="button" onClick={saveNote} disabled={saving || !draft.trim()} style={primaryButtonStyle}><Send size={14} /> {saving ? 'Saving…' : 'Save Note'}</button>
@@ -179,15 +205,13 @@ export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
       )}
 
       <div style={listHeaderStyle}>
-        <span style={listTitleStyle}><FileText size={14} /> Notes <small>{notes.length}</small></span>
+        <span style={listTitleStyle}><FileText size={14} /> Notes {!loading && !loadError && <small>{notes.length}</small>}</span>
         <button type="button" onClick={load} disabled={loading} style={smallButtonStyle}><RefreshCw size={13} /> Refresh</button>
       </div>
 
-      {loading ? (
-        <div style={emptyStyle}>Loading notes…</div>
-      ) : notes.length === 0 ? (
-        <div style={emptyStyle}>No notes yet.</div>
-      ) : (
+      {loadError && <div role="alert" style={emptyStyle}>{loadError}</div>}
+      {!notes.length && !loadError && <div style={emptyStyle}>{loading ? 'Loading notes…' : 'No notes yet.'}</div>}
+      {notes.length > 0 && (
         <div style={notesStyle} data-testid="gm-notes-days">
           {days.map(day => (
             <section key={day.key} style={dayStyle} aria-label={`Notes from ${day.label}`} data-testid={`gm-notes-day-${day.key}`}>
@@ -203,7 +227,7 @@ export default function GMNotesWorkspace({ campaignId, onOpenTab }) {
                     <small style={dateStyle}>{note.created_at ? new Date(note.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</small>
                     <p style={noteTextStyle}>{renderNoteText(note.content)}</p>
                   </span>
-                  <button type="button" onClick={() => removeNote(note.id)} style={deleteButtonStyle} title="Delete note"><Trash2 size={13} /></button>
+                  <button type="button" disabled={!!removing} onClick={() => removeNote(note.id)} style={deleteButtonStyle} title="Delete note"><Trash2 size={13} /></button>
                 </article>
               ))}
             </section>

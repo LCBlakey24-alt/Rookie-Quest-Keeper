@@ -5,11 +5,11 @@ import apiClient from '@/lib/apiClient';
 import NoteSharing from './NoteSharing';
 import { persistLivePlayHandoff } from '@/lib/livePlayHandoffs';
 
-export default function NotesTab({ theme = {}, campaignId, quickNote, setQuickNote, sessionNotes = [], setSessionNotes, sharing }) {
-  const notes = sessionNotes.filter(note => note?.id && typeof note.content === 'string'
+export default function NotesTab({ theme = {}, campaignId, composer, sessionNotes = [], sharing, notesUnavailable }) {
+  const notes = sessionNotes.filter(note => typeof note?.id === 'string' && note.id.trim() && typeof note.content === 'string'
     && (!note.campaign_id || note.campaign_id === campaignId));
-  const [saving, setSaving] = useState(false);
-  const [suggestions, setSuggestions] = useState([]);
+  const incomplete = notesUnavailable || notes.length !== sessionNotes.length;
+  const { draft: quickNote, setDraft: setQuickNote, saveNote, saving, suggestions, setSuggestions, error } = composer;
   const [applyingId, setApplyingId] = useState('');
 
   const accent = theme?.accent?.gm || theme?.accent?.primary || '#d00000';
@@ -31,33 +31,6 @@ export default function NotesTab({ theme = {}, campaignId, quickNote, setQuickNo
       }
     } catch { /* ignore */ }
   }, [campaignId, setQuickNote]);
-
-  const checkSuggestions = async (content) => {
-    try {
-      const response = await apiClient.post(`/campaigns/${campaignId}/live-state/suggestions`, { content });
-      setSuggestions(Array.isArray(response.data?.suggestions) ? response.data.suggestions : []);
-    } catch {
-      setSuggestions([]);
-    }
-  };
-
-  const saveNote = async () => {
-    const content = quickNote.trim();
-    if (!content || saving) return;
-    setSaving(true);
-    try {
-      const response = await apiClient.post(`/campaigns/${campaignId}/ingame-notes`, { content });
-      const note = { ...response.data, content };
-      setSessionNotes?.(prev => [note, ...(Array.isArray(prev) ? prev : [])]);
-      setQuickNote('');
-      await checkSuggestions(content);
-      toast.success('Note saved');
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not save note');
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const openSuggestedEncounter = (suggestion) => {
     const encounterId = suggestion?.suggested_encounter_id;
@@ -116,6 +89,7 @@ export default function NotesTab({ theme = {}, campaignId, quickNote, setQuickNo
 
       <section style={{ background: panelBg, border: `1px solid ${border}`, padding: 10 }}>
         <textarea
+          aria-label="New GM note"
           data-testid="live-quick-note"
           value={quickNote}
           onChange={event => setQuickNote(event.target.value)}
@@ -126,10 +100,12 @@ export default function NotesTab({ theme = {}, campaignId, quickNote, setQuickNo
             }
           }}
           placeholder="What just changed? NPC choices, clues, rulings, loot…"
-          style={{ minHeight: 100, width: '100%', boxSizing: 'border-box', background: inputBg, border: `1px solid ${border}`, color: textPrimary, padding: 10, resize: 'vertical', fontSize: 13 }}
+          style={{ minHeight: 100, width: '100%', boxSizing: 'border-box', background: inputBg, border: `1px solid ${border}`, color: textPrimary, padding: 10, resize: 'vertical', fontSize: 16 }}
         />
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
-          <button type="button" onClick={saveNote} disabled={saving || !quickNote.trim()} style={{ minHeight: 34, border: 0, background: accent, color: '#fff', padding: '0 11px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 950, cursor: 'pointer' }}>
+        {error && <p role="alert" style={{ fontSize: 13 }}>{error}</p>}
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+          <span style={{ color: textSecondary, fontSize: 12 }} role="status">{quickNote.trim() ? 'Unsaved draft' : 'Private to the GM'}</span>
+          <button type="button" onClick={saveNote} disabled={saving || !quickNote.trim()} style={{ minHeight: 44, border: 0, background: accent, color: '#fff', padding: '0 11px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 950, cursor: 'pointer' }}>
             <Send size={14} /> {saving ? 'Saving…' : 'Save Note'}
           </button>
         </div>
@@ -166,10 +142,11 @@ export default function NotesTab({ theme = {}, campaignId, quickNote, setQuickNo
       <section style={{ background: panelBg, border: `1px solid ${border}`, padding: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', marginBottom: 7 }}>
           <strong style={{ fontSize: 12, color: textPrimary }}>Recent Notes</strong>
-          <span style={{ fontSize: 10, color: textMuted }}>{notes.length}</span>
+          {!incomplete && <span style={{ fontSize: 12, color: textMuted }}>{notes.length}</span>}
         </div>
         <div style={{ display: 'grid', gap: 5, maxHeight: 360, overflowY: 'auto' }}>
-          {notes.length === 0 && <div style={{ padding: 14, color: textMuted, textAlign: 'center', fontSize: 11, background: inputBg }}>No notes yet.</div>}
+          {incomplete && <div role="status">Could not load recent notes. Refresh to try again.</div>}
+          {!incomplete && notes.length === 0 && <div style={{ padding: 14, color: textMuted, textAlign: 'center', fontSize: 11, background: inputBg }}>No notes yet.</div>}
           {notes.map(note => (
             <article key={note.id} style={{ minWidth: 0, overflowWrap: 'anywhere', background: inputBg, border: `1px solid ${border}`, padding: 10 }}>
               <div style={{ color: textMuted, fontSize: 9, marginBottom: 4 }}>{note.created_at ? new Date(note.created_at).toLocaleString() : ''}</div>
