@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from config import db, HIT_DICE, logger, get_subclass_unlock_level
 from data.spell_slot_rules import edition_for
 from utils.auth import get_current_user, is_admin
+from utils.rule_visibility import public_rule_systems
 from models import (
     ProgressionRuleSystem, ProgressionClass, ProgressionRace,
     ProgressionFeature, FeatureChoice, ClassLevelProgression,
@@ -18,9 +19,8 @@ router = APIRouter()
 async def require_admin(username: str) -> None:
     """Gate the global, cross-tenant progression writes.
 
-    The collections these endpoints write -- rule_systems, progression_classes,
-    progression_races, progression_features, feature_choices and
-    class_level_progressions -- are global reference data, not per-user rows.
+    These endpoints write global progression references. The rule_systems
+    collection also contains private uploads from a separate workflow.
     They are served to every player by the level-up wizard and are read by
     get_campaign_rule_system, so an ordinary account must not be able to
     create or overwrite them.
@@ -36,8 +36,11 @@ async def require_admin(username: str) -> None:
 
 @router.get("/progression/systems")
 async def get_rule_systems():
-    """Get all available rule systems"""
-    systems = await db.rule_systems.find({}, {'_id': 0}).to_list(100)
+    """Public reference choices only. Personal systems have their own authenticated route."""
+    systems = await db.rule_systems.find(
+        public_rule_systems(),
+        {'_id': 0, 'id': 1, 'name': 1, 'version': 1, 'description': 1, 'max_level': 1, 'ability_scores': 1},
+    ).to_list(100)
     if not systems:
         # Return default 5e system if none exist
         default_system = {
@@ -57,7 +60,8 @@ async def create_rule_system(system: ProgressionRuleSystem, username: str = Depe
     await require_admin(username)
     system_dict = system.model_dump()
     system_dict['created_by'] = username
-    await db.rule_systems.insert_one(system_dict)
+    system_dict['progression_reference'] = True
+    await db.rule_systems.insert_one(dict(system_dict))
     return {"success": True, "system": system_dict}
 
 @router.get("/progression/classes")

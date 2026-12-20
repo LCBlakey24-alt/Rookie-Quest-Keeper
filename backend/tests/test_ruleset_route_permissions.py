@@ -21,7 +21,8 @@ for name, value in {
     os.environ.setdefault(name, value)
 
 from models import RulesetUpload  # noqa: E402
-from routes import rule_systems  # noqa: E402
+from routes import ai, progression, rule_systems  # noqa: E402
+from utils import auth  # noqa: E402
 
 
 class EmptyCursor:
@@ -102,6 +103,69 @@ class PrivateRuleSystemReadTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(rule_systems, 'db', SimpleNamespace(rule_systems=collection)):
                 actual = await rule_systems._require_visible_rule_system(system['id'], 'Rook')
             self.assertEqual(actual, system)
+
+
+class ProgressionVisibilityTests(unittest.IsolatedAsyncioTestCase):
+    async def test_public_catalogue_is_scoped_before_limiting_and_has_no_metadata(self):
+        systems = SimpleNamespace(find=Mock(return_value=EmptyCursor()))
+        with patch.object(progression, 'db', SimpleNamespace(rule_systems=systems)):
+            response = await progression.get_rule_systems()
+        self.assertEqual(response['systems'][0]['id'], '5e-srd')
+        query, fields = systems.find.call_args.args
+        self.assertIsNone(query['owner_id'])
+        self.assertIn({'is_official': True}, query['$or'])
+        self.assertIn({'id': {'$in': ['starter-fantasy', '5e-srd']}}, query['$or'])
+        self.assertEqual({key for key in fields if fields[key]}, {
+            'id', 'name', 'version', 'description', 'max_level', 'ability_scores',
+        })
+
+    async def test_new_admin_record_is_marked_for_progression_only_and_serialisable(self):
+        async def simulate_insert(document):
+            document['_id'] = object()
+        inserts = AsyncMock(side_effect=simulate_insert)
+        systems = SimpleNamespace(insert_one=inserts)
+        with patch.object(progression, 'db', SimpleNamespace(rule_systems=systems)), \
+             patch.object(progression, 'require_admin', AsyncMock()):
+            reply = await progression.create_rule_system(
+                progression.ProgressionRuleSystem(name='Reference'), username='staff')
+        record = inserts.await_args.args[0]
+        self.assertTrue(record['progression_reference'])
+        self.assertNotIn('is_official', record)
+        self.assertNotIn('_id', reply['system'])
+
+    async def test_member_cannot_resolve_the_gms_personal_uploads_for_rook(self):
+        campaign = {'id': 'table', 'dm_user_id': 'gm', 'system': 'Personal'}
+        systems = SimpleNamespace(find_one=AsyncMock(return_value=None))
+        with patch.object(auth, 'db', SimpleNamespace(rule_systems=systems)):
+            self.assertIsNone(await auth.get_campaign_rule_system(campaign, 'member'))
+        self.assertEqual(systems.find_one.await_count, 2)
+        for call in systems.find_one.await_args_list:
+            query = call.args[0]
+            self.assertNotIn('gm', repr(query))
+            self.assertNotIn('member', repr(query))
+            self.assertIsNone(query['owner_id'])
+
+    async def test_only_the_gm_can_resolve_their_own_personal_system(self):
+        systems = SimpleNamespace(find_one=AsyncMock(return_value={'id': 'my-system'}))
+        with patch.object(auth, 'db', SimpleNamespace(rule_systems=systems)):
+            found = await auth.get_campaign_rule_system({'dm_user_id': 'gm', 'system': 'Garden'}, 'gm')
+        self.assertEqual(found['id'], 'my-system')
+        self.assertEqual(systems.find_one.await_args.args[0]['owner_id'], 'gm')
+
+    async def test_missing_and_blank_rule_labels_do_not_pick_a_random_upload(self):
+        systems = SimpleNamespace(find_one=AsyncMock())
+        with patch.object(auth, 'db', SimpleNamespace(rule_systems=systems)):
+            for label in ('  ', None, {}, ['table']):
+                self.assertIsNone(await auth.get_campaign_rule_system({'dm_user_id': 'gm', 'system': label}, 'gm'))
+        systems.find_one.assert_not_awaited()
+
+    async def test_invalid_campaign_reference_stops_before_any_lookup(self):
+        with patch.object(ai, 'verify_campaign_membership', AsyncMock()) as check:
+            for value in (None, {}, ['table'], '  ', 123):
+                with self.assertRaises(HTTPException) as caught:
+                    await ai.ai_generate_with_rules({'campaign_id': value}, 'member')
+                self.assertEqual(caught.exception.status_code, 400)
+        check.assert_not_awaited()
 
 
 if __name__ == '__main__':
