@@ -5,7 +5,8 @@ import apiClient from '@/lib/apiClient';
 import { GM_REFERENCE_PACK_TABLES_BY_EDITION } from '@/data/gmReferenceTablesByEdition';
 import DiceRollFlicker from '@/components/DiceRollFlicker';
 import { dieForTable, parseRollTableDie, parseRollTableRange, resolveRollTableResult } from '@/data/rollTableRules';
-import { tableDraftStore, tableOwner, useTableOwner, validTable } from './tableDrafts';
+import { tableDraftStore, validTable } from './tableDrafts';
+import { campaignOwner, useCampaignOwner } from './campaignOwner';
 import { isOfflineResponse } from '@/lib/liveDisplayBus';
 import useDisplaySend from './useDisplaySend';
 
@@ -392,7 +393,7 @@ function StructuredEntries({ table, entries, activeIsRollable, allowDisplay, sen
 const deniesAccess = error => [401, 403, 404].includes(error?.response?.status);
 
 export default function LiveRollTablesPanel(props) {
-  const owner = useTableOwner();
+  const owner = useCampaignOwner();
   if (!owner || !props.campaignId) return <p role="alert">Open a signed-in campaign to manage tables.</p>;
   return <CampaignTables key={JSON.stringify([owner, props.campaignId])} {...props} owner={owner} />;
 }
@@ -410,7 +411,7 @@ function CampaignTables({ owner, campaignId, heading = 'Tables', subheading = 'U
   const readId = useRef(0);
   const config = useMemo(() => ({ rqkExpectedAuthScope: owner.toLowerCase() }), [owner]);
   const base = '/campaigns/' + encodeURIComponent(campaignId) + '/tables';
-  const current = useCallback(() => mounted.current && tableOwner() === owner, [owner]);
+  const current = useCallback(() => mounted.current && campaignOwner() === owner, [owner]);
   const refused = useCallback(() => {
     store.setDenied(true);
     hasSnapshot.current = false;

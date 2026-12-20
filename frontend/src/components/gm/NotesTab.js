@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FileText, Send, Swords, Users, X } from 'lucide-react';
+import { Check, FileText, Send, Swords, X } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
+import NoteSharing from './NoteSharing';
 import { persistLivePlayHandoff } from '@/lib/livePlayHandoffs';
 
-export default function NotesTab({ theme = {}, campaignId, quickNote, setQuickNote, sessionNotes = [], setSessionNotes }) {
+export default function NotesTab({ theme = {}, campaignId, quickNote, setQuickNote, sessionNotes = [], setSessionNotes, sharing }) {
+  const notes = sessionNotes.filter(note => note?.id && typeof note.content === 'string'
+    && (!note.campaign_id || note.campaign_id === campaignId));
   const [saving, setSaving] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [applyingId, setApplyingId] = useState('');
@@ -53,21 +56,6 @@ export default function NotesTab({ theme = {}, campaignId, quickNote, setQuickNo
       toast.error(error?.response?.data?.detail || 'Could not save note');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const syncNoteToPlayers = async (note) => {
-    if (!note?.content) return;
-    try {
-      await apiClient.post(`/campaigns/${campaignId}/sync-note`, {
-        note_content: note.content,
-        note_type: 'gm_note',
-        title: 'Campaign Update',
-        create_timeline_event: true,
-      });
-      toast.success('Note shared with campaign players');
-    } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not share note');
     }
   };
 
@@ -178,15 +166,17 @@ export default function NotesTab({ theme = {}, campaignId, quickNote, setQuickNo
       <section style={{ background: panelBg, border: `1px solid ${border}`, padding: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', marginBottom: 7 }}>
           <strong style={{ fontSize: 12, color: textPrimary }}>Recent Notes</strong>
-          <span style={{ fontSize: 10, color: textMuted }}>{sessionNotes.length}</span>
+          <span style={{ fontSize: 10, color: textMuted }}>{notes.length}</span>
         </div>
         <div style={{ display: 'grid', gap: 5, maxHeight: 360, overflowY: 'auto' }}>
-          {sessionNotes.length === 0 && <div style={{ padding: 14, color: textMuted, textAlign: 'center', fontSize: 11, background: inputBg }}>No notes yet.</div>}
-          {sessionNotes.map(note => (
-            <article key={note.id} style={{ background: inputBg, border: `1px solid ${border}`, padding: 8 }}>
+          {notes.length === 0 && <div style={{ padding: 14, color: textMuted, textAlign: 'center', fontSize: 11, background: inputBg }}>No notes yet.</div>}
+          {notes.map(note => (
+            <article key={note.id} style={{ minWidth: 0, overflowWrap: 'anywhere', background: inputBg, border: `1px solid ${border}`, padding: 10 }}>
               <div style={{ color: textMuted, fontSize: 9, marginBottom: 4 }}>{note.created_at ? new Date(note.created_at).toLocaleString() : ''}</div>
-              <div style={{ color: textPrimary, fontSize: 12, lineHeight: 1.4 }}>{note.content}</div>
-              <button type="button" onClick={() => syncNoteToPlayers(note)} style={{ marginTop: 6, minHeight: 27, border: `1px solid ${border}`, background: cardBg, color: textSecondary, padding: '0 7px', display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', fontSize: 10, fontWeight: 850 }}><Users size={12} /> Share with Players</button>
+              <div style={{ color: textPrimary, fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{note.content}</div>
+              {sharing && note.campaign_id === campaignId && note.content.trim() && (
+                <NoteSharing key={note.content} note={note} sharing={sharing} />
+              )}
             </article>
           ))}
         </div>

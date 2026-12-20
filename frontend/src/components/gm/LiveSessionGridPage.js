@@ -13,6 +13,8 @@ import { loadLiveSessionSections } from '@/data/livePlayLoaders';
 import { recordRemoteRoll } from '@/lib/sessionRollStats';
 import { generateCombatReadyNpc } from '@/lib/npcStatBlockFactory';
 import LiveSessionGridMode from '@/components/gm/LiveSessionGridMode';
+import { useCampaignOwner } from './campaignOwner';
+import { useNoteSharing } from './NoteSharing';
 import { campaignCreationRoute, campaignModeRoute } from '@/components/gm/dashboard/campaignModeNavigation';
 import './LiveSessionGridPage.css';
 import LiveStoryFocusPanel from '@/components/gm/LiveStoryFocusPanel';
@@ -53,13 +55,15 @@ const theme = {
 export default function LiveSessionGridPage({ frame = React.Fragment }) {
   const { campaignId } = useParams();
   const [attempt, setAttempt] = useState(0);
+  const owner = useCampaignOwner();
   // Never reuse a previous campaign's local drafts, dialogs or pending replies
   // after routing to another campaign or retrying a refused workspace.
-  return <LiveSession key={JSON.stringify([campaignId, attempt])} campaignId={campaignId}
-    Frame={frame} retry={() => setAttempt(value => value + 1)} />;
+  return <LiveSession key={JSON.stringify([owner, campaignId, attempt])} campaignId={campaignId}
+    owner={owner} Frame={frame} retry={() => setAttempt(value => value + 1)} />;
 }
 
-function LiveSession({ campaignId, Frame, retry }) {
+function LiveSession({ campaignId, owner, Frame, retry }) {
+  const sharing = useNoteSharing(campaignId, owner);
   const navigate = useNavigate();
   const [campaign, setCampaign] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -295,7 +299,7 @@ function LiveSession({ campaignId, Frame, retry }) {
     switch (toolId) {
       case 'combat': return lazyTool(<CombatTab theme={theme} campaignId={campaignId} scenarios={scenarios} selectedScenario={selectedScenario} setSelectedScenario={setSelectedScenario} launchCombat={launchCombat} quickStartCombat={quickStartCombat} players={players} setShowQuickCombat={() => {}} onScenarioSaved={updated => setScenarios(prev => prev.map(item => item.id === updated.id ? updated : item))} />);
       case 'party': return lazyTool(<PartyTab theme={theme} players={players} />);
-      case 'notes': return lazyTool(<NotesTab theme={theme} campaignId={campaignId} quickNote={quickNote} setQuickNote={setQuickNote} processingNote={processingNote} handleSubmitNote={handleSubmitNote} sessionNotes={sessionNotes} setSessionNotes={setSessionNotes} />);
+      case 'notes': return lazyTool(<NotesTab theme={theme} sharing={sharing} campaignId={campaignId} quickNote={quickNote} setQuickNote={setQuickNote} processingNote={processingNote} handleSubmitNote={handleSubmitNote} sessionNotes={sessionNotes} setSessionNotes={setSessionNotes} />);
       case 'handouts': return lazyTool(<GMHandoutsTab campaignId={campaignId} handoutId={handoutId} onShowAll={onShowAllHandouts} />);
       case 'player-display': return lazyTool(<LivePlayerDisplayControls campaignId={campaignId} campaignName={campaign?.name || 'Campaign'} />);
       case 'maps': return lazyTool(<MapsTab campaignId={campaignId} />);
