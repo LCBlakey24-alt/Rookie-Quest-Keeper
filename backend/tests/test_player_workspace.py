@@ -482,6 +482,108 @@ class PlayerWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException):
             await players.get_players('c1', 'player')
 
+    async def test_direct_notes_do_not_publish_to_either_campaign_feed(self):
+        self.db.player_characters.rows.append({'id': 'p3', 'campaign_id': 'c1', 'user_id': 'second'})
+        for publish in (True, False):
+            payload = notes.GMNoteSync(note_content='Private clue', target_character_ids=['p1'],
+                                       create_timeline_event=publish)
+            result = await notes.sync_gm_note_to_players('c1', payload, 'gm')
+            self.assertEqual(result['synced_count'], 1)
+            self.assertIsNone(result['timeline_event_id'])
+
+        self.assertEqual([n['user_id'] for n in self.db.player_notes.rows if n.get('content') == 'Private clue'],
+                         ['player', 'player'])
+        self.assertEqual(self.db.timeline_events.rows, [])
+        self.assertEqual(await notes.get_player_timeline('second'), [])
+        self.assertEqual((await notes.get_campaign_timeline('c1', 'second'))['events'], [])
+
+    async def test_audience_checks_include_historical_rows_without_modifying_them(self):
+        self.db.player_characters.rows.append({'id': 'p3', 'campaign_id': 'c1', 'user_id': 'second'})
+        self.db.timeline_events.rows = [
+            {'id': 'shared', 'campaign_id': 'c1', 'title': 'Session', 'gm_notes': 'Private', 'created_by': 'gm'},
+            {'id': 'direct', 'campaign_id': 'c1', 'event_type': 'gm_note', 'title': 'Clue',
+             'related_character_ids': ['p1', 'other-hero']},
+            {'id': 'ambiguous', 'campaign_id': 'c1', 'event_type': 'quest_update',
+             'related_character_ids': ['p1'], 'title': 'Old custom kind'},
+            {'id': 'wrong', 'campaign_id': 'c1', 'related_character_ids': ['p2']},
+            {'id': 'invalid', 'campaign_id': 'c1', 'related_character_ids': 'p1'},
+            {'id': 'hidden', 'campaign_id': 'c1', 'audience': 'gm'},
+        ]
+        original = copy.deepcopy(self.db.timeline_events.rows)
+        for user, visible in [('player', ['shared', 'direct', 'ambiguous']), ('second', ['shared'])]:
+            for rows in (await notes.get_player_timeline(user),
+                         (await notes.get_campaign_timeline('c1', user))['events']):
+                self.assertEqual([row['id'] for row in rows], visible)
+                for row in rows:
+                    self.assertNotIn('related_character_ids', row)
+                    self.assertNotIn('gm_notes', row)
+                    self.assertNotIn('created_by', row)
+        gm = await notes.get_campaign_timeline('c1', 'gm')
+        self.assertEqual(len(gm['events']), len(original))
+        self.assertEqual(self.db.timeline_events.rows, original)
+
+    async def test_only_active_members_see_new_notes_and_combined_feed(self):
+        for state in ('removed', 'dead', 'retired', 'pending', 'unknown', ''):
+            self.db.player_characters.rows.extend([
+                {'id': 'linked-' + state, 'user_id': 'member-' + state, 'campaign_id': 'c1'},
+                {'id': 'old-' + state, 'user_id': 'legacy-' + state, 'campaign_id': 'c1', 'campaign_join_status': state},
+            ])
+            self.db.campaign_members.rows.append({
+                'campaign_id': 'c1', 'user_id': 'member-' + state, 'status': state,
+            })
+        self.db.player_characters.rows.append({'id': 'active', 'user_id': 'valid', 'campaign_id': 'c1',
+                                               'campaign_join_status': 'active'})
+        payload = notes.GMNoteSync(note_content='Campaign broadcast')
+        response = await notes.sync_gm_note_to_players('c1', payload, 'gm')
+        self.assertEqual(response['synced_count'], 2)
+        self.assertTrue(response['timeline_event_id'])
+        for user in ('player', 'valid'):
+            self.assertEqual(len(await notes.get_player_timeline(user)), 1)
+        for row in self.db.player_characters.rows[2:-1]:
+            self.assertEqual(await notes.get_player_timeline(row['user_id']), [])
+        # A later approved player can still see a deliberately campaign-wide entry.
+        self.db.campaign_members.rows.append({'campaign_id': 'c1', 'user_id': 'new', 'status': 'active'})
+        self.assertEqual(len(await notes.get_player_timeline('new')), 1)
+
+    async def test_no_target_fallback_or_implicit_share_by_another_user(self):
+        payload = notes.GMNoteSync(note_content='Private clue', target_character_ids=['p2'])
+        before = copy.deepcopy(self.db.player_notes.rows)
+        for user in ('player', 'outsider', 'other-gm'):
+            with self.assertRaises(HTTPException):
+                await notes.sync_gm_note_to_players('c1', payload, user)
+        self.assertEqual((await notes.sync_gm_note_to_players('c1', payload, 'gm'))['synced_count'], 0)
+        self.assertEqual(before, self.db.player_notes.rows)
+        self.assertEqual(self.db.timeline_events.rows, [])
+
+    async def test_a_stale_legacy_sheet_cannot_override_a_late_refusal(self):
+        self.db.campaign_members.rows = [
+            {'campaign_id': 'c1', 'user_id': 'unrelated-' + str(n), 'status': 'active'} for n in range(1001)
+        ] + [{'campaign_id': 'c1', 'user_id': 'player', 'status': 'removed'}]
+        self.assertEqual(await notes._approved_campaign_characters('c1'), [])
+        self.db.campaign_members.rows = [
+            {'campaign_id': 'elsewhere-' + str(n), 'user_id': 'player', 'status': 'active'} for n in range(1001)
+        ] + [{'campaign_id': 'c1', 'user_id': 'player', 'status': 'removed'}]
+        self.assertNotIn('c1', await notes._timeline_access('player'))
+
+    async def test_deleted_campaign_does_not_survive_on_player_timeline(self):
+        self.db.timeline_events.rows.append({'id': 'orphan', 'campaign_id': 'c1'})
+        self.db.campaigns.rows = []
+        self.assertEqual(await notes.get_player_timeline('player'), [])
+
+    async def test_timeline_character_associations_on_new_public_events_are_not_targets(self):
+        self.db.campaign_members.rows.append({'user_id': 'second', 'campaign_id': 'c1', 'status': 'active'})
+        payload = TimelineEventCreate(title='At the bridge', related_character_ids=['p1'])
+        await notes.create_timeline_event('c1', payload, 'gm')
+        event, = await notes.get_player_timeline('second')
+        self.assertEqual(event['title'], 'At the bridge')
+        self.assertNotIn('related_character_ids', event)
+
+    async def test_update_response_obeys_the_same_owner_filter_as_the_write(self):
+        self.db.player_notes.rows.insert(0, {'id': 'note-1', 'user_id': 'other', 'title': 'Unrelated'})
+        result = await notes.update_player_note('note-1', notes.PlayerNoteUpdate(title='Changed'), 'player')
+        self.assertEqual((result['user_id'], result['title']), ('player', 'Changed'))
+        self.assertEqual(self.db.player_notes.rows[0]['title'], 'Unrelated')
+
     async def test_timeline_save_reload_and_delete(self):
         data = TimelineEventCreate(type='major', title='  New event  ', session_number='', in_game_date=' Day 3 ')
         saved = await notes.create_timeline_event('c1', data, 'gm')
