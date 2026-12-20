@@ -658,6 +658,7 @@ export default function CleanCharacterSheet() {
         <DiceRollFlicker
           key={rollBurst.rollId}
           rollId={rollBurst.rollId}
+          rollCharacter={character}
           isOpen={Boolean(rollBurst)}
           onClose={() => setRollBurst(null)}
           label={rollBurst.label}

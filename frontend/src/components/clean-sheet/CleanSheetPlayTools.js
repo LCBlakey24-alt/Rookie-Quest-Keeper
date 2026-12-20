@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import apiClient from '@/lib/apiClient';
 import { restBlockReason } from '@/data/characterRestRules';
+import { readRollCharacter, rollOwner } from '@/lib/rollCharacter';
 import { recordRemoteRoll } from '@/lib/sessionRollStats';
 import { COMMON_CONDITIONS, fmt, parseHitDie } from './cleanSheetUtils';
 import { DeathSaveTrack } from './CleanSheetCommon';
@@ -102,14 +103,20 @@ export default function CleanSheetPlayTools({
   };
 
   const logManualRoll = async () => {
+    if (loggingManualRoll) return;
     const d20 = Number(manualD20);
     const total = manualTotal === '' ? d20 : Number(manualTotal);
     if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) {
       toast.error('Enter the d20 result from 1 to 20');
       return;
     }
-    if (!Number.isFinite(total)) {
-      toast.error('Enter a valid total, or leave it blank to use the d20 result');
+    if (!Number.isSafeInteger(total)) {
+      toast.error('Enter a whole-number total, or leave it blank to use the d20 result');
+      return;
+    }
+    // Match the campaign roll endpoint's maximum modifier.
+    if (Math.abs(total - d20) > 1_000_000) {
+      toast.error('That modifier is too large to record. Check the total and try again.');
       return;
     }
 
@@ -119,25 +126,33 @@ export default function CleanSheetPlayTools({
       return;
     }
 
+    const owner = rollOwner();
+    if (!owner) {
+      toast.error('Sign in to log a campaign roll');
+      return;
+    }
     setLoggingManualRoll(true);
     try {
-      const response = await apiClient.get(`/characters/${characterId}`);
-      const character = response.data || {};
-      const campaignId = character.campaign_id || character.campaignId || character.campaign?.id || character.current_campaign_id || '';
+      const link = await readRollCharacter(characterId, owner);
+      if (owner !== rollOwner() || characterId !== getCharacterIdFromPath()) return;
+      if (!link) {
+        toast.error('Could not confirm this character sheet');
+        return;
+      }
+      const { campaignId, characterName } = link;
       if (!campaignId) {
         toast.info('This character is not linked to a campaign yet', { description: 'Manual rolls only count towards campaign stats once the character is in a campaign.' });
         return;
       }
 
-      const characterName = character.name || character.character_name || 'Player Character';
       const label = manualLabel.trim() || 'Physical d20 Roll';
-      const signature = JSON.stringify([campaignId, character.id || characterId, label, d20, total]);
+      const signature = JSON.stringify([owner, campaignId, characterId, label, d20, total]);
       const retryId = failedManualRollRef.current?.signature === signature
         ? failedManualRollRef.current.id : '';
       const result = await recordRemoteRoll(campaignId, {
         actor: characterName,
         actor_type: 'player',
-        character_id: character.id || characterId,
+        character_id: characterId,
         character_name: characterName,
         label,
         ...(retryId ? { client_event_id: retryId } : {}),
@@ -150,9 +165,10 @@ export default function CleanSheetPlayTools({
         isFumble: d20 === 1,
         explosionCount: 0,
       });
-      if (result?.syncFailed) {
-        failedManualRollRef.current = { signature, id: result.id };
-        toast.error('Could not sync physical roll', { description: 'The campaign did not receive this roll.' });
+      if (result?.staleAccount || owner !== rollOwner() || characterId !== getCharacterIdFromPath()) return;
+      if (result?.syncFailed || (!result?.id && !result?.queued)) {
+        failedManualRollRef.current = { signature, id: result?.id };
+        toast.error('Could not sync physical roll', { description: 'The campaign did not confirm this roll. Try again with the same values.' });
       } else {
         failedManualRollRef.current = null;
         if (result?.queued) {
@@ -164,7 +180,7 @@ export default function CleanSheetPlayTools({
         setManualTotal('');
       }
     } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Could not log physical roll');
+      if (owner === rollOwner() && characterId === getCharacterIdFromPath()) toast.error('Could not log physical roll');
     } finally {
       setLoggingManualRoll(false);
     }
@@ -281,15 +297,15 @@ export default function CleanSheetPlayTools({
           <div className="clean-sheet-manual-roll-grid">
             <label>
               <span>Roll</span>
-              <input type="text" value={manualLabel} onChange={event => setManualLabel(event.target.value)} placeholder="Attack, save, check..." />
+              <input type="text" disabled={loggingManualRoll} value={manualLabel} onChange={event => setManualLabel(event.target.value)} placeholder="Attack, save, check..." />
             </label>
             <label>
               <span>d20</span>
-              <input type="number" min="1" max="20" value={manualD20} onChange={event => setManualD20(event.target.value)} placeholder="17" />
+              <input type="number" disabled={loggingManualRoll} min="1" max="20" value={manualD20} onChange={event => setManualD20(event.target.value)} placeholder="17" />
             </label>
             <label>
               <span>Total</span>
-              <input type="number" value={manualTotal} onChange={event => setManualTotal(event.target.value)} placeholder="21" />
+              <input type="number" disabled={loggingManualRoll} step="1" value={manualTotal} onChange={event => setManualTotal(event.target.value)} placeholder="21" />
             </label>
             <button type="button" onClick={logManualRoll} disabled={loggingManualRoll || !manualD20}>
               {loggingManualRoll ? 'Saving...' : 'Log'}
