@@ -55,7 +55,7 @@ function failureStatus(error) {
   return Number(error?.response?.status) || 0;
 }
 
-function isOfflineResponse(response) {
+export function isOfflineResponse(response) {
   const headers = response?.headers;
   const marker = typeof headers?.get === 'function'
     ? headers.get('x-rqk-offline-cache')
@@ -147,7 +147,7 @@ export function displayStateRevisionIdentity(state = {}) {
   return `${syncId}-${state.updated_at || ''}-${stateSequence(state)}`;
 }
 
-function isNewerState(candidate, current) {
+export function isNewerState(candidate, current) {
   if (!candidate) return false;
   if (!current) return true;
   // The server uses sequence as its ordering authority. Its updated_at is
@@ -158,7 +158,11 @@ function isNewerState(candidate, current) {
   if (candidateSequence !== currentSequence) return candidateSequence > currentSequence;
   const candidateTime = stateTime(candidate);
   const currentTime = stateTime(current);
-  return candidateTime >= currentTime;
+  if (candidateTime !== currentTime) return candidateTime > currentTime;
+  // A group-check result can arrive in the same millisecond. Compare the
+  // remaining precision when both values are server timestamps in UTC.
+  const utcFraction = value => /\.(\d+)(?:Z|[+]00:00)$/.exec(value || '')?.[1]?.padEnd(6, '0') || '000000';
+  return utcFraction(candidate.updated_at) >= utcFraction(current.updated_at);
 }
 
 function normaliseDisplayState(state = {}) {
@@ -237,7 +241,7 @@ export function loadDisplayState(campaignId, account = currentDisplayAccount()) 
   return readStoredDisplayState(campaignId, account) || createDisplayState('blank', {});
 }
 
-function isDisplaySnapshot(state, campaignId) {
+export function isDisplaySnapshot(state, campaignId) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
   if (state.campaign_id != null && state.campaign_id !== campaignId) return false;
   return typeof state.mode === 'string' && state.mode.trim().length > 0

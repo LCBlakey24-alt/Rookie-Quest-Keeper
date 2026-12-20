@@ -49,8 +49,9 @@ function CampaignTvLink({ campaignId }) {
     return () => { revision.current += 1; };
   }, [path, attempt]);
 
-  const link = code ? `${origin()}/tv/${code}` : '';
-  const tableLink = code ? `${link}?target=virtual-table` : '';
+  // The fragment stays in the browser. Send the code in the API body only.
+  const link = code ? `${origin()}/tv?target=standing-tv#${code}` : '';
+  const tableLink = code ? `${origin()}/tv?target=virtual-table#${code}` : '';
 
   const changeLink = async (disable = false) => {
     if (status !== 'ready') return;

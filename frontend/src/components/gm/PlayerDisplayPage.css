@@ -552,3 +552,22 @@
     display: none !important;
   }
 }
+
+.rqk-player-display__new-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--rq-primary, #F2994A);
+  text-decoration: underline;
+}
+
+/* A short landscape screen still needs to signal a lost connection. */
+@media (min-width: 800px) and (max-height: 620px) {
+  .rqk-player-display__footer:has([data-sync-status='offline']) {
+    display: flex !important;
+    justify-content: center !important;
+    padding: 2px 8px !important;
+  }
+  .rqk-player-display__footer:has([data-sync-status='offline']) > span:first-child { display: none; }
+}

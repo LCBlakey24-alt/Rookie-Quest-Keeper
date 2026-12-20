@@ -18,7 +18,7 @@ const combat = (activeId) => ({ data: {
 const card = (name) => screen.getAllByText(name).map(node => node.closest('article')).find(Boolean);
 
 test("the combat page's own player id lights up that player's turn", async () => {
-  apiClient.get.mockResolvedValue(combat('combatant-kestrel'));
+  apiClient.post.mockResolvedValue(combat('combatant-kestrel'));
   render(<MemoryRouter><PlayerDisplayPage tvCode="ABCD2345" /></MemoryRouter>);
   await screen.findByText('Synthetic Ambush');
   expect(card('Synthetic Rogue').className).toContain('is-active');
@@ -26,14 +26,14 @@ test("the combat page's own player id lights up that player's turn", async () =>
 });
 
 test("Live Play's player-<id> form lights up the same card", async () => {
-  apiClient.get.mockResolvedValue(combat('player-combatant-kestrel'));
+  apiClient.post.mockResolvedValue(combat('player-combatant-kestrel'));
   render(<MemoryRouter><PlayerDisplayPage tvCode="ABCD2345" /></MemoryRouter>);
   await screen.findByText('Synthetic Ambush');
   expect(card('Synthetic Rogue').className).toContain('is-active');
 });
 
 test('an enemy card does not repeat "Enemy" under its name', async () => {
-  apiClient.get.mockResolvedValue(combat('bandit-1'));
+  apiClient.post.mockResolvedValue(combat('bandit-1'));
   render(<MemoryRouter><PlayerDisplayPage tvCode="ABCD2345" /></MemoryRouter>);
   await screen.findByText('Synthetic Ambush');
   expect(card('Synthetic Bandit').className).toContain('is-active');
@@ -44,7 +44,7 @@ test('an explicitly empty battle party cannot repopulate itself from the campaig
   const response = combat('bandit-1');
   response.data.state.payload.party = [];
   response.data.party = [{ id: 'not-in-battle', name: 'Excluded Scout', hp: 5, maxHp: 10 }];
-  apiClient.get.mockResolvedValue(response);
+  apiClient.post.mockResolvedValue(response);
   render(<MemoryRouter><PlayerDisplayPage tvCode="ABCD2345" /></MemoryRouter>);
   await screen.findByTestId('standing-tv-combat-hud');
   expect(screen.queryByText('Excluded Scout')).toBeNull();
@@ -56,7 +56,7 @@ test('a withheld turn stays blank and old token captions cannot expose GM detail
   response.data.state.payload.tokens[0].subtitle = 'Private allegiance';
   response.data.state.payload.tokens[0].role = 'Private allegiance';
   response.data.state.payload.tokens[0].creature_type = 'Private allegiance';
-  apiClient.get.mockResolvedValue(response);
+  apiClient.post.mockResolvedValue(response);
   render(<MemoryRouter><PlayerDisplayPage tvCode="ABCD2345" /></MemoryRouter>);
   await screen.findByText('Synthetic Ambush');
   expect(screen.queryByText('Private allegiance')).not.toBeInTheDocument();

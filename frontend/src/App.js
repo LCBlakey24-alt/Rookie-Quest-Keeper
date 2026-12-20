@@ -94,7 +94,9 @@ function CampaignDashboardRoute() {
 
 function TvDisplayRoute() {
   const { tvCode } = useParams();
-  return <PlayerDisplayPage tvCode={tvCode} />;
+  const { hash } = useLocation();
+  const code = tvCode || hash.slice(1);
+  return code ? <PlayerDisplayPage tvCode={code} /> : <TvCodeEntry />;
 }
 
 function ThemeRouter() {
@@ -192,7 +194,7 @@ export function AppRoutes() {
   return (
     <React.Fragment key={isPublicBrandRoute || /^\/tv(?:\/|$)/.test(location.pathname) ? 'public' : workspaceVersion}>
       <ThemeRouter />
-      {!preview && <ImpersonationBanner />}
+      {!preview && !isPlayerDisplay && <ImpersonationBanner />}
       <GlobalActionFillEffects />
       <GlobalScrollRecovery />
       <Routes>
@@ -216,7 +218,7 @@ export function AppRoutes() {
         <Route path="/gm-second-screen/:campaignId" element={isAuthenticated ? <SecondScreenRemotePage /> : <SignInRedirect />} />
         <Route path="/player-display/:campaignId" element={isAuthenticated ? <PlayerDisplayPage /> : <SignInRedirect />} />
         {/* TV link: any browser, no sign-in, read-only player display. */}
-        <Route path="/tv" element={<TvCodeEntry />} />
+        <Route path="/tv" element={<TvDisplayRoute />} />
         <Route path="/tv/:tvCode" element={<TvDisplayRoute />} />
         <Route path="/campaign/:campaignId/player-display" element={isAuthenticated ? <PlayerDisplayPage /> : <SignInRedirect />} />
         <Route path="/player/campaign/:campaignId" element={isAuthenticated ? <AppShell><PlayerCampaignPage /></AppShell> : <SignInRedirect />} />

@@ -70,3 +70,20 @@ test('a response from a previous campaign cannot expose its code or announce suc
   expect(screen.queryByTestId('tv-link-code')).toBeNull();
   expect(toast.success).not.toHaveBeenCalled();
 });
+
+test('copied TV links keep the code out of request paths and pin the chosen layout', async () => {
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  const old = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  try {
+    apiClient.get.mockResolvedValue({ data: { code: 'ABCD2345' } });
+    render(<TvLinkCard campaignId="c1" />);
+    for (const [label, target] of [['Standing TV link', 'standing-tv'], ['Table link', 'virtual-table']]) {
+      fireEvent.click(await screen.findByRole('button', { name: label }));
+      expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/tv?target=${target}#ABCD2345`);
+    }
+  } finally {
+    if (old) Object.defineProperty(navigator, 'clipboard', old);
+    else delete navigator.clipboard;
+  }
+});
