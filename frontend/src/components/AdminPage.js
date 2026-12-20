@@ -6,6 +6,7 @@ import { Activity, Archive, ArrowLeft, BookOpen, Check, ClipboardList, FlaskConi
 import RuleSystemManager from './RuleSystemManager';
 import TemplateEditor from './TemplateEditor';
 import AdminUsersTab from './admin/AdminUsersTab';
+import { adminData, adminRows, siteMetrics } from './admin/adminData';
 import { submitReviewDecision } from './admin/reviewDecision';
 import AdminSiteControlTab from './admin/AdminSiteControlTab';
 import AdminSiteUpdatesTab from './admin/AdminSiteUpdatesTab';
@@ -50,9 +51,9 @@ function getInitialAdminTab() {
 
 function AdminPage() {
   const navigate = useNavigate();
-  const [reviews, setReviews] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [overview, setOverview] = useState({ feedback_count: 0, new_feedback_count: 0 });
+  const [reviews, setReviews] = useState(null);
+  const [overview, setOverview] = useState({});
+  const latest = useRef(0);
   const privacyRead = useRef(0);
   const [privacyPending, setPrivacyPending] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -61,7 +62,10 @@ function AdminPage() {
   const [accessDenied, setAccessDenied] = useState(false);
   const [activeTab, setActiveTab] = useState(getInitialAdminTab);
 
-  useEffect(() => { checkAdminAndFetch(); }, []);
+  useEffect(() => {
+    checkAdminAndFetch();
+    return () => { latest.current += 1; privacyRead.current += 1; };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -72,8 +76,8 @@ function AdminPage() {
     setLoading(true);
     setAccessDenied(false);
     try {
-      const adminCheck = await apiClient.get('/admin/check');
-      if (!adminCheck.data.is_admin) {
+      const adminCheck = await adminData('/admin/check');
+      if (adminCheck?.is_admin !== true) {
         toast.error('Admin access required');
         setAccessDenied(true);
         setLoading(false);
@@ -88,34 +92,26 @@ function AdminPage() {
   };
 
   const fetchData = async ({ background = false } = {}) => {
-    try {
-      if (background) setRefreshing(true);
-      const [reviewsRes, usersRes, overviewRes] = await Promise.all([
-        apiClient.get('/reviews/all').catch(() => ({ data: [] })),
-        apiClient.get('/admin/users').catch(() => ({ data: [] })),
-        apiClient.get('/admin/mission-overview')
-          .catch(() => apiClient.get('/admin/overview'))
-          .catch(() => ({ data: {} })),
-        refreshPrivacyCount(),
-      ]);
-      setReviews(Array.isArray(reviewsRes.data) ? reviewsRes.data : []);
-      setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
-      setOverview(overviewRes.data || {});
-    } catch (error) {
-      toast.error(error?.formattedDetail || error?.response?.data?.detail || 'Could not refresh admin data');
-    } finally {
-      setLoading(false);
-      if (background) setRefreshing(false);
-    }
+    const request = ++latest.current;
+    if (background) setRefreshing(true);
+    const [list, metrics] = await Promise.all([
+      adminRows('/reviews/all').catch(() => null),
+      siteMetrics().catch(() => ({})),
+      refreshPrivacyCount(),
+    ]);
+    if (request !== latest.current) return;
+    setReviews(list);
+    setOverview(metrics);
+    setLoading(false);
+    setRefreshing(false);
   };
 
   const refreshPrivacyCount = async () => {
     const read = ++privacyRead.current;
     setPrivacyPending(null);
     try {
-      const reply = await apiClient.get('/admin/privacy/requests/summary');
-      const count = reply.data?.pending_count;
-      if (read === privacyRead.current && reply.status === 200 && Number.isSafeInteger(count) && count >= 0) setPrivacyPending(count);
+      const { pending_count: count } = await adminData('/admin/privacy/requests/summary');
+      if (read === privacyRead.current && Number.isSafeInteger(count) && count >= 0) setPrivacyPending(count);
     } catch {
       // A saved review is independent of a temporary summary outage.
     }
@@ -126,23 +122,23 @@ function AdminPage() {
   };
 
   const stats = useMemo(() => ({
-    totalUsers: overview.users_count ?? users.length,
-    campaigns: overview.campaigns_count ?? 0,
-    characters: overview.characters_count ?? 0,
-    totalReviews: overview.reviews_count ?? reviews.length,
-    visibleReviews: overview.approved_reviews_count ?? reviews.filter(review => review.is_approved).length,
-    newFeedback: overview.new_feedback_count ?? 0,
-    activeFeedback: overview.active_feedback_count ?? 0,
-    newTesting: overview.new_testing_notes_count ?? 0,
-    activeTesting: overview.active_testing_notes_count ?? 0,
-    publishedUpdates: overview.published_site_updates_count ?? 0,
-    draftUpdates: overview.draft_site_updates_count ?? 0,
-    archivedUpdates: overview.archived_site_updates_count ?? 0,
-    auditLogs: overview.audit_log_count ?? 0,
-    recentAudit: overview.recent_audit_count ?? 0,
-    aiRequestsThisMonth: overview.ai_requests_this_month ?? 0,
-    aiUsersThisMonth: overview.ai_users_this_month ?? 0,
-  }), [reviews, users, overview]);
+    totalUsers: overview.users_count,
+    campaigns: overview.campaigns_count,
+    characters: overview.characters_count,
+    totalReviews: overview.reviews_count,
+    visibleReviews: overview.approved_reviews_count,
+    newFeedback: overview.new_feedback_count,
+    activeFeedback: overview.active_feedback_count,
+    newTesting: overview.new_testing_notes_count,
+    activeTesting: overview.active_testing_notes_count,
+    publishedUpdates: overview.published_site_updates_count,
+    draftUpdates: overview.draft_site_updates_count,
+    archivedUpdates: overview.archived_site_updates_count,
+    recentAudit: overview.recent_audit_count,
+    aiRequestsThisMonth: overview.ai_requests_this_month,
+    aiUsersThisMonth: overview.ai_users_this_month,
+  }), [overview]);
+  const incomplete = Object.values(stats).some(count => count === undefined) || privacyPending === null;
 
   const decisionInFlight = useRef(false);
   const decideReview = async (reviewId, removing = false) => {
@@ -167,14 +163,14 @@ function AdminPage() {
   };
 
   const tabs = [
-    { id: 'testing', label: `Testing Notes (${overview.new_testing_notes_count || 0})`, short: 'Testing', icon: ClipboardList, description: 'Log bugs, blockers, and fix plans while testing the site.' },
+    { id: 'testing', label: `Testing Notes (${stats.newTesting ?? '?'})`, short: 'Testing', icon: ClipboardList, description: 'Log bugs, blockers, and fix plans while testing the site.' },
     { id: 'updates', label: 'Site Updates', short: 'Updates', icon: Megaphone, description: 'Write, draft, pin, and publish dashboard updates without touching code.' },
     { id: 'layout', label: 'Layout Studio', short: 'Layout Studio', icon: LayoutDashboard, description: 'Control responsive page layout, module visibility, card sizing, and future drag-and-drop page design settings.' },
     { id: 'audit', label: 'Audit Log', short: 'Audit Log', icon: ShieldCheck, description: 'Review important admin actions and keep receipts for live-site changes.' },
     { id: 'character-audit', label: 'Character Audit', short: 'Audit', icon: FlaskConical, description: 'Check builder and sheet rules readiness.' },
-    { id: 'feedback', label: `Feedback (${overview.new_feedback_count || 0})`, short: 'Feedback', icon: MessageSquare, description: 'Review user feedback and mark what needs action.' },
+    { id: 'feedback', label: `Feedback (${stats.newFeedback ?? '?'})`, short: 'Feedback', icon: MessageSquare, description: 'Review user feedback and mark what needs action.' },
     { id: 'privacy-rights', label: `Privacy Requests (${privacyPending ?? '?'})`, short: 'Privacy', icon: ShieldCheck, description: 'Review user data-access, correction and deletion requests privately.' },
-    { id: 'reviews', label: `Reviews (${reviews.length})`, short: 'Reviews', icon: Star, description: 'Approve or hide public user reviews.' },
+    { id: 'reviews', label: `Reviews (${stats.totalReviews ?? '?'})`, short: 'Reviews', icon: Star, description: 'Approve or hide public user reviews.' },
     { id: 'rules', label: 'Rule Systems', short: 'Rules', icon: BookOpen, description: 'Manage rule-system records used by the app.' },
     { id: 'templates', label: 'Templates', short: 'Templates', icon: Users, description: 'Control premade character templates.' },
     { id: 'users', label: 'Accounts', short: 'Accounts', icon: Users, description: 'Review registered accounts, verified permissions, subscription details, and campaign usage.' },
@@ -233,11 +229,18 @@ function AdminPage() {
             </div>
           </div>
           <div style={heroActionsStyle}>
-            <Button onClick={() => fetchData({ background: true })} disabled={refreshing} style={busySecondaryActionStyle(refreshing)} aria-busy={refreshing ? 'true' : 'false'}>{refreshing ? <RefreshCw size={16} style={adminInlineSpinStyle} /> : <RefreshCw size={16} />}{refreshing ? 'Refreshing…' : 'Refresh data'}</Button>
+            <Button onClick={() => fetchData({ background: true })} disabled={refreshing || Boolean(reviewBusyId)} style={busySecondaryActionStyle(refreshing)} aria-busy={refreshing ? 'true' : 'false'}>{refreshing ? <RefreshCw size={16} style={adminInlineSpinStyle} /> : <RefreshCw size={16} />}{refreshing ? 'Refreshing…' : 'Refresh data'}</Button>
             <Button onClick={() => setActiveTab('users')} style={primaryActionStyle}><Users size={16} />Accounts</Button>
           </div>
         </header>
 
+        {!refreshing && (incomplete || !reviews) && (
+          <div role="alert" style={{ ...adminPanelStyle, color: theme.text.white }}>
+            {incomplete && <p>Some site statistics are unavailable. A dash means the count could not be checked.</p>}
+            {!reviews && <p>Reviews could not be loaded. Moderation is paused until they refresh.</p>}
+            <Button onClick={() => fetchData({ background: true })} style={secondaryActionStyle}>Retry site data</Button>
+          </div>
+        )}
         <section className="admin-mission-control-page__stats" style={statsGridStyle} aria-label="Site overview">
           <StatCard label="Accounts" value={stats.totalUsers} icon={Users} />
           <StatCard label="Campaigns" value={stats.campaigns} icon={Map} />
@@ -305,7 +308,8 @@ function AdminPage() {
           {activeTab === 'character-audit' && <AdminCharacterAuditTab />}
           {activeTab === 'feedback' && <AdminFeedbackTab />}
           {activeTab === 'privacy-rights' && <AdminPrivacyRequestsTab onSaved={refreshPrivacyCount} />}
-          {activeTab === 'reviews' && <ReviewsPanel reviews={reviews} busyId={reviewBusyId} onToggleReview={decideReview} onDeleteReview={id => decideReview(id, true)} refreshing={refreshing} />}
+          {activeTab === 'reviews' && !reviews && <p role="status">Reviews unavailable. Retry site data above.</p>}
+          {activeTab === 'reviews' && reviews && <ReviewsPanel reviews={reviews} busyId={reviewBusyId} onToggleReview={decideReview} onDeleteReview={id => decideReview(id, true)} refreshing={refreshing} />}
           {activeTab === 'rules' && <RuleSystemManager />}
           {activeTab === 'templates' && <div className="admin-mission-control-page__templates-panel" style={adminPanelStyle}><div style={{ marginBottom: 16 }}><h2 style={{ color: theme.gold, fontSize: 18, fontWeight: 800, margin: 0 }}>Premade Character Templates</h2><p style={{ color: theme.text.muted, fontSize: 12, marginTop: 4 }}>Toggle visibility, clone to homebrew, or delete custom templates. Core templates ship with the app and can only be hidden.</p></div><TemplateEditor /></div>}
           {activeTab === 'users' && <AdminUsersTab />}
@@ -392,7 +396,7 @@ function StatCard({ label, value, icon: Icon, tone = 'normal' }) {
   return (
     <div className="rqk-admin-stat" data-testid={`admin-stat-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} style={{ background: tone === 'hot' ? theme.goldSoft : theme.bg.card, border: `1px solid ${tone === 'hot' ? theme.gold : theme.borderStrong}`, padding: 'clamp(14px, 3vw, 20px)', textAlign: 'center', borderRadius: 12, minWidth: 0 }}>
       <Icon size={24} color={theme.gold} style={{ marginBottom: 8 }} />
-      <div style={{ color: theme.text.white, fontSize: 28, fontWeight: 900 }}>{value}</div>
+      <div style={{ color: theme.text.white, fontSize: 28, fontWeight: 900 }}>{value ?? '—'}</div>
       <div style={{ color: theme.text.muted, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, fontWeight: 900 }}>{label}</div>
     </div>
   );
@@ -428,7 +432,7 @@ function ReviewsPanel({ reviews, refreshing, busyId, onToggleReview, onDeleteRev
           <h2 style={reviewTitleStyle}><Star size={20} />User Reviews</h2>
           <p style={reviewSubtitleStyle}>Approve, hide, or remove public review cards without guessing whether the action worked.</p>
         </div>
-        <span style={reviewCountStyle}><Star size={13} /> {visibleCount} visible / {reviews.length} total</span>
+        <span style={reviewCountStyle}><Star size={13} /> {visibleCount} visible among {reviews.length} loaded</span>
       </div>
       {reviews.length === 0 ? <div style={reviewEmptyStyle}><Star size={48} style={{ opacity: 0.3, marginBottom: 16 }} /><p>No reviews yet</p></div> : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

@@ -7,6 +7,7 @@ jest.mock('@/lib/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn(), post: jest.fn() },
 }));
+jest.mock('@/lib/auth', () => ({ getAuthToken: () => 'fixture', sessionSubject: () => 'staff' }));
 jest.mock('sonner', () => ({ toast: { error: jest.fn(), success: jest.fn(), info: jest.fn() } }));
 
 const accounts = [
@@ -39,7 +40,7 @@ describe('Admin member directory', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     screenSize(false);
-    apiClient.get.mockResolvedValue({ data: accounts });
+    apiClient.get.mockResolvedValue({ data: accounts, status: 200 });
   });
 
   test('shows server-verified access and recorded subscription without inventing online activity', async () => {
@@ -72,6 +73,15 @@ describe('Admin member directory', () => {
     expect(await screen.findByTestId('user-row-member')).toBeVisible();
     expect(screen.queryByRole('button', { name: /impersonate|sign in as|view as/i })).toBeNull();
     expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  test.each([{ data: {} }, { data: [null] }, { data: [{}] }])('invalid responses never imply zero accounts %#', async malformed => {
+    apiClient.get.mockResolvedValueOnce({ status: 200, ...malformed });
+    render(<AdminUsersTab />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load accounts');
+    expect(screen.queryByText('Accounts')).toBeNull();
+    expect(screen.queryByText('No users match')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Search accounts' })).toBeVisible();
   });
 
   test('admin list failures are shown as errors rather than claiming no accounts exist', async () => {

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Download, RefreshCw, Search, Users as UsersIcon } from 'lucide-react';
-import apiClient from '@/lib/apiClient';
+import { adminRows } from './adminData';
 import useAdminCsv from './useAdminCsv';
 import './AdminUsersTab.css';
 
@@ -52,11 +52,13 @@ export default function AdminUsersTab() {
     try {
       setLoading(true);
       setLoadError('');
-      const res = await apiClient.get('/admin/users');
-      setUsers(Array.isArray(res.data) ? res.data : []);
-    } catch (err) {
-      setLoadError(err?.response?.data?.detail || 'Could not load accounts. Try refreshing.');
-      toast.error(err?.response?.data?.detail || 'Failed to load users');
+      const accounts = await adminRows('/admin/users');
+      if (accounts.some(user => !user.username)) throw new Error('Incomplete directory');
+      setUsers(accounts);
+    } catch {
+      setUsers([]);
+      setLoadError('Could not load accounts. Try refreshing.');
+      toast.error('Failed to load users');
     } finally {
       setLoading(false);
     }
@@ -104,19 +106,20 @@ export default function AdminUsersTab() {
         </div>
       </div>
 
-      <div className="rqk-admin-users__metrics" style={metricsStyle}>
+      {!loading && !loadError && <div className="rqk-admin-users__metrics" style={metricsStyle}>
         <Metric label="Accounts" value={totals.users} />
         <Metric label="Site Admins" value={totals.admins} />
         <Metric label="Showing" value={totals.filtered} />
         <Metric label="Characters" value={totals.characters} />
         <Metric label="GM Campaigns" value={totals.ownedCampaigns} />
         <Metric label="Joined Campaigns" value={totals.joinedCampaigns} />
-      </div>
+      </div>}
 
       <div className="rqk-admin-users__search" style={{ position: 'relative', marginBottom: 14 }}>
         <Search size={14} color={rq.muted} style={{ position: 'absolute', top: 12, left: 12 }} />
         <input
           data-testid="admin-user-search"
+          aria-label="Search accounts"
           value={query}
           onChange={e => setQuery(e.target.value)}
           placeholder="Search name, email, access, or plan..."
@@ -157,7 +160,7 @@ export default function AdminUsersTab() {
           })}
         </div>
       ) : (
-        <div className="rqk-admin-users__table-scroll" style={tableScrollStyle}>
+        <div role="region" tabIndex={0} aria-label="Member accounts, scroll horizontally for more details" className="rqk-admin-users__table-scroll" style={tableScrollStyle}>
           <table className="rqk-admin-users__table" style={{ minWidth: 1030, width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
               <tr style={{ color: rq.muted, textAlign: 'left', letterSpacing: 1, fontWeight: 900 }}>
