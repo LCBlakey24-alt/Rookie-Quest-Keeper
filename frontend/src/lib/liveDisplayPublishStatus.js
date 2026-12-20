@@ -1,5 +1,8 @@
 import apiClient from '@/lib/apiClient';
-import { currentDisplayAccount, loadDisplayState, publishDisplayState, reconcileRejectedDisplayState } from '@/lib/liveDisplayBus';
+import {
+  currentDisplayAccount, isAcceptedDisplayWrite, newerDisplayRevision,
+  publishDisplayState, readStoredDisplayState, reconcileRejectedDisplayState, trackDisplayWrite,
+} from '@/lib/liveDisplayBus';
 
 /**
  * Publish a display state locally first, then report whether the campaign API
@@ -9,38 +12,36 @@ import { currentDisplayAccount, loadDisplayState, publishDisplayState, reconcile
  */
 export async function publishCampaignDisplayStateWithStatus(campaignId, state) {
   const publishingAccount = currentDisplayAccount();
-  publishDisplayState(campaignId, state, publishingAccount);
-
+  const stale = { state, remoteSynced: false, staleAccount: true };
+  if (!campaignId || !publishingAccount) return stale;
+  const write = trackDisplayWrite(campaignId, publishingAccount, state);
   try {
-    const response = await apiClient.put(`/campaigns/${campaignId}/display-state`, state);
-    const remoteState = response?.data;
-    if (!publishingAccount || currentDisplayAccount() !== publishingAccount) {
-      return { state, remoteSynced: false, staleAccount: true };
-    }
-    // Only the matching campaign write can confirm this reveal. Never
-    // rebroadcast a malformed response under the current campaign.
-    if (!state.sync_id || remoteState?.sync_id !== state.sync_id ||
-        remoteState.campaign_id !== campaignId || remoteState.mode !== state.mode ||
-        !remoteState.payload || typeof remoteState.payload !== 'object' || Array.isArray(remoteState.payload)) {
+    publishDisplayState(campaignId, state, publishingAccount);
+    const response = await apiClient.put(`/campaigns/${campaignId}/display-state`, state, {
+      rqkExpectedAuthScope: `user:${publishingAccount}`,
+    });
+    if (currentDisplayAccount() !== publishingAccount) return stale;
+    if (!isAcceptedDisplayWrite(response, campaignId, state)) {
       return { state, remoteSynced: false, unconfirmed: true };
     }
-    // The server accepted this request, but another GM action may already
-    // have been published optimistically while its response was in flight.
-    // Do not roll the second screen back to this older acknowledged reveal.
-    const latestLocal = loadDisplayState(campaignId, publishingAccount);
-    const remoteSequence = Number(remoteState.sequence || state.sequence || 0);
-    if (latestLocal?.sync_id !== state.sync_id &&
-        Number(latestLocal?.sequence || 0) > remoteSequence) {
-      return { state: latestLocal, remoteSynced: false, pendingNewer: true };
+    const remoteState = response.data;
+    const latestLocal = readStoredDisplayState(campaignId, publishingAccount);
+    if (write.superseded || newerDisplayRevision(latestLocal, state, remoteState)) {
+      return { state: latestLocal || state, remoteSynced: false, pendingNewer: true };
     }
     publishDisplayState(campaignId, remoteState, publishingAccount);
     return { state: remoteState, remoteSynced: true };
   } catch (error) {
+    if (error?.rqkAuthScopeChanged || currentDisplayAccount() !== publishingAccount) return stale;
+    if (write.superseded) return { state, remoteSynced: false, pendingNewer: true };
     if (Number(error?.response?.status) === 409) {
-      const reconciledState = await reconcileRejectedDisplayState(campaignId, publishingAccount);
+      const reconciledState = await reconcileRejectedDisplayState(campaignId, publishingAccount, write);
+      if (currentDisplayAccount() !== publishingAccount) return stale;
       return { state: reconciledState || state, remoteSynced: false, conflict: true, error };
     }
     return { state, remoteSynced: false, error };
+  } finally {
+    write.finish();
   }
 }
 

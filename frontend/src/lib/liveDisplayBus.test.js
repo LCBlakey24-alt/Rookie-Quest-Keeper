@@ -105,7 +105,7 @@ describe('liveDisplayBus', () => {
 
     const resolved = await publishCampaignDisplayState('campaign-1', stale);
 
-    expect(apiClient.get).toHaveBeenCalledWith('/campaigns/campaign-1/display-state');
+    expect(apiClient.get).toHaveBeenCalledWith('/campaigns/campaign-1/display-state', { rqkExpectedAuthScope: 'user:synthetic-gm' });
     expect(resolved.sync_id).toBe(authoritative.sync_id);
     expect(loadDisplayState('campaign-1')).toMatchObject({
       sync_id: authoritative.sync_id,

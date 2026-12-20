@@ -199,9 +199,9 @@ function reconcileRemoteState(rawRemoteState = {}, normalizedRemoteState, localS
   };
 }
 
-function readStoredDisplayState(campaignId, account = currentDisplayAccount()) {
+export function readStoredDisplayState(campaignId, account = currentDisplayAccount()) {
   const runtimeWindow = getWindow();
-  if (!runtimeWindow?.localStorage || !account || !campaignId) return null;
+  if (!runtimeWindow || !account || !campaignId) return null;
   try {
     // A v1 record has no owner, so it cannot be shown to anyone or adopted
     // by whoever happens to be signed in. It only ever mirrored server state.
@@ -220,7 +220,7 @@ function readStoredDisplayState(campaignId, account = currentDisplayAccount()) {
 
 function clearStoredDisplayState(campaignId, account) {
   const runtimeWindow = getWindow();
-  if (!runtimeWindow?.localStorage || !account) return;
+  if (!runtimeWindow || !account) return;
   try { runtimeWindow.localStorage.removeItem(ownedStorageKey(account, campaignId)); } catch { /* ignore */ }
 }
 
@@ -256,10 +256,44 @@ export function isDisplaySnapshot(state, campaignId) {
     && typeof state.updated_at === 'string' && Number.isFinite(Date.parse(state.updated_at));
 }
 
+// Only the exact revision accepted by the campaign API can confirm a write.
+// A successful PUT does not tell us whether a TV has displayed the scene.
+export function isAcceptedDisplayWrite(response, campaignId, proposal) {
+  const state = response?.data;
+  return response?.status === 200 && !isOfflineResponse(response)
+    && isDisplaySnapshot(state, campaignId) && state.campaign_id === campaignId
+    && Boolean(proposal.sync_id) && state.sync_id === proposal.sync_id
+    && state.mode === proposal.mode && Number.isSafeInteger(state.sequence)
+    && state.sequence > 0 && state.sequence === proposal.sequence;
+}
+
+// localStorage can fill up while a large map is being shared. Track which
+// requests have been overtaken in this tab without retaining scene payloads.
+const pendingWrites = new Set();
+
+export function trackDisplayWrite(campaignId, account, proposal) {
+  const write = {
+    campaignId, account, sequence: proposal.sequence, syncId: proposal.sync_id,
+    superseded: false,
+    finish: () => pendingWrites.delete(write),
+  };
+  pendingWrites.add(write);
+  return write;
+}
+
+export function newerDisplayRevision(latest, proposal, accepted) {
+  if (!latest) return false;
+  if (latest.sync_id !== proposal.sync_id) return stateSequence(latest) >= stateSequence(accepted);
+  // The original optimistic timestamp came from this device. Only compare
+  // server times once another revision (e.g. a player's answer) has arrived.
+  return latest.updated_at !== proposal.updated_at && !isNewerState(accepted, latest);
+}
+
 export async function loadRemoteDisplayState(campaignId, account = currentDisplayAccount(), isCurrent = () => true) {
   if (!campaignId) return createDisplayState('blank', {});
   const apiClient = await getApiClient();
-  const response = await apiClient.get(`/campaigns/${campaignId}/display-state`);
+  if (!isCurrent() || !account || currentDisplayAccount() !== account) throw new StaleAccountError();
+  const response = await apiClient.get(`/campaigns/${campaignId}/display-state`, { rqkExpectedAuthScope: `user:${account}` });
   // Answered for an account that has since signed out or been replaced.
   if (!isCurrent() || !account || currentDisplayAccount() !== account) throw new StaleAccountError();
   // apiClient may resolve a failed GET from its account-scoped IndexedDB
@@ -277,7 +311,13 @@ export async function loadRemoteDisplayState(campaignId, account = currentDispla
 
 export function saveDisplayState(campaignId, state, account = currentDisplayAccount()) {
   const runtimeWindow = getWindow();
-  if (!runtimeWindow?.localStorage || !account || currentDisplayAccount() !== account) return;
+  if (!runtimeWindow || !account || currentDisplayAccount() !== account) return;
+  for (const write of pendingWrites) {
+    if (write.account === account && write.campaignId === campaignId &&
+        state.sync_id !== write.syncId && stateSequence(state) >= write.sequence) {
+      write.superseded = true;
+    }
+  }
   try {
     runtimeWindow.localStorage.setItem(
       ownedStorageKey(account, campaignId),
@@ -317,16 +357,19 @@ export function publishDisplayState(campaignId, state, account = currentDisplayA
  * reveal and correct the local transports without overwriting a third,
  * still-pending GM action created after the rejected one.
  */
-export async function reconcileRejectedDisplayState(campaignId, account = currentDisplayAccount()) {
+export async function reconcileRejectedDisplayState(campaignId, account = currentDisplayAccount(), write) {
   if (!campaignId || !account || currentDisplayAccount() !== account) return null;
   try {
     const apiClient = await getApiClient();
-    const response = await apiClient.get(`/campaigns/${campaignId}/display-state`);
-    if (isOfflineResponse(response) || currentDisplayAccount() !== account) return null;
+    if (write?.superseded || currentDisplayAccount() !== account) return null;
+    const response = await apiClient.get(`/campaigns/${campaignId}/display-state`, { rqkExpectedAuthScope: `user:${account}` });
+    if (write?.superseded || isOfflineResponse(response) || currentDisplayAccount() !== account) return null;
     if (!isDisplaySnapshot(response?.data, campaignId)) return null;
     const serverState = normaliseDisplayState(response.data);
     const latestLocal = readStoredDisplayState(campaignId, account);
-    if (!latestLocal || stateSequence(serverState) >= stateSequence(latestLocal)) {
+    const sameSequence = latestLocal && serverState.sequence === latestLocal.sequence;
+    const winningConflict = sameSequence && serverState.sync_id !== latestLocal.sync_id;
+    if (winningConflict || isNewerState(serverState, latestLocal)) {
       publishDisplayState(campaignId, serverState, account);
       return serverState;
     }
@@ -340,27 +383,30 @@ export async function reconcileRejectedDisplayState(campaignId, account = curren
 export async function publishCampaignDisplayState(campaignId, state) {
   const localState = normaliseDisplayState(state);
   const publishingAccount = currentDisplayAccount();
-  publishDisplayState(campaignId, localState, publishingAccount);
+  if (!campaignId || !publishingAccount) return localState;
+  const write = trackDisplayWrite(campaignId, publishingAccount, localState);
   try {
+    publishDisplayState(campaignId, localState, publishingAccount);
     const apiClient = await getApiClient();
-    const response = await apiClient.put(`/campaigns/${campaignId}/display-state`, localState);
-    const rawRemoteState = response.data || localState;
-    // The request was authorised for publishingAccount. If the browser has
-    // switched accounts while it was pending, its response cannot be stamped
-    // for or broadcast to the new account.
-    if (!publishingAccount || currentDisplayAccount() !== publishingAccount) return localState;
-    const latestLocalState = readStoredDisplayState(campaignId, publishingAccount) || localState;
-    const remoteState = reconcileRemoteState(rawRemoteState, normaliseDisplayState(rawRemoteState), latestLocalState);
-    if (isNewerState(remoteState, latestLocalState)) {
-      publishDisplayState(campaignId, remoteState, publishingAccount);
-      return remoteState;
-    }
-    return latestLocalState;
+    if (currentDisplayAccount() !== publishingAccount) return localState;
+    const response = await apiClient.put(`/campaigns/${campaignId}/display-state`, localState, {
+      rqkExpectedAuthScope: `user:${publishingAccount}`,
+    });
+    if (currentDisplayAccount() !== publishingAccount) return localState;
+    const latest = readStoredDisplayState(campaignId, publishingAccount);
+    if (write.superseded || !isAcceptedDisplayWrite(response, campaignId, localState) ||
+        newerDisplayRevision(latest, localState, response.data)) return latest || localState;
+    const accepted = normaliseDisplayState(response.data);
+    publishDisplayState(campaignId, accepted, publishingAccount);
+    return accepted;
   } catch (error) {
-    if (failureStatus(error) === 409) {
-      return (await reconcileRejectedDisplayState(campaignId, publishingAccount)) || localState;
+    if (!write.superseded && failureStatus(error) === 409) {
+      const corrected = await reconcileRejectedDisplayState(campaignId, publishingAccount, write);
+      if (corrected) return corrected;
     }
-    return localState;
+    return readStoredDisplayState(campaignId, publishingAccount) || localState;
+  } finally {
+    write.finish();
   }
 }
 
