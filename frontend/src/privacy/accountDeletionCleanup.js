@@ -1,37 +1,18 @@
-import apiClient from '@/lib/apiClient';
 import { clearCurrentOfflineAccountData } from '@/offline/offlineApiCache';
 import { clearOfflineMediaCache } from '@/offline/offlineMediaCache';
 import { clearCachedRookAiConsent } from '@/privacy/rookAiConsent';
 import { setAnalyticsConsent } from '@/privacy/analyticsConsent';
-let installed = false;
 
-function isAccountDeleteResponse(response) {
-  const method = String(response?.config?.method || '').toLowerCase();
-  const url = String(response?.config?.url || '');
-  return method === 'delete' && url === '/auth/me';
-}
 
+// Call only after a deletion receipt matches the active session. Resolve
+// all current-account keys synchronously before the first await. Another tab
+// can change the active account during IndexedDB or Cache Storage cleanup.
 export async function clearDeletedAccountDeviceData() {
-  // These run while the auth token still exists so account-scoped cache/media
-  // names can be resolved correctly. A local cleanup failure must never turn a
-  // successful server-side account deletion into a failed delete response.
-  await Promise.allSettled([
+  const results = await Promise.allSettled([
     clearCurrentOfflineAccountData(),
     clearOfflineMediaCache(),
+    clearCachedRookAiConsent(),
+    setAnalyticsConsent(''),
   ]);
-  // The account no longer exists, so a consent PUT would be both misleading
-  // and guaranteed to fail. Remove only this account's device cache.
-  clearCachedRookAiConsent();
-  setAnalyticsConsent('');
-}
-
-export function installAccountDeletionLocalCleanup() {
-  if (installed || !apiClient?.interceptors?.response) return;
-  installed = true;
-  apiClient.interceptors.response.use(async response => {
-    if (isAccountDeleteResponse(response)) {
-      await clearDeletedAccountDeviceData();
-    }
-    return response;
-  });
+  return results.every(result => result.status === 'fulfilled' && result.value !== false);
 }

@@ -77,3 +77,49 @@ test('an offline lookup cannot fall back to another GM’s campaign data', async
   } });
   await expect(request).rejects.toMatchObject({ rqkAuthScopeChanged: true });
 });
+
+test.each([
+  ['get', '/account/profile'], ['get', '/auth/me'],
+  ['put', '/account/update'], ['patch', '/auth/me'],
+  ['delete', '/account/delete'], ['delete', '/auth/me'],
+])('an interrupted %s %s rejects without logging out or inventing an offline result', async (method, url) => {
+  const adapter = async config => { throw new axios.AxiosError('Interrupted', 'ERR_NETWORK', config); };
+  const pending = apiClient.request({ method, url, adapter });
+  await expect(pending).rejects.toMatchObject({ code: 'ERR_NETWORK' });
+  expect(getAuthToken()).toBe('current-token');
+});
+
+test('account writes check the exact signed-in subject immediately before dispatch', async () => {
+  setAuthToken(sessionFor('Player'));
+  const adapter = jest.fn(async config => ({ data: {}, status: 200, config }));
+  const pending = apiClient.delete('/account/delete', { adapter, rqkExpectedAccount: 'Player' });
+  setAuthToken(sessionFor('player'));
+  await expect(pending).rejects.toMatchObject({ rqkAuthScopeChanged: true });
+  expect(adapter).not.toHaveBeenCalled();
+});
+
+test('a late account receipt cannot reach a different session, including a same-name sign-in', async () => {
+  setAuthToken(sessionFor('Player'));
+  const adapter = async config => {
+    setAuthToken(sessionFor('Player', 'replacement'));
+    return { data: {}, status: 200, config };
+  };
+  await expect(apiClient.put('/account/update', {}, { adapter, rqkExpectedAccount: 'Player' }))
+    .rejects.toMatchObject({ rqkAuthScopeChanged: true });
+});
+
+test('an incorrect current password leaves the valid session intact, expiry still signs out', async () => {
+  const wrong = async config => {
+    const error = unauthorized(config);
+    error.response.data.detail = 'Current password is incorrect';
+    throw error;
+  };
+  await expect(apiClient.post('/account/change-password', {}, { adapter: wrong })).rejects.toMatchObject({
+    response: { status: 401 },
+  });
+  expect(Boolean(getAuthToken())).toBe(true);
+  await expect(apiClient.post('/account/change-password', {}, { adapter: async config => {
+    throw unauthorized(config);
+  } })).rejects.toMatchObject({ response: { status: 401 } });
+  expect(getAuthToken()).toBeNull();
+});
