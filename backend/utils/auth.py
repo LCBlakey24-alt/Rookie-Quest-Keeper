@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from config import (
     db, JWT_SECRET, JWT_ALGORITHM, JWT_EXPIRATION_HOURS, security,
-    AI_MONTHLY_LIMIT, AI_CONSENT_ENFORCEMENT, AI_CONSENT_POLICY_VERSION,
+    AI_MONTHLY_LIMIT, AI_CONSENT_POLICY_VERSION,
 )
 from utils.admin_identity import is_admin_username
 from utils.character_campaign_link import ACTIVE_LINK_STATUSES
@@ -193,20 +193,20 @@ async def get_ai_consent_status(username: str) -> Dict[str, Any]:
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
-    stored = user.get('rook_ai_consent') or {}
+    stored = user.get('rook_ai_consent')
+    if not isinstance(stored, dict):
+        stored = {}
     is_current = stored.get('policy_version') == AI_CONSENT_POLICY_VERSION
     return {
-        'granted': bool(stored.get('granted')) and is_current,
-        'required': AI_CONSENT_ENFORCEMENT,
+        'granted': stored.get('granted') is True and is_current,
+        'required': True,
         'policy_version': AI_CONSENT_POLICY_VERSION,
         'updated_at': stored.get('updated_at') if is_current else None,
     }
 
 
 async def require_ai_consent(username: str) -> None:
-    """Refuse provider use before any data leaves Keeper when enabled."""
-    if not AI_CONSENT_ENFORCEMENT:
-        return
+    """Refuse provider access without an explicit, current account choice."""
     consent = await get_ai_consent_status(username)
     if consent['granted']:
         return

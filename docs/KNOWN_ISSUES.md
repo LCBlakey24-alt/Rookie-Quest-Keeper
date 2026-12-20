@@ -32,9 +32,9 @@ Remaining risk: the limiter is in memory and therefore only coordinates within o
 
 ### AI usage controls
 
-Rook usage is recorded in MongoDB, monthly usage is visible in the admin overview, and `AI_MONTHLY_LIMIT` can enforce a per-user monthly cap when set above zero. The backend has a versioned, account-scoped AI permission boundary behind the default-off `AI_CONSENT_ENFORCEMENT` rollout flag.
+Rook usage is recorded in MongoDB, monthly usage is visible in the admin overview, and `AI_MONTHLY_LIMIT` can enforce a per-user monthly cap when set above zero. The backend always checks for a current account grant, including for admins. The staged rollout is recorded in #883.
 
-Remaining work: deploy and verify frontend/server consent synchronisation before enabling enforcement; decide commercial/public limits before launch; make the chosen allowance clear to users; and consider daily/burst limits separately from the monthly cap.
+Before wider access, review permitted processing, retention, withdrawal and request limits with the operator. Keep testing refusal, account switches and recovery with a simulated provider. See #883.
 
 ### Large frontend components
 

@@ -65,13 +65,14 @@ SENDER_EMAIL=noreply@rookiequestkeeper.com
 ADMIN_USERNAMES=lcblakey24
 LLM_API_KEY=...
 AI_MONTHLY_LIMIT=0
-AI_CONSENT_ENFORCEMENT=false
 AI_CONSENT_POLICY_VERSION=rook-ai-v1
 ```
 
-Keep `AI_CONSENT_ENFORCEMENT=false` until the account-scoped frontend choice
-has been deployed and verified. When enabled, the backend requires a current,
-per-account Rook AI grant before sending campaign data to an AI provider.
+The backend requires a current, explicit per-account Rook AI grant before
+provider use, including for admins and when the monthly cap is disabled.
+The retired `AI_CONSENT_ENFORCEMENT` rollout switch is ignored. Keep the policy
+version stable across releases unless a reviewed change requires a fresh choice.
+Ordinary character and campaign management work without an AI grant.
 
 ## Frontend environment variables
 
