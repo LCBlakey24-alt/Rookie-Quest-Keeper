@@ -159,7 +159,9 @@ class ChildAccountMiddleware(BaseHTTPMiddleware):
         if account_type_from_token(token) != CHILD_ACCOUNT_TYPE:
             return await call_next(request)
 
-        if child_may_reach(request.method, request.url.path):
+        # The routed path, not request.url.path: that one is rebuilt from the
+        # Host header, so the caller could influence it.
+        if child_may_reach(request.method, request.scope["path"]):
             return await call_next(request)
 
         return JSONResponse(status_code=403, content={'detail': CHILD_DENIED_REASON})
