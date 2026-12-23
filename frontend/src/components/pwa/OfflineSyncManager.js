@@ -117,11 +117,15 @@ export default function OfflineSyncManager() {
         listOfflineCombatLootSyncs(),
         listOfflineCombatClosures(),
       ]);
-      if (!current()) return null;
-      setReadError(false);
-      setRecords(nextRecords);
-      setLootRecords(nextLoot);
-      setClosures(nextClosures);
+      if (scope !== getOfflineDataScope()) return null;
+      // A newer refresh may own the display, but this account's records are
+      // still good: a sync that started here must not be dropped.
+      if (current()) {
+        setReadError(false);
+        setRecords(nextRecords);
+        setLootRecords(nextLoot);
+        setClosures(nextClosures);
+      }
       return { records: nextRecords, loot: nextLoot, closures: nextClosures };
     } catch {
       if (current()) setReadError(true);
@@ -184,9 +188,10 @@ export default function OfflineSyncManager() {
             asAccount(scope, { timeout: 15000 })
           );
           if (accountChanged(scope)) { stopped = true; break; }
+          // The operation id proves this loot was stored. Its name or quantity
+          // may have been edited since, if an earlier reply was lost.
           if (!liveReceipt(saved) || !saved.data?.id || saved.data?.campaign_id !== record.campaignId
-              || saved.data.offline_operation_id !== record.operationId || saved.data.name !== record.item?.name
-              || saved.data.quantity !== Number(record.item?.quantity ?? 1)) throw unconfirmed();
+              || saved.data.offline_operation_id !== record.operationId) throw unconfirmed();
           await apiClient.get(`/campaigns/${encodeURIComponent(record.campaignId)}/inventory`, asAccount(scope, { timeout: 15000 })).catch(() => null);
           if (accountChanged(scope)) { stopped = true; break; }
           await removeOfflineCombatLootSync(record.key, record);

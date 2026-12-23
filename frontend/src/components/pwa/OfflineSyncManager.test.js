@@ -254,7 +254,7 @@ test.each([
   expect(toast.success).not.toHaveBeenCalled();
 });
 
-test.each(['missing', 'wrong operation', 'wrong campaign', 'wrong quantity', 'saved'])(
+test.each(['missing', 'wrong operation', 'wrong campaign', 'saved', 'saved, then edited'])(
   'loot waits for a matching receipt (%s)', async variant => {
     const queue = jest.requireMock('@/offline/offlineCombatSyncQueue');
     const record = {
@@ -265,10 +265,11 @@ test.each(['missing', 'wrong operation', 'wrong campaign', 'wrong quantity', 'sa
     const data = { id: 'server', campaign_id: record.campaignId, offline_operation_id: 'first', ...record.item };
     if (variant === 'wrong operation') data.offline_operation_id = 'different';
     if (variant === 'wrong campaign') data.campaign_id = 'another';
-    if (variant === 'wrong quantity') data.quantity = 3;
+    // An earlier reply was lost and the GM has since used and renamed the item.
+    if (variant === 'saved, then edited') Object.assign(data, { name: 'Old boots', quantity: 1 });
     apiClient.post.mockResolvedValue({ status: 200, data: variant === 'missing' ? {} : data });
     render(<OfflineSyncManager />);
-    if (variant === 'saved') {
+    if (variant.startsWith('saved')) {
       await waitFor(() => expect(queue.removeOfflineCombatLootSync).toHaveBeenCalledWith(record.key, record));
     } else {
       await waitFor(() => expect(queue.markOfflineCombatLootError).toHaveBeenCalledWith(
@@ -335,4 +336,26 @@ test('a late storage failure from another account cannot cover the current queue
   await act(async () => window.dispatchEvent(new Event('rqk:auth-scope-changed')));
   await act(async () => fail(new Error('previous storage error')));
   expect(screen.queryByRole('button', { name: /check offline changes/i })).toBeNull();
+});
+
+test('refreshing the list for the same account does not drop a sync that is starting', async () => {
+  const queue = jest.requireMock('@/offline/offlineCombatSyncQueue');
+  render(<OfflineSyncManager />);
+  await act(async () => {});
+  const record = {
+    key: 'loot', scope: 'account:gm', campaignId: 'campaign-1', operationId: 'first',
+    item: { name: 'Boots', quantity: 2 },
+  };
+  let finishFirstRead;
+  listOfflineCombatLootSyncs
+    .mockImplementationOnce(() => new Promise(resolve => { finishFirstRead = () => resolve([record]); }))
+    .mockResolvedValue([record]);
+  apiClient.post.mockResolvedValue({ status: 200, data: {
+    id: 'server', campaign_id: record.campaignId, offline_operation_id: 'first', ...record.item,
+  } });
+  await act(async () => window.dispatchEvent(new Event('online')));
+  await act(async () => window.dispatchEvent(new Event('rqk:auth-scope-changed')));
+  await act(async () => finishFirstRead());
+  await waitFor(() => expect(queue.removeOfflineCombatLootSync).toHaveBeenCalledWith(record.key, record));
+  expect(apiClient.post).toHaveBeenCalledTimes(1);
 });
