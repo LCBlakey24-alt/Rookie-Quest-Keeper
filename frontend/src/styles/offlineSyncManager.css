@@ -2,7 +2,8 @@
   position: fixed;
   z-index: 9997;
   right: max(12px, env(safe-area-inset-right));
-  bottom: max(82px, calc(env(safe-area-inset-bottom) + 82px));
+  --rqk-sync-bottom: calc(env(safe-area-inset-bottom, 0px) + 82px);
+  bottom: var(--rqk-sync-bottom);
   display: grid;
   justify-items: end;
   gap: 8px;
@@ -13,18 +14,17 @@
 .rqk-sync-card { pointer-events: auto; }
 
 .rqk-sync-launcher {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 12px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid rgba(255,255,255,.16);
-  border-right: 3px solid #8a8b94;
+  border: 1px solid var(--guild-line, rgba(255,255,255,.1));
   border-radius: 9px;
-  background: rgba(19,8,31,.97);
-  color: #fff;
+  background: var(--guild-panel, #1f2024);
+  color: var(--guild-text, #ededef);
   font: inherit;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 900;
   cursor: pointer;
   box-shadow: 0 10px 30px rgba(0,0,0,.3);
@@ -32,18 +32,21 @@
 }
 
 .rqk-sync-launcher[data-conflict='true'] {
-  border-right-color: #f59e0b;
+  border-color: rgba(245,158,11,.52);
   color: #fde68a;
 }
 
 .rqk-sync-card {
   width: min(410px, calc(100vw - 24px));
-  max-height: min(72vh, 650px);
+  max-height: min(650px, calc(100vh - var(--rqk-sync-bottom) - 68px));
+  max-height: min(650px, calc(100dvh - var(--rqk-sync-bottom) - 68px - env(safe-area-inset-top, 0px)));
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   overflow: auto;
   border: 1px solid rgba(255,255,255,.16);
   border-radius: 12px;
-  background: rgba(13,6,23,.99);
-  color: #fff;
+  background: var(--guild-bg, #1a1b1f);
+  color: var(--guild-text, #ededef);
   box-shadow: 0 24px 70px rgba(0,0,0,.5);
   backdrop-filter: blur(18px);
 }
@@ -58,7 +61,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: rgba(19,8,31,.98);
+  background: var(--guild-panel, #1f2024);
   border-bottom: 1px solid rgba(255,255,255,.12);
 }
 
@@ -70,13 +73,13 @@
 }
 
 .rqk-sync-card > header button {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border: 1px solid rgba(255,255,255,.14);
   background: rgba(255,255,255,.05);
-  color: #fff;
+  color: var(--guild-text, #ededef);
   cursor: pointer;
 }
 
@@ -93,8 +96,8 @@
   grid-template-columns: 24px minmax(0,1fr);
   align-items: center;
   gap: 7px;
-  border: 1px solid rgba(115,87,255,.35);
-  background: rgba(115,87,255,.08);
+  border: 1px solid var(--guild-line, rgba(255,255,255,.1));
+  background: var(--guild-bg-deep, #141517);
 }
 
 .rqk-sync-summary[data-tone='conflict'] {
@@ -104,8 +107,8 @@
 }
 
 .rqk-sync-summary span { display: grid; gap: 2px; }
-.rqk-sync-summary strong { font-size: 10px; }
-.rqk-sync-summary small { color: rgba(255,255,255,.57); font-size: 8px; line-height: 1.35; }
+.rqk-sync-summary strong { font-size: 13px; }
+.rqk-sync-summary small { color: var(--guild-muted, #9c9ca3); font-size: 12px; line-height: 1.35; }
 
 .rqk-sync-list { display: grid; gap: 5px; }
 .rqk-sync-list article {
@@ -124,9 +127,9 @@
   gap: 6px;
 }
 .rqk-sync-character > span { display: grid; gap: 1px; }
-.rqk-sync-character strong { font-size: 10px; }
+.rqk-sync-character strong { font-size: 13px; }
 .rqk-sync-character small,
-.rqk-sync-waiting { color: rgba(255,255,255,.55); font-size: 8px; line-height: 1.35; }
+.rqk-sync-waiting { color: var(--guild-muted, #9c9ca3); font-size: 12px; line-height: 1.35; }
 
 .rqk-sync-compare {
   display: grid;
@@ -142,7 +145,7 @@
   border: 1px solid rgba(255,255,255,.1);
   background: rgba(0,0,0,.14);
 }
-.rqk-sync-compare small { color: rgba(255,255,255,.5); font-size: 8px; }
+.rqk-sync-compare small { color: var(--guild-muted, #9c9ca3); font-size: 12px; }
 .rqk-sync-compare strong { font-size: 14px; }
 
 .rqk-sync-actions {
@@ -152,7 +155,7 @@
 }
 .rqk-sync-actions button,
 .rqk-sync-retry {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 8px;
   display: inline-flex;
   align-items: center;
@@ -160,9 +163,9 @@
   gap: 5px;
   border: 1px solid rgba(255,255,255,.14);
   background: rgba(255,255,255,.06);
-  color: #fff;
+  color: var(--guild-text, #ededef);
   font: inherit;
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 900;
   cursor: pointer;
 }
@@ -172,7 +175,19 @@
   color: #fde68a;
 }
 .rqk-sync-actions button:disabled { opacity: .45; cursor: not-allowed; }
-.rqk-sync-retry { border-color: rgba(115,87,255,.42); background: rgba(115,87,255,.12); }
+.rqk-sync-retry {
+  background: var(--guild-accent, #f2994a);
+  color: var(--guild-ink, #1a1206);
+}
+
+.rqk-sync-control button:focus-visible {
+  outline: 2px solid var(--guild-accent, #f2994a);
+  outline-offset: 2px;
+}
+
+.rqk-sync-card__body p { margin: 4px; font-size: 14px; line-height: 1.5; }
+.rqk-sync-card button { border-radius: 8px; }
+
 
 .rqk-sync-spin { animation: rqk-sync-spin .85s linear infinite; }
 @keyframes rqk-sync-spin { to { transform: rotate(360deg); } }
@@ -181,9 +196,17 @@
   .rqk-sync-control {
     left: 8px;
     right: 8px;
-    bottom: max(126px, calc(env(safe-area-inset-bottom) + 126px));
+    --rqk-sync-bottom: calc(env(safe-area-inset-bottom, 0px) + 126px);
     justify-items: end;
   }
   .rqk-sync-card { width: 100%; }
   .rqk-sync-actions { grid-template-columns: 1fr; }
+}
+
+@media (max-height: 480px) {
+  .rqk-sync-control { --rqk-sync-bottom: calc(env(safe-area-inset-bottom, 0px) + 58px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rqk-sync-spin { animation: none; }
 }

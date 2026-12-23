@@ -1,7 +1,7 @@
-import { combatStateSnapshot, combatStatesMatch, queueOfflineCombatClose, queueOfflineCombatEnd, removeOfflineCombatSync } from './offlineCombatSyncQueue';
-import { getOfflineCacheScope } from './offlineApiCache';
+import { combatStateSnapshot, combatStatesMatch, listOfflineCombatSyncs, queueOfflineCombatClose, queueOfflineCombatEnd, removeOfflineCombatSync } from './offlineCombatSyncQueue';
+import { getOfflineDataScope } from './offlineApiCache';
 
-jest.mock('./offlineApiCache', () => ({ getOfflineCacheScope: jest.fn() }));
+jest.mock('./offlineApiCache', () => ({ getOfflineDataScope: jest.fn() }));
 
 describe('offline combat state snapshots', () => {
   test('normalises combatant and API field aliases to the same state', () => {
@@ -61,8 +61,8 @@ describe('offline combat queue persistence', () => {
 
   beforeEach(() => {
     originalIndexedDB = window.indexedDB;
-    getOfflineCacheScope.mockReset();
-    getOfflineCacheScope.mockReturnValue('user:gm');
+    getOfflineDataScope.mockReset();
+    getOfflineDataScope.mockReturnValue('account:gm');
     put = jest.fn();
     close = jest.fn();
     remove = jest.fn();
@@ -78,6 +78,13 @@ describe('offline combat queue persistence', () => {
       transaction: (_store, mode) => {
         const transaction = {
           objectStore: () => ({
+            index: () => ({
+              getAll: () => {
+                const request = { result: storedRecord };
+                Promise.resolve().then(() => failReads ? request.onerror() : request.onsuccess());
+                return request;
+              },
+            }),
             get: () => {
               const request = { result: storedRecord };
               Promise.resolve().then(() => {
@@ -111,6 +118,20 @@ describe('offline combat queue persistence', () => {
     });
   }
 
+  test.each([
+    { failReads: true }, { storedRecord: null }, { storedRecord: [{ scope: 'account:x' }] },
+  ])('failed or unverifiable reads cannot impersonate an empty queue', async options => {
+    installIndexedDb(options);
+    await expect(listOfflineCombatSyncs()).rejects.toThrow('Could not read');
+    expect(close).toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  test('a successful empty read is distinct from storage failure', async () => {
+    installIndexedDb({ storedRecord: [] });
+    await expect(listOfflineCombatSyncs()).resolves.toEqual([]);
+  });
+
   test('does not report a queued close when the write is aborted', async () => {
     installIndexedDb({ abortWrites: true });
     const onQueued = jest.fn();
@@ -124,7 +145,7 @@ describe('offline combat queue persistence', () => {
 
   test('does not write a combat end if the signed-in account changes while reading', async () => {
     installIndexedDb();
-    getOfflineCacheScope.mockReturnValueOnce('user:gm').mockReturnValue('user:player');
+    getOfflineDataScope.mockReturnValueOnce('account:gm').mockReturnValue('account:player');
     expect(await queueOfflineCombatEnd({ campaignId: 'campaign' })).toBeNull();
     expect(put).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalled();
@@ -138,16 +159,43 @@ describe('offline combat queue persistence', () => {
   });
 
   test('keeps a newer offline edit when an earlier sync completes', async () => {
-    const sent = { key: 'user:gm::combat:campaign:character', state: { hp: 4 } };
+    const sent = {
+      key: 'account:gm::combat:campaign:character', scope: 'account:gm', type: 'character-combat-state',
+      campaignId: 'campaign', characterId: 'character', state: { hp: 4 },
+    };
     installIndexedDb({ storedRecord: { ...sent, state: { hp: 2 } } });
     await removeOfflineCombatSync(sent.key, sent);
     expect(remove).not.toHaveBeenCalled();
   });
 
   test('removes the exact offline edit that was synced', async () => {
-    const sent = { key: 'user:gm::combat:campaign:character', state: { hp: 4 } };
+    const sent = {
+      key: 'account:gm::combat:campaign:character', scope: 'account:gm', type: 'character-combat-state',
+      campaignId: 'campaign', characterId: 'character', state: { hp: 4 },
+    };
     installIndexedDb({ storedRecord: sent });
-    await removeOfflineCombatSync(sent.key, sent);
+    await expect(removeOfflineCombatSync(sent.key, sent)).resolves.toBe(true);
     expect(remove).toHaveBeenCalledWith(sent.key);
+  });
+
+  test('a failed cleanup cannot be confirmed, or retried from another account', async () => {
+    const sent = {
+      key: 'account:gm::combat:campaign:character', scope: 'account:gm', type: 'character-combat-state',
+      campaignId: 'campaign', characterId: 'character', state: { hp: 4 },
+    };
+    installIndexedDb({ storedRecord: sent, abortWrites: true });
+    await expect(removeOfflineCombatSync(sent.key, sent)).resolves.toBe(false);
+    remove.mockClear();
+    getOfflineDataScope.mockReturnValue('account:other');
+    await expect(removeOfflineCombatSync(sent.key, sent)).resolves.toBe(false);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  test('no combat changes are written without a permanent account', async () => {
+    installIndexedDb();
+    getOfflineDataScope.mockReturnValue('');
+    await expect(queueOfflineCombatClose({ campaignId: 'campaign' })).resolves.toBeNull();
+    await expect(queueOfflineCombatEnd({ campaignId: 'campaign' })).resolves.toBeNull();
+    expect(put).not.toHaveBeenCalled();
   });
 });

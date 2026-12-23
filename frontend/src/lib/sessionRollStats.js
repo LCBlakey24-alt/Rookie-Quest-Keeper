@@ -1,20 +1,16 @@
 import apiClient from '@/lib/apiClient';
-import { getAuthToken, sessionSubject } from '@/lib/auth';
+import { getAuthToken, sessionHasExpiry, sessionSubject } from '@/lib/auth';
 import { isOfflineResponse, loadDisplayState } from '@/lib/liveDisplayBus';
-import { getOfflineCacheScope } from '@/offline/offlineApiCache';
+import { getOfflineDataScope } from '@/offline/offlineApiCache';
 import {
   listPendingRolls,
   queuePendingRoll,
   removePendingRoll,
 } from '@/offline/offlineRollSyncQueue';
 
-// Queue keys use the offline API scope. A remembered username alone must
-// never authorise reading a local recap or replaying a roll after sign-out.
+// Only a permanent account may use local recaps or replay pending rolls.
 function rollScope() {
-  const subject = sessionSubject(getAuthToken());
-  if (!subject) return '';
-  const scope = 'user:' + subject.toLowerCase();
-  return getOfflineCacheScope() === scope ? scope : '';
+  return sessionSubject(getAuthToken()) ? getOfflineDataScope() : '';
 }
 
 // The old campaign-only keys have no owner. Do not claim, overwrite or
@@ -28,7 +24,7 @@ function acceptedRoll(response, scope, campaignId, event) {
     && typeof saved?.id === 'string' && Boolean(saved.id.trim())
     && saved.campaign_id === campaignId && saved.client_event_id === event.client_event_id
     && saved.actor_type === event.actor_type && saved.character_id === event.character_id
-    && typeof saved.user_id === 'string' && 'user:' + saved.user_id.toLowerCase() === scope;
+    && scope === rollScope() && Boolean(saved.user_id) && saved.user_id === sessionSubject(getAuthToken());
 }
 
 function readList(key) {
@@ -178,7 +174,7 @@ export function flushPendingRemoteRolls() {
       if (rollScope() !== scope) break;
       try {
         const response = await apiClient.post(
-          `/campaigns/${record.campaignId}/roll-events`,
+          `/campaigns/${encodeURIComponent(record.campaignId)}/roll-events`,
           record.event,
           { rqkExpectedAuthScope: scope },
         );
@@ -228,7 +224,21 @@ export async function recordRemoteRoll(campaignId, rollEvent = {}) {
   if (!campaignId) return null;
   const event = normaliseRollEvent(attachActiveGroupCheck(campaignId, rollEvent));
   const scope = rollScope();
-  if (!scope) return { ...event, queued: false, syncFailed: true };
+  // A live session from before account IDs were issued may still roll.
+  // Bind it to that exact session without keeping history on the device.
+  if (!scope) {
+    const session = getAuthToken();
+    const unconfirmed = { ...event, queued: false, syncFailed: true };
+    if (!sessionSubject(session) || !sessionHasExpiry(session)) return unconfirmed;
+    const current = () => getAuthToken() === session && sessionHasExpiry(session);
+    try {
+      const response = await apiClient.post(
+        '/campaigns/' + encodeURIComponent(campaignId) + '/roll-events', event,
+        { rqkSessionCurrent: current },
+      );
+      return current() && acceptedRoll(response, '', campaignId, event) ? response.data : unconfirmed;
+    } catch { return unconfirmed; }
+  }
   const olderPending = listPendingRolls(scope).filter(record => record?.scope === scope);
   // Queue synchronously before the first request. Closing the tab while a
   // request is in flight can no longer erase the only copy of the roll.
@@ -249,7 +259,7 @@ export async function recordRemoteRoll(campaignId, rollEvent = {}) {
     try {
       // The identical event every time, so a retry is recognised, not re-counted.
       const response = await apiClient.post(
-        `/campaigns/${campaignId}/roll-events`,
+        `/campaigns/${encodeURIComponent(campaignId)}/roll-events`,
         event,
         { rqkExpectedAuthScope: scope },
       );

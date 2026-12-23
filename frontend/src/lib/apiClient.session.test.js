@@ -154,3 +154,15 @@ test('a pinned download with a stale permanent id cannot dispatch even with the 
   })).rejects.toMatchObject({ rqkAuthScopeChanged: true });
   expect(adapter).not.toHaveBeenCalled();
 });
+
+test('a delayed offline write requires the original permanent account at dispatch', async () => {
+  const signIn = id => setAuthToken('fixture.' + btoa(JSON.stringify({ sub: 'Fixture', account_id: id, exp: 4102444800 })) + '.fixture');
+  const adapter = jest.fn(async config => ({ config, status: 200, data: {} }));
+  const send = () => apiClient.post('/campaigns/one/roll-events', {}, { rqkExpectedAuthScope: 'account:first', adapter });
+  signIn('second');
+  await expect(send()).rejects.toMatchObject({ rqkAuthScopeChanged: true });
+  expect(adapter).not.toHaveBeenCalled();
+  signIn('first');
+  await expect(send()).resolves.toMatchObject({ status: 200 });
+  expect(adapter).toHaveBeenCalledTimes(1);
+});
