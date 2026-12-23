@@ -238,6 +238,12 @@ class TestTheMiddlewareActuallyBlocks:
         assert response.status_code == 403
         assert 'cannot use that part' in response.json()['detail']
 
+    def test_the_gate_checks_the_route_that_will_run(self):
+        """The Host header is the caller's to write; it must not pick the path."""
+        client = self._client()
+        headers = {**self._auth(create_token('kid', 0, 'child')), 'Host': 'testserver/api/characters?x='}
+        assert client.get('/api/admin/users', headers=headers).status_code == 403
+
     def test_a_child_is_refused_creating_a_campaign(self):
         client = self._client()
         response = client.post('/api/campaigns', headers=self._auth(create_token('kid', 0, 'child')))

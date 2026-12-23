@@ -182,7 +182,8 @@ def verified_username(request: Request) -> Optional[str]:
 
 
 def rate_limit_key(request: Request, bucket: str) -> str:
-    path = request.url.path
+    # The routed path: request.url is rebuilt from the Host header.
+    path = request.scope["path"]
     if not path.startswith(ANONYMOUS_PREFIXES):
         username = verified_username(request)
         if username:
@@ -198,7 +199,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.limiter = SlidingWindowRateLimiter()
 
     async def dispatch(self, request: Request, call_next):
-        matched = match_rule(request.method, request.url.path)
+        matched = match_rule(request.method, request.scope["path"])
         if not matched:
             return await call_next(request)
 

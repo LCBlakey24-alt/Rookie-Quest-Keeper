@@ -166,3 +166,13 @@ def test_join_code_lookups_are_rate_limited():
 def test_legacy_invite_uses_the_same_limit_and_reading_joined_campaigns_does_not_spend_it():
     assert match_rule('POST', '/api/campaigns/join/ABC123') == match_rule('POST', '/api/campaign-invites/join')
     assert match_rule('GET', '/api/campaign-invites/joined/list') is None
+
+
+def test_host_header_does_not_choose_the_limit():
+    middleware = _middleware()
+    codes = []
+    for i in range(10):
+        request = _request(headers={"Host": f"example.test/unlimited/{i}?x="})
+        codes.append(asyncio.run(middleware.dispatch(request, _ok)).status_code)
+    assert codes == [200] * 8 + [429, 429]
+    assert rate_limit_key(_request(headers={"Host": "example.test/unlimited?x="}), "login") == "ip:8.8.4.4:login"
