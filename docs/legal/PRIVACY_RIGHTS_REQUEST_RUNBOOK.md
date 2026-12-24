@@ -2,6 +2,8 @@
 
 **Engineering review, 20 December 2026.** The operator still needs qualified advice, a verified contact route and a private operating process before expanding the beta.
 
+Use the [processing inventory](PROCESSING_INVENTORY.md) to locate records and the [launch register](INTERNATIONAL_LAUNCH_READINESS.md) for operator actions.
+
 ## Purpose
 Keeper users need a trustworthy way to request access, rectification, erasure, restriction, objection and portability. A request is **not** itself proof of identity, confirmation that an exemption applies, completed deletion, or fulfilment of any country-specific obligation.
 
