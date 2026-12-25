@@ -1,4 +1,9 @@
-"""SRD data routes: spells, classes, races, feats from SRD 5.1 public domain."""
+"""SRD data routes using bundled 2014 SRD reference data.
+
+The bundled source metadata identifies D&D 5e API / Open Gaming License.
+Retain that provenance while the exact upstream source, licence obligations
+and official Creative Commons SRD alternatives are verified separately.
+"""
 from fastapi import APIRouter, HTTPException
 from utils.helpers import load_srd_file
 from typing import Optional
